@@ -234,6 +234,12 @@ func main() {
 	posMobileCredSvc := service.NewPOSMobileCredentialService(posMobileCredRepo, landlordRepo)
 	posMobileCredHandler := handler.NewPOSMobileCredentialHandler(posMobileCredSvc)
 	promoHandler := handler.NewPromoHandler(promoSvc, promoPkgSvc)
+	menuOrderRepo := repository.NewMenuOrderRepository(db)
+	menuOrderSvc := service.NewMenuOrderService(
+		businessRepo, outletRepo, categoryRepo, productRepo, promoRepo, promoPkgRepo,
+		menuOrderRepo, paymentHubClient, businessManager, cfg.MenuRootDomain, cfg.MenuQRSigningKey,
+	)
+	menuOrderHandler := handler.NewMenuOrderHandler(menuOrderSvc)
 	dunningSvc := service.NewDunningService(
 		saasRepo,
 		policyEngine,
@@ -263,6 +269,7 @@ func main() {
 		businessManager,
 		posMobileCredHandler,
 		promoHandler,
+		menuOrderHandler,
 		policyEngine,
 	)
 
@@ -270,7 +277,7 @@ func main() {
 	var handlerToServe http.Handler = mux
 	handlerToServe = middleware.PanicRecovery(cfg.AppEnv)(handlerToServe)
 	handlerToServe = middleware.SecurityHeaders(handlerToServe)
-	handlerToServe = middleware.SetupCORS(cfg.AppEnv, cfg.AllowedOrigins).Handler(handlerToServe)
+	handlerToServe = middleware.SetupCORS(cfg.AppEnv, cfg.AllowedOrigins, cfg.MenuRootDomain).Handler(handlerToServe)
 	handlerToServe = middleware.RequestLogger(handlerToServe)
 
 	srv := &http.Server{

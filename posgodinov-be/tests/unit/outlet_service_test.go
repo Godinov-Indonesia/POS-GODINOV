@@ -52,6 +52,10 @@ func (m *MockOutletRepository) GetBySerialOutlet(ctx context.Context, businessID
 	return nil, nil
 }
 
+func (m *MockOutletRepository) UpdateMenuSettings(_ context.Context, _ string, _ bool) error {
+	return nil
+}
+
 func TestRegisterOutlet(t *testing.T) {
 	ctx := context.Background()
 

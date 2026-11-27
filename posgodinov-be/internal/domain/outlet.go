@@ -10,10 +10,11 @@ type Outlet struct {
 	ID           string    `json:"id" gorm:"primaryKey;column:id"`
 	BusinessID   string    `json:"business_id" gorm:"column:business_id"`
 	SerialOutlet string    `json:"serial_outlet" gorm:"column:serial_outlet"`
-	SerialTenant string    `json:"serial_tenant" gorm:"-"`
-	Name         string    `json:"name" gorm:"column:name"`
-	Address      string    `json:"address" gorm:"column:address"`
-	IsDeleted    bool      `json:"-" gorm:"column:is_deleted;default:false"`
+	SerialTenant            string    `json:"serial_tenant" gorm:"-"`
+	Name                    string    `json:"name" gorm:"column:name"`
+	Address                 string    `json:"address" gorm:"column:address"`
+	MenuPayAtCounterEnabled bool      `json:"menu_pay_at_counter_enabled" gorm:"column:menu_pay_at_counter_enabled;default:true"`
+	IsDeleted               bool      `json:"-" gorm:"column:is_deleted;default:false"`
 	CreatedAt    time.Time `json:"created_at,omitzero" gorm:"column:created_at"`
 }
 
@@ -45,6 +46,7 @@ type OutletRepository interface {
 	GetAllByBusinessID(ctx context.Context, businessID string) ([]*Outlet, error)
 	GetBySerialOutlet(ctx context.Context, businessID, serial string) (*Outlet, error)
 	GetByID(ctx context.Context, id string) (*Outlet, error)
+	UpdateMenuSettings(ctx context.Context, outletID string, allowPayAtCounter bool) error
 }
 
 type OutletService interface {

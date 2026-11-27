@@ -31,6 +31,7 @@ func SetupRouter(
 	tenantManager *database.BusinessDBManager,
 	posMobileCredHandler *POSMobileCredentialHandler,
 	promoHandler *PromoHandler,
+	menuOrderHandler *MenuOrderHandler,
 	policyEngines ...domain.PolicyEngine,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -80,6 +81,7 @@ func SetupRouter(
 	mux.HandleFunc("POST /v1/auth/business/reset-password", middleware.RateLimitRegistration(businessHandler.ResetPassword))
 	mux.HandleFunc("GET /v1/auth/business/me", authMiddleware(businessHandler.GetMe))
 	mux.HandleFunc("POST /v1/auth/business/tour-complete", authMiddleware(businessHandler.CompleteTour))
+	mux.HandleFunc("PATCH /v1/business/menu-subdomain", authMiddleware(businessHandler.UpdateMenuSubdomain))
 
 	// Landlord Public & Auth Routes
 	mux.HandleFunc("GET /v1/public/landing-page", landlordHandler.GetPublicLandingPage)
@@ -136,6 +138,13 @@ func SetupRouter(
 
 	// Webhooks
 	mux.HandleFunc("POST /v1/webhooks/payment-hub", landlordHandler.HandlePaymentWebhook)
+	if menuOrderHandler != nil {
+		mux.HandleFunc("POST /v1/webhooks/menu-payment", menuOrderHandler.HandleMenuPaymentWebhook)
+		mux.HandleFunc("GET /v1/public/menu/resolve", menuOrderHandler.ResolvePublicMenu)
+		mux.HandleFunc("POST /v1/public/menu/checkout", menuOrderHandler.CheckoutPublicOrder)
+		mux.HandleFunc("GET /v1/public/menu/orders/{order_id}", menuOrderHandler.GetPublicOrderStatus)
+		mux.HandleFunc("POST /v1/public/menu/orders/{order_id}/simulate-pay", menuOrderHandler.SimulateMockPayment)
+	}
 	
 	// POS Device Routes
 	if posMobileCredHandler != nil {
@@ -170,6 +179,10 @@ func SetupRouter(
 	// Layar Riwayat hanya menampilkan shift berjalan; endpoint ini melayani
 	// pencarian kode struk. Satu kode, satu transaksi — bukan daftar.
 	mux.HandleFunc("GET /v1/pos/transactions/lookup", posDevice(posSyncHandler.LookupTransaction))
+	if menuOrderHandler != nil {
+		mux.HandleFunc("GET /v1/pos/menu-orders", posDevice(menuOrderHandler.ListPOSQueue))
+		mux.HandleFunc("POST /v1/pos/menu-orders/{order_id}/acknowledge", posDevice(menuOrderHandler.AcknowledgePOSOrder))
+	}
 
 	// ── Modul SO — perangkat SO App (device token scope OPNAME) ─────────────
 	//
@@ -219,6 +232,13 @@ func SetupRouter(
 	// Outlet Routes
 	mux.HandleFunc("POST /v1/business/outlets", chain(outletHandler.Register))
 	mux.HandleFunc("GET /v1/business/outlets", chain(outletHandler.GetAll))
+	if menuOrderHandler != nil {
+		mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/tables", chain(menuOrderHandler.GetOutletTables))
+		mux.HandleFunc("PATCH /v1/business/outlets/{outlet_id}/menu-settings", chain(menuOrderHandler.UpdateOutletMenuSettings))
+		mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/tables", chain(menuOrderHandler.CreateOutletTable))
+		mux.HandleFunc("PATCH /v1/business/outlets/{outlet_id}/tables/{table_id}", chain(menuOrderHandler.UpdateOutletTable))
+		mux.HandleFunc("DELETE /v1/business/outlets/{outlet_id}/tables/{table_id}", chain(menuOrderHandler.DeleteOutletTable))
+	}
 	
 	// Staff Routes
 	mux.HandleFunc("POST /v1/business/staff", chain(staffHandler.RegisterStaff))

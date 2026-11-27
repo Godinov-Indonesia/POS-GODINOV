@@ -15,6 +15,7 @@ type Business struct {
 	OwnerName        string    `json:"owner_name" gorm:"column:owner_name"`
 	Status           string    `json:"status,omitempty" gorm:"-"`
 	StorageUsedBytes int64      `json:"storage_used_bytes" gorm:"column:storage_used_bytes;default:0"`
+	MenuSubdomain    *string    `json:"menu_subdomain" gorm:"column:menu_subdomain"`
 	TourCompletedAt  *time.Time `json:"tour_completed_at" gorm:"column:tour_completed_at"`
 	IsDeleted        bool       `json:"-" gorm:"column:is_deleted;default:false"`
 	CreatedAt        time.Time  `json:"created_at,omitzero" gorm:"column:created_at"`
@@ -67,6 +68,12 @@ type BusinessRepository interface {
 	MarkResetTokenUsed(ctx context.Context, id int) error
 	UpdatePassword(ctx context.Context, businessID, hashedPassword string) error
 	MarkTourCompleted(ctx context.Context, businessID string) error
+	GetByMenuSubdomain(ctx context.Context, subdomain string) (*Business, error)
+	UpdateMenuSubdomain(ctx context.Context, businessID, subdomain string) error
+}
+
+type UpdateMenuSubdomainRequest struct {
+	Subdomain string `json:"subdomain"`
 }
 
 type BusinessService interface {
@@ -79,6 +86,7 @@ type BusinessService interface {
 	ResetPassword(ctx context.Context, req *ResetPasswordRequest) error
 	GetMe(ctx context.Context, businessID string) (*Business, error)
 	CompleteTour(ctx context.Context, businessID string) (*Business, error)
+	UpdateMenuSubdomain(ctx context.Context, businessID, subdomain string) (*Business, error)
 }
 
 // PasswordResetToken is a single-use token for password reset.

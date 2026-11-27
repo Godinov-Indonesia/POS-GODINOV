@@ -102,6 +102,14 @@ func (m *MockBusinessLoginRepository) MarkTourCompleted(_ context.Context, id st
 	return nil
 }
 
+func (m *MockBusinessLoginRepository) GetByMenuSubdomain(_ context.Context, _ string) (*domain.Business, error) {
+	return nil, errors.New("not found")
+}
+
+func (m *MockBusinessLoginRepository) UpdateMenuSubdomain(_ context.Context, _, _ string) error {
+	return nil
+}
+
 func newLoginTestSvc(repo domain.BusinessRepository) (domain.BusinessService, *handler.BusinessHandler, *http.ServeMux, token.TokenMaker) {
 	tokenMaker, _ := token.NewPasetoMaker("01234567890123456789012345678901")
 	txManager := database.NewMockTransactionManager()

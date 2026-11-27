@@ -39,6 +39,10 @@ type Config struct {
 	// Payment Hub Webhook
 	PaymentWebhookSecret string
 
+	// Customer Self-Order Menu (posgodinov-menu)
+	MenuRootDomain   string
+	MenuQRSigningKey string
+
 	// Database Backup & Restore
 	BackupStoragePath        string
 	BackupRetentionDays      int
@@ -76,6 +80,9 @@ func LoadConfig() (*Config, error) {
 		LandingPageRevalidateURL:    os.Getenv("LANDING_PAGE_REVALIDATE_URL"),
 		LandingPageRevalidateSecret: os.Getenv("LANDING_PAGE_REVALIDATE_SECRET"),
 		PaymentWebhookSecret:        os.Getenv("PAYMENT_WEBHOOK_SECRET"),
+
+		MenuRootDomain:   cmp.Or(os.Getenv("MENU_ROOT_DOMAIN"), "domainpossaya.id"),
+		MenuQRSigningKey: cmp.Or(os.Getenv("MENU_QR_SIGNING_KEY"), cmp.Or(os.Getenv("PASETO_SYMMETRIC_KEY"), "12345678901234567890123456789012")),
 
 		BackupStoragePath:        cmp.Or(os.Getenv("BACKUP_STORAGE_PATH"), "./backups"),
 		BackupRetentionDays:      30,

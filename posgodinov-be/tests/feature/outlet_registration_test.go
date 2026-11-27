@@ -54,6 +54,10 @@ func (m *MockFeatureOutletRepository) GetBySerialOutlet(ctx context.Context, bus
 	return nil, nil
 }
 
+func (m *MockFeatureOutletRepository) UpdateMenuSettings(_ context.Context, _ string, _ bool) error {
+	return nil
+}
+
 func TestFeatureOutletRegistration(t *testing.T) {
 	outletRepo := &MockFeatureOutletRepository{}
 	businessRepo := &MockBusinessRepository{

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -224,6 +225,31 @@ func (s *businessService) GetMe(ctx context.Context, businessID string) (*domain
 func (s *businessService) CompleteTour(ctx context.Context, businessID string) (*domain.Business, error) {
 	if err := s.repo.MarkTourCompleted(ctx, businessID); err != nil {
 		return nil, err
+	}
+	return s.repo.GetByID(ctx, businessID)
+}
+
+var validMenuSubdomainRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])?$`)
+
+var reservedMenuSubdomains = map[string]bool{
+	"www": true, "api": true, "admin": true, "app": true, "pos": true,
+	"menu": true, "mail": true, "ftp": true, "cdn": true, "static": true,
+	"staging": true, "dev": true, "billing": true, "support": true, "auth": true,
+}
+
+func (s *businessService) UpdateMenuSubdomain(ctx context.Context, businessID, subdomain string) (*domain.Business, error) {
+	slug := strings.ToLower(strings.TrimSpace(subdomain))
+	if !validMenuSubdomainRe.MatchString(slug) {
+		return nil, errors.New("subdomain hanya boleh huruf kecil, angka, dan tanda hubung (3-63 karakter)")
+	}
+	if reservedMenuSubdomains[slug] {
+		return nil, errors.New("subdomain tersebut dicadangkan oleh sistem")
+	}
+	if existing, err := s.repo.GetByMenuSubdomain(ctx, slug); err == nil && existing != nil && existing.ID != businessID {
+		return nil, errors.New("subdomain sudah digunakan bisnis lain")
+	}
+	if err := s.repo.UpdateMenuSubdomain(ctx, businessID, slug); err != nil {
+		return nil, errors.New("gagal menyimpan subdomain menu")
 	}
 	return s.repo.GetByID(ctx, businessID)
 }

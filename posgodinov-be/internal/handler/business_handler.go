@@ -262,3 +262,25 @@ func (h *BusinessHandler) CompleteTour(w http.ResponseWriter, r *http.Request) {
 
 	response.Success(w, http.StatusOK, "Tour onboarding ditandai selesai", business)
 }
+
+func (h *BusinessHandler) UpdateMenuSubdomain(w http.ResponseWriter, r *http.Request) {
+	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "Token tidak valid", nil)
+		return
+	}
+
+	var req domain.UpdateMenuSubdomainRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "Format permintaan tidak valid", nil)
+		return
+	}
+
+	business, err := h.svc.UpdateMenuSubdomain(r.Context(), payload.ID, req.Subdomain)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Subdomain menu berhasil diperbarui", business)
+}

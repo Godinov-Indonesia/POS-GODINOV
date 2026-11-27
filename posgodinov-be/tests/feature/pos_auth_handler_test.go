@@ -61,6 +61,14 @@ func (m *MockBusinessRepositoryForAuth) MarkTourCompleted(_ context.Context, _ s
 	return nil
 }
 
+func (m *MockBusinessRepositoryForAuth) GetByMenuSubdomain(_ context.Context, _ string) (*domain.Business, error) {
+	return nil, errors.New("business not found")
+}
+
+func (m *MockBusinessRepositoryForAuth) UpdateMenuSubdomain(_ context.Context, _, _ string) error {
+	return nil
+}
+
 type MockOutletRepositoryForAuth struct {
 	outlets []*domain.Outlet
 }
@@ -68,6 +76,7 @@ func (m *MockOutletRepositoryForAuth) Create(ctx context.Context, o *domain.Outl
 func (m *MockOutletRepositoryForAuth) CountByBusinessID(ctx context.Context, businessID string) (int64, error) { return 0, nil }
 func (m *MockOutletRepositoryForAuth) GetAllByBusinessID(ctx context.Context, businessID string) ([]*domain.Outlet, error) { return nil, nil }
 func (m *MockOutletRepositoryForAuth) GetByID(ctx context.Context, id string) (*domain.Outlet, error) { return nil, nil }
+func (m *MockOutletRepositoryForAuth) UpdateMenuSettings(_ context.Context, _ string, _ bool) error { return nil }
 func (m *MockOutletRepositoryForAuth) GetBySerialOutlet(ctx context.Context, businessID, serial string) (*domain.Outlet, error) {
 	for _, o := range m.outlets {
 		if o.BusinessID == businessID && o.SerialOutlet == serial {

@@ -87,6 +87,14 @@ func (m *MockBusinessRepository) MarkTourCompleted(_ context.Context, _ string) 
 	return nil
 }
 
+func (m *MockBusinessRepository) GetByMenuSubdomain(_ context.Context, _ string) (*domain.Business, error) {
+	return nil, errors.New("business not found")
+}
+
+func (m *MockBusinessRepository) UpdateMenuSubdomain(_ context.Context, _, _ string) error {
+	return nil
+}
+
 func TestFeatureBusinessRegistration(t *testing.T) {
 	repo := &MockBusinessRepository{}
 	tokenMaker, _ := token.NewPasetoMaker("01234567890123456789012345678901")

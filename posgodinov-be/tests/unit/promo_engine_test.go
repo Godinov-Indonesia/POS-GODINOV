@@ -179,6 +179,7 @@ func (m *memOutletRepo) GetByID(_ context.Context, id string) (*domain.Outlet, e
 	}
 	return nil, gorm.ErrRecordNotFound
 }
+func (m *memOutletRepo) UpdateMenuSettings(_ context.Context, _ string, _ bool) error { return nil }
 
 type memCatRepo struct{}
 

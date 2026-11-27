@@ -26,15 +26,44 @@ func SecurityHeaders(next http.Handler) http.Handler {
 }
 
 // SetupCORS returns a standard CORS handler wrapper
-func SetupCORS(appEnv string, allowedOrigins string) *cors.Cors {
-	origins := []string{"http://localhost:3000", "http://127.0.0.1:3000"}
+func SetupCORS(appEnv string, allowedOrigins string, menuRootDomain ...string) *cors.Cors {
+	origins := []string{
+		"http://localhost:3000",
+		"http://127.0.0.1:3000",
+		"http://localhost:3002",
+		"http://127.0.0.1:3002",
+	}
 	if appEnv == "production" {
 		// Di mode production, hanya izinkan domain yang secara eksplisit didaftarkan
 		origins = strings.Split(allowedOrigins, ",")
 	}
+	rootDomain := "domainpossaya.id"
+	if len(menuRootDomain) > 0 && strings.TrimSpace(menuRootDomain[0]) != "" {
+		rootDomain = strings.ToLower(strings.TrimSpace(menuRootDomain[0]))
+	}
+	allowedSet := make(map[string]bool, len(origins))
+	for _, o := range origins {
+		if trimmed := strings.TrimSpace(o); trimmed != "" {
+			allowedSet[strings.ToLower(trimmed)] = true
+		}
+	}
 
 	return cors.New(cors.Options{
-		AllowedOrigins: origins,
+		AllowOriginFunc: func(origin string) bool {
+			low := strings.ToLower(strings.TrimSpace(origin))
+			if allowedSet[low] {
+				return true
+			}
+			// Izinkan subdomain custom customer menu: https://{slug}.domainpossaya.id
+			if strings.HasSuffix(low, "."+rootDomain) && (strings.HasPrefix(low, "https://") || (appEnv != "production" && strings.HasPrefix(low, "http://"))) {
+				return true
+			}
+			// Dev: izinkan *.localhost:3002
+			if appEnv != "production" && strings.HasPrefix(low, "http://") && strings.HasSuffix(low, ".localhost:3002") {
+				return true
+			}
+			return false
+		},
 		AllowedMethods: []string{
 			http.MethodGet,
 			http.MethodPost,

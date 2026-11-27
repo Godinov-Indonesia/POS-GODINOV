@@ -118,3 +118,23 @@ func (r *postgresBusinessRepository) MarkTourCompleted(ctx context.Context, busi
 		Where("id = ? AND is_deleted = ? AND tour_completed_at IS NULL", businessID, false).
 		Update("tour_completed_at", now).Error
 }
+
+func (r *postgresBusinessRepository) GetByMenuSubdomain(ctx context.Context, subdomain string) (*domain.Business, error) {
+	db := database.GetDB(ctx, r.db)
+	var b domain.Business
+	if err := db.WithContext(ctx).Where("LOWER(menu_subdomain) = LOWER(?) AND is_deleted = false", subdomain).First(&b).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("business not found")
+		}
+		return nil, err
+	}
+	return &b, nil
+}
+
+func (r *postgresBusinessRepository) UpdateMenuSubdomain(ctx context.Context, businessID, subdomain string) error {
+	db := database.GetDB(ctx, r.db)
+	return db.WithContext(ctx).
+		Model(&domain.Business{}).
+		Where("id = ? AND is_deleted = false", businessID).
+		Update("menu_subdomain", subdomain).Error
+}

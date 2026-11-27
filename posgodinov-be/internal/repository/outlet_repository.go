@@ -60,3 +60,11 @@ func (r *postgresOutletRepository) GetByID(ctx context.Context, id string) (*dom
 	}
 	return &o, nil
 }
+
+func (r *postgresOutletRepository) UpdateMenuSettings(ctx context.Context, outletID string, allowPayAtCounter bool) error {
+	db := database.GetDB(ctx, r.db)
+	return db.WithContext(ctx).
+		Model(&domain.Outlet{}).
+		Where("id = ?", outletID).
+		Update("menu_pay_at_counter_enabled", allowPayAtCounter).Error
+}
