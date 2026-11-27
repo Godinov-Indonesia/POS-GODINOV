@@ -33,6 +33,7 @@ class OutboxSyncWorker(
         withContext(Dispatchers.IO) {
             val storage = TerminalStorage(applicationContext)
             val terminal = storage.loadState().terminal ?: return@withContext Result.success()
+            val deviceId = storage.getOrCreateDeviceId()
             val outboxDao = PosDatabase.getInstance(applicationContext).outboxDao()
 
             outboxDao.recoverInterruptedSyncing(System.currentTimeMillis())
@@ -46,7 +47,7 @@ class OutboxSyncWorker(
                 val startedMs = System.currentTimeMillis()
                 outboxDao.markSyncing(batchIds, startedMs)
 
-                val bodyJson = buildSyncUpV2Body(batch)
+                val bodyJson = buildSyncUpV2Body(deviceId, batch)
                 when (val push = pushOutboxBatch(BuildConfig.API_BASE_URL, terminal.deviceToken, bodyJson)) {
                     is OutboxPushResult.Success -> {
                         val nowMs = System.currentTimeMillis()
@@ -102,7 +103,10 @@ class OutboxSyncWorker(
             if (shouldRetryLater) Result.retry() else Result.success()
         }
 
-    private fun buildSyncUpV2Body(batch: List<OutboxItemEntity>): String {
+    private fun buildSyncUpV2Body(
+        deviceId: String,
+        batch: List<OutboxItemEntity>,
+    ): String {
         val shifts = JSONArray()
         val transactions = JSONArray()
         val wastes = JSONArray()
@@ -128,6 +132,7 @@ class OutboxSyncWorker(
 
         return JSONObject()
             .apply {
+                put("device_id", deviceId)
                 put("shifts", shifts)
                 put("transactions", transactions)
                 put("wastes", wastes)

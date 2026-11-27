@@ -29,6 +29,8 @@ internal sealed interface ActivationEvent {
         val deviceToken: String,
         val serialBusiness: String,
         val serialOutlet: String,
+        val businessName: String = "",
+        val outletName: String = "",
         val feedbackMessage: String,
     ) : ActivationEvent
 }
@@ -173,6 +175,8 @@ internal class KeyActivationViewModel : ViewModel() {
                             deviceToken = result.deviceToken,
                             serialBusiness = business,
                             serialOutlet = outlet,
+                            businessName = result.businessName,
+                            outletName = result.outletName,
                             feedbackMessage = feedback,
                         ),
                     )

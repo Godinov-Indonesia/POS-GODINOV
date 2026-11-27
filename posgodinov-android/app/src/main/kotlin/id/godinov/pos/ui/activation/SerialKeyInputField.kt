@@ -171,7 +171,7 @@ internal fun SerialKeyInputField(
                 ) {
                     if (value.isEmpty()) {
                         Text(
-                            text = "KEY-9920-POS-XK88",
+                            text = "Contoh: KEY-XXXX-POS-XXXX",
                             style = monoInputStyle.copy(color = LocalGodinovColors.current.placeholder),
                             maxLines = 1,
                         )

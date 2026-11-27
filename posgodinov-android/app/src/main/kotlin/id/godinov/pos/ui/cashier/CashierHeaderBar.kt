@@ -38,8 +38,8 @@ import id.godinov.pos.ui.icons.PosIcons
 
 @Composable
 internal fun CashierHeaderBar(
-    serialBusiness: String,
-    serialOutlet: String,
+    businessName: String,
+    outletName: String,
     lastSyncedEpochMs: Long?,
     staffCount: Int,
     productCount: Int,
@@ -83,7 +83,7 @@ internal fun CashierHeaderBar(
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
-                    text = serialBusiness.ifBlank { "Bisnis Terdaftar" },
+                    text = businessName.ifBlank { "Nama Bisnis" },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = colorScheme.onSurface,
                 )
@@ -99,7 +99,7 @@ internal fun CashierHeaderBar(
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
-                    text = serialOutlet.ifBlank { "Outlet Aktif" },
+                    text = outletName.ifBlank { "Nama Outlet" },
                     style = MaterialTheme.typography.titleMedium,
                     color = colorScheme.secondary,
                 )

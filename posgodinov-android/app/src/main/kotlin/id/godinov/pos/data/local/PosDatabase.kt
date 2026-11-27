@@ -18,11 +18,17 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         ProductFtsEntity::class,
         StaffEntity::class,
         SyncMetaEntity::class,
+        PromoEntity::class,
+        PromoProductEntity::class,
+        PromoPackageEntity::class,
+        PromoPackageItemEntity::class,
         OutboxItemEntity::class,
         CartDraftEntity::class,
         CartDraftItemEntity::class,
+        LocalTransactionEntity::class,
+        LocalTransactionItemEntity::class,
     ],
-    version = 1,
+    version = 5,
     exportSchema = false,
 )
 abstract class PosDatabase : RoomDatabase() {
@@ -31,6 +37,8 @@ abstract class PosDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
 
     abstract fun cartDraftDao(): CartDraftDao
+
+    abstract fun localTransactionDao(): LocalTransactionDao
 
     companion object {
         private const val DB_FILE_NAME = "godinov_pos_encrypted.db"
@@ -56,6 +64,7 @@ abstract class PosDatabase : RoomDatabase() {
                 Room
                     .databaseBuilder(appContext, PosDatabase::class.java, DB_FILE_NAME)
                     .openHelperFactory(factory)
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }
             }

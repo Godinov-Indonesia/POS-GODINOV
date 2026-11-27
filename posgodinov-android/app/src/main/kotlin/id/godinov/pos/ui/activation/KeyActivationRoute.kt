@@ -28,6 +28,8 @@ fun KeyActivationRoute(
         deviceToken: String,
         serialBusiness: String,
         serialOutlet: String,
+        businessName: String,
+        outletName: String,
         feedbackMessage: String,
     ) -> Unit,
     modifier: Modifier = Modifier,
@@ -53,6 +55,8 @@ fun KeyActivationRoute(
                         event.deviceToken,
                         event.serialBusiness,
                         event.serialOutlet,
+                        event.businessName,
+                        event.outletName,
                         event.feedbackMessage,
                     )
             }

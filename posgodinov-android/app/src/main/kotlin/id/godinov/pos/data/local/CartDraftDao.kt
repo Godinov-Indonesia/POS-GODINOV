@@ -33,6 +33,12 @@ data class CartDraftEntity(
     val holdLabel: String,
     @ColumnInfo(name = "status")
     val status: String,
+    @ColumnInfo(name = "qty_decrease_count")
+    val qtyDecreaseCount: Int = 0,
+    @ColumnInfo(name = "is_locked_recall")
+    val isLockedRecall: Boolean = false,
+    @ColumnInfo(name = "created_at_ms")
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "updated_at_ms")
     val updatedAtEpochMs: Long,
 )
@@ -65,6 +71,8 @@ data class CartDraftItemEntity(
     val quantity: Int,
     @ColumnInfo(name = "note")
     val note: String,
+    @ColumnInfo(name = "package_id")
+    val packageId: String? = null,
 )
 
 data class CartDraftWithItems(

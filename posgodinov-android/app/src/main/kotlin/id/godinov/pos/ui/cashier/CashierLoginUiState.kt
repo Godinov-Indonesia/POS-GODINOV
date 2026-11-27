@@ -17,6 +17,8 @@ internal const val MAX_RUPAIAH_DIGITS = 10
 internal val PettyCashPresets: List<Long> = listOf(0L, 200_000L, 500_000L, 1_000_000L)
 
 data class CashierLoginUiState(
+    val businessName: String = "",
+    val outletName: String = "",
     val serialBusiness: String = "",
     val serialOutlet: String = "",
     val staffs: List<PosStaffMember> = emptyList(),

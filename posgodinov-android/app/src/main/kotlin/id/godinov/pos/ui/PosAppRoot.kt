@@ -8,6 +8,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +27,7 @@ import id.godinov.pos.data.local.TerminalStorage
 import id.godinov.pos.data.network.MasterDataSnapshot
 import id.godinov.pos.ui.activation.KeyActivationRoute
 import id.godinov.pos.ui.cashier.CashierLoginRoute
+import id.godinov.pos.ui.dashboard.DashboardRoute
 import id.godinov.pos.ui.welcome.WelcomeSyncRoute
 import kotlinx.coroutines.launch
 
@@ -33,6 +36,7 @@ private enum class RootDestination {
     ACTIVATION,
     WELCOME_SYNC,
     CASHIER_LOGIN,
+    DASHBOARD,
 }
 
 /**
@@ -68,6 +72,7 @@ fun PosAppRoot(modifier: Modifier = Modifier) {
             when {
                 saved.terminal == null -> RootDestination.ACTIVATION
                 !saved.isWelcomeCompleted || saved.masterData == null -> RootDestination.WELCOME_SYNC
+                saved.activeShift != null -> RootDestination.DASHBOARD
                 else -> RootDestination.CASHIER_LOGIN
             }
     }
@@ -76,7 +81,12 @@ fun PosAppRoot(modifier: Modifier = Modifier) {
         targetState = destination,
         transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) },
         label = "posRootNavigation",
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
     ) { current ->
         when (current) {
             RootDestination.LOADING -> {
@@ -90,7 +100,7 @@ fun PosAppRoot(modifier: Modifier = Modifier) {
                         storage.saveKeyActivated()
                         isKeyActivated = true
                     },
-                    onDeviceBound = { token, business, outlet, feedbackMessage ->
+                    onDeviceBound = { token, business, outlet, bName, oName, feedbackMessage ->
                         val terminal =
                             BoundTerminal(
                                 deviceToken = token,
@@ -98,6 +108,7 @@ fun PosAppRoot(modifier: Modifier = Modifier) {
                                 serialOutlet = outlet,
                             )
                         storage.saveBoundTerminal(terminal)
+                        storage.saveBusinessAndOutletNames(bName, oName)
                         OutboxSyncWorker.ensurePeriodicSyncScheduled(context)
                         isKeyActivated = true
                         boundTerminal = terminal
@@ -151,6 +162,24 @@ fun PosAppRoot(modifier: Modifier = Modifier) {
                         onPersistShift = { shift ->
                             activeShift = shift
                             storage.saveActiveShift(shift)
+                            if (shift != null) {
+                                destination = RootDestination.DASHBOARD
+                            }
+                        },
+                    )
+                }
+            }
+
+            RootDestination.DASHBOARD -> {
+                val terminal = boundTerminal
+                val shift = activeShift
+                if (terminal != null && shift != null) {
+                    DashboardRoute(
+                        terminal = terminal,
+                        activeShift = shift,
+                        onCloseShift = {
+                            activeShift = null
+                            destination = RootDestination.CASHIER_LOGIN
                         },
                     )
                 }

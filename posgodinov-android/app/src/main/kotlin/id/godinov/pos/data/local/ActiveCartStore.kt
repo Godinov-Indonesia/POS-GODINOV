@@ -21,6 +21,7 @@ data class CartLineItem(
     val unitPriceRupiah: Long,
     val quantity: Int,
     val note: String = "",
+    val packageId: String? = null,
 ) {
     val lineTotalRupiah: Long
         get() = unitPriceRupiah * quantity
@@ -30,6 +31,9 @@ data class ActiveCartState(
     val draftId: String = UUID.randomUUID().toString(),
     val staffId: String = "",
     val holdLabel: String = "",
+    val qtyDecreaseCount: Int = 0,
+    val isLockedRecall: Boolean = false,
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
     val items: List<CartLineItem> = emptyList(),
 ) {
     val totalQuantity: Int
@@ -94,10 +98,42 @@ class ActiveCartStore(
         scheduleDraftFlush()
     }
 
+    /** Instant in-memory add/increment for a bundled PromoPackage (`package_id` set). */
+    fun addPackage(
+        pkg: PromoPackageEntity,
+        quantityDelta: Int = 1,
+    ) {
+        if (quantityDelta <= 0) return
+        val syntheticKey = "pkg:${pkg.id}"
+        _state.update { current ->
+            val index = current.items.indexOfFirst { it.productId == syntheticKey }
+            val updatedItems =
+                if (index >= 0) {
+                    current.items.toMutableList().apply {
+                        val existing = this[index]
+                        this[index] = existing.copy(quantity = existing.quantity + quantityDelta)
+                    }
+                } else {
+                    current.items +
+                        CartLineItem(
+                            productId = syntheticKey,
+                            productName = "[Paket] ${pkg.name}",
+                            sku = null,
+                            unitPriceRupiah = pkg.priceRupiah,
+                            quantity = quantityDelta,
+                            packageId = pkg.id,
+                        )
+                }
+            current.copy(items = updatedItems)
+        }
+        scheduleDraftFlush()
+    }
+
     /** Instant in-memory quantity update; removes line when `newQuantity <= 0`. */
     fun setItemQuantity(
         productId: String,
         newQuantity: Int,
+        incrementDecreaseCounter: Boolean = false,
     ) {
         _state.update { current ->
             val updatedItems =
@@ -108,7 +144,11 @@ class ActiveCartStore(
                         if (item.productId == productId) item.copy(quantity = newQuantity) else item
                     }
                 }
-            current.copy(items = updatedItems)
+            current.copy(
+                qtyDecreaseCount =
+                    if (incrementDecreaseCounter) current.qtyDecreaseCount + 1 else current.qtyDecreaseCount,
+                items = updatedItems,
+            )
         }
         scheduleDraftFlush()
     }
@@ -141,8 +181,11 @@ class ActiveCartStore(
         return true
     }
 
-    /** Recalls a `HELD` order back into the fast in-memory active cart. */
-    suspend fun resumeHeldOrder(draftId: String): Boolean {
+    /** Recalls a `HELD` order back into the active cart, optionally locking qty reduction (`isLockedRecall`). */
+    suspend fun resumeHeldOrder(
+        draftId: String,
+        lockRecall: Boolean = false,
+    ): Boolean {
         flushJob?.cancel()
         val current = _state.value
         val target = withContext(Dispatchers.IO) { cartDraftDao.getDraftById(draftId) } ?: return false
@@ -151,10 +194,17 @@ class ActiveCartStore(
                 val autoLabel = current.holdLabel.ifEmpty { "Pesanan Sebelumnya" }
                 persistSnapshot(current.copy(holdLabel = autoLabel), status = CartDraftStatus.HELD)
             }
-            val activated = target.draft.copy(status = CartDraftStatus.ACTIVE, updatedAtEpochMs = System.currentTimeMillis())
+            val activated =
+                target.draft.copy(
+                    status = CartDraftStatus.ACTIVE,
+                    isLockedRecall = target.draft.isLockedRecall || lockRecall,
+                    updatedAtEpochMs = System.currentTimeMillis(),
+                )
             cartDraftDao.upsertDraft(activated)
         }
-        _state.value = target.toInMemoryState(fallbackStaffId = current.staffId)
+        _state.value = target.toInMemoryState(fallbackStaffId = current.staffId).let {
+            if (lockRecall) it.copy(isLockedRecall = true) else it
+        }
         return true
     }
 
@@ -188,6 +238,9 @@ class ActiveCartStore(
                 staffId = snapshot.staffId,
                 holdLabel = snapshot.holdLabel,
                 status = status,
+                qtyDecreaseCount = snapshot.qtyDecreaseCount,
+                isLockedRecall = snapshot.isLockedRecall,
+                createdAtEpochMs = snapshot.createdAtEpochMs,
                 updatedAtEpochMs = System.currentTimeMillis(),
             )
         val entities =
@@ -200,6 +253,7 @@ class ActiveCartStore(
                     unitPriceRupiah = item.unitPriceRupiah,
                     quantity = item.quantity,
                     note = item.note,
+                    packageId = item.packageId,
                 )
             }
         cartDraftDao.saveDraftSnapshot(draft, entities)
@@ -215,6 +269,9 @@ private fun CartDraftWithItems.toInMemoryState(fallbackStaffId: String): ActiveC
         draftId = draft.draftId,
         staffId = draft.staffId.ifBlank { fallbackStaffId },
         holdLabel = draft.holdLabel,
+        qtyDecreaseCount = draft.qtyDecreaseCount,
+        isLockedRecall = draft.isLockedRecall,
+        createdAtEpochMs = draft.createdAtEpochMs,
         items =
             items.map { row ->
                 CartLineItem(
@@ -224,6 +281,7 @@ private fun CartDraftWithItems.toInMemoryState(fallbackStaffId: String): ActiveC
                     unitPriceRupiah = row.unitPriceRupiah,
                     quantity = row.quantity,
                     note = row.note,
+                    packageId = row.packageId,
                 )
             },
     )

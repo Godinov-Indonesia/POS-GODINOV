@@ -1,13 +1,24 @@
 package id.godinov.pos.ui.cashier
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.godinov.pos.data.crypto.verifyStaffPin
 import id.godinov.pos.data.local.ActiveShiftSession
 import id.godinov.pos.data.local.BoundTerminal
+import id.godinov.pos.data.local.OutboxEntityType
+import id.godinov.pos.data.local.OutboxSyncWorker
+import id.godinov.pos.data.local.PosDatabase
+import id.godinov.pos.data.local.PosSecurityEventType
+import id.godinov.pos.data.local.SecurityEventLogger
+import id.godinov.pos.data.local.TerminalStorage
 import id.godinov.pos.data.network.MasterDataSnapshot
 import id.godinov.pos.data.network.MasterDataSyncResult
 import id.godinov.pos.data.network.fetchMasterData
+import id.godinov.pos.ui.dashboard.buildShiftClosePayloadJson
+import id.godinov.pos.ui.dashboard.buildShiftOpenPayloadJson
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -18,6 +29,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal sealed interface CashierEvent {
     data class PersistMasterData(
@@ -41,6 +53,7 @@ internal class CashierLoginViewModel : ViewModel() {
     private val _events = MutableSharedFlow<CashierEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<CashierEvent> = _events.asSharedFlow()
 
+    private var appContext: Context? = null
     private var initializedTerminalToken: String? = null
     private var failedAttempts = 0
     private var lockoutJob: Job? = null
@@ -49,7 +62,11 @@ internal class CashierLoginViewModel : ViewModel() {
         terminal: BoundTerminal,
         initialSnapshot: MasterDataSnapshot?,
         initialShift: ActiveShiftSession?,
+        context: Context? = null,
     ) {
+        if (context != null) {
+            appContext = context.applicationContext
+        }
         if (initializedTerminalToken == terminal.deviceToken) {
             if (initialSnapshot != null && _uiState.value.lastSyncedEpochMs == null) {
                 applySnapshot(initialSnapshot)
@@ -63,6 +80,8 @@ internal class CashierLoginViewModel : ViewModel() {
         val staffs = initialSnapshot?.staffs.orEmpty()
         _uiState.value =
             CashierLoginUiState(
+                businessName = initialSnapshot?.businessName.orEmpty(),
+                outletName = initialSnapshot?.outletName.orEmpty(),
                 serialBusiness = terminal.serialBusiness,
                 serialOutlet = terminal.serialOutlet,
                 staffs = staffs,
@@ -150,6 +169,15 @@ internal class CashierLoginViewModel : ViewModel() {
                 if (failedAttempts >= MAX_PIN_ATTEMPTS) {
                     failedAttempts = 0
                     startLockoutCountdown()
+                    appContext?.let { ctx ->
+                        SecurityEventLogger.log(
+                            context = ctx,
+                            eventType = PosSecurityEventType.PIN_FAILED_THRESHOLD,
+                            severity = "WARN",
+                            staffId = staff.id,
+                            details = mapOf("attempts" to MAX_PIN_ATTEMPTS, "staff_name" to staff.name),
+                        )
+                    }
                     val msg = "Terlalu banyak percobaan gagal. Terminal dikunci $PIN_LOCKOUT_SECONDS detik."
                     _uiState.update { it.copy(isVerifyingPin = false, pin = "", pinError = msg) }
                     emitMessage(msg, isError = true)
@@ -207,17 +235,76 @@ internal class CashierLoginViewModel : ViewModel() {
         val current = _uiState.value
         val staff = current.pettyCashStaff ?: return
         val openingCash = current.parsedPettyCashRupiah
-        val shift =
-            ActiveShiftSession(
-                staffId = staff.id,
-                staffName = staff.name,
-                staffRole = staff.role,
-                openingCashRupiah = openingCash,
-                openedAtEpochMs = System.currentTimeMillis(),
-            )
-        _uiState.update { it.copy(activeShift = shift) }
-        _events.tryEmit(CashierEvent.PersistShift(shift))
-        emitMessage("Shift ${staff.name} dibuka dengan modal awal ${formatRupiah(openingCash)}.")
+        val ctx = appContext
+        viewModelScope.launch {
+            val nowMs = System.currentTimeMillis()
+            val syncMeta =
+                if (ctx != null) {
+                    withContext(Dispatchers.IO) { PosDatabase.getInstance(ctx).catalogDao().getSyncMeta() }
+                } else {
+                    null
+                }
+
+            if (ctx != null && syncMeta != null && syncMeta.masterDataMaxAgeMinutes > 0) {
+                val ageMinutes = ((nowMs - syncMeta.syncedAtEpochMs) / 60_000L).coerceAtLeast(0L)
+                if (ageMinutes > syncMeta.masterDataMaxAgeMinutes) {
+                    SecurityEventLogger.log(
+                        context = ctx,
+                        eventType = PosSecurityEventType.OPEN_SHIFT_BLOCKED_STALE_MASTER,
+                        severity = "WARN",
+                        staffId = staff.id,
+                        details =
+                            mapOf(
+                                "age_minutes" to ageMinutes,
+                                "max_age_minutes" to syncMeta.masterDataMaxAgeMinutes,
+                            ),
+                        masterDataVersion = syncMeta.version,
+                    )
+                    onPettyCashSheetDismissed()
+                    emitMessage(
+                        "Data master kedaluwarsa (${ageMinutes} menit). Unduh ulang data master sebelum buka shift.",
+                        isError = true,
+                    )
+                    return@launch
+                }
+            }
+
+            val shiftId = UUID.randomUUID().toString()
+            val shift =
+                ActiveShiftSession(
+                    shiftId = shiftId,
+                    staffId = staff.id,
+                    staffName = staff.name,
+                    staffRole = staff.role,
+                    openingCashRupiah = openingCash,
+                    openedAtEpochMs = nowMs,
+                )
+
+            if (ctx != null) {
+                val masterVersion = syncMeta?.version ?: 1L
+                val deviceId = withContext(Dispatchers.IO) { TerminalStorage(ctx).getOrCreateDeviceId() }
+                val payload =
+                    buildShiftOpenPayloadJson(
+                        shiftId = shiftId,
+                        staffId = staff.id,
+                        deviceId = deviceId,
+                        openingBalanceRupiah = openingCash,
+                        masterDataVersion = masterVersion,
+                        openedAtMs = nowMs,
+                    )
+                OutboxSyncWorker.enqueueAndSchedule(
+                    context = ctx,
+                    entityType = OutboxEntityType.SHIFT,
+                    entityId = shiftId,
+                    payloadJson = payload,
+                    masterDataVersion = masterVersion,
+                )
+            }
+
+            _uiState.update { it.copy(activeShift = shift) }
+            _events.tryEmit(CashierEvent.PersistShift(shift))
+            emitMessage("Shift ${staff.name} dibuka dengan modal awal ${formatRupiah(openingCash)}.")
+        }
     }
 
     fun onPettyCashSheetDismissed() {
@@ -231,6 +318,36 @@ internal class CashierLoginViewModel : ViewModel() {
 
     fun closeActiveShift() {
         val existing = _uiState.value.activeShift ?: return
+        val ctx = appContext
+        if (ctx != null && existing.shiftId.isNotBlank()) {
+            viewModelScope.launch {
+                val nowMs = System.currentTimeMillis()
+                val deviceId = withContext(Dispatchers.IO) { TerminalStorage(ctx).getOrCreateDeviceId() }
+                val meta = withContext(Dispatchers.IO) { PosDatabase.getInstance(ctx).catalogDao().getSyncMeta() }
+                val payload =
+                    buildShiftClosePayloadJson(
+                        shiftId = existing.shiftId,
+                        staffId = existing.staffId,
+                        deviceId = deviceId,
+                        openingBalanceRupiah = existing.openingCashRupiah,
+                        openedAtMs = existing.openedAtEpochMs,
+                        closedAtMs = nowMs,
+                        declaredCashRupiah = 0L,
+                        declaredEdcRupiah = 0L,
+                        declaredQrisRupiah = 0L,
+                        blindClose = true,
+                        closedByStaffId = existing.staffId,
+                        masterDataVersion = meta?.version ?: 1L,
+                    )
+                OutboxSyncWorker.enqueueAndSchedule(
+                    context = ctx,
+                    entityType = OutboxEntityType.SHIFT,
+                    entityId = existing.shiftId,
+                    payloadJson = payload,
+                    masterDataVersion = meta?.version ?: 1L,
+                )
+            }
+        }
         _uiState.update { it.copy(activeShift = null, pin = "", pinError = null) }
         _events.tryEmit(CashierEvent.PersistShift(null))
         emitMessage("Sesi shift ${existing.staffName} ditutup.")
@@ -242,6 +359,8 @@ internal class CashierLoginViewModel : ViewModel() {
                 current.selectedStaffId?.takeIf { id -> snapshot.staffs.any { it.id == id } }
                     ?: snapshot.staffs.firstOrNull()?.id
             current.copy(
+                businessName = snapshot.businessName,
+                outletName = snapshot.outletName,
                 isSyncingMaster = false,
                 staffs = snapshot.staffs,
                 selectedStaffId = preservedSelection,

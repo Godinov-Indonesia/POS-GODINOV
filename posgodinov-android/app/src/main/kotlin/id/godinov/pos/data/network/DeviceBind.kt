@@ -11,6 +11,8 @@ import org.json.JSONObject
 sealed interface DeviceBindResult {
     data class Success(
         val deviceToken: String,
+        val businessName: String = "",
+        val outletName: String = "",
         val serverMessage: String?,
     ) : DeviceBindResult
 
@@ -118,9 +120,17 @@ suspend fun bindDevice(
             val message = json?.optString("message")?.takeIf { it.isNotBlank() }
 
             if (code in 200..299) {
-                val token = json?.optJSONObject("data")?.optString("device_token").orEmpty()
+                val dataObj = json?.optJSONObject("data")
+                val token = dataObj?.optString("device_token").orEmpty()
+                val bName = dataObj?.optString("business_name").orEmpty()
+                val oName = dataObj?.optString("outlet_name").orEmpty()
                 if (token.isNotBlank()) {
-                    DeviceBindResult.Success(deviceToken = token, serverMessage = message)
+                    DeviceBindResult.Success(
+                        deviceToken = token,
+                        businessName = bName,
+                        outletName = oName,
+                        serverMessage = message,
+                    )
                 } else {
                     DeviceBindResult.Rejected(httpCode = code, serverMessage = message)
                 }

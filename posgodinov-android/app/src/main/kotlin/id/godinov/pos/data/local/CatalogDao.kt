@@ -82,6 +82,59 @@ interface CatalogDao {
     @Query("DELETE FROM staffs")
     suspend fun clearStaffs()
 
+    @Query("SELECT * FROM promos ORDER BY priority DESC")
+    suspend fun getAllPromos(): List<PromoEntity>
+
+    @Query("SELECT * FROM promo_products")
+    suspend fun getAllPromoProducts(): List<PromoProductEntity>
+
+    @Query("SELECT * FROM promo_packages ORDER BY name ASC")
+    suspend fun getAllPackages(): List<PromoPackageEntity>
+
+    @Query("SELECT * FROM promo_package_items")
+    suspend fun getAllPackageItems(): List<PromoPackageItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPromos(promos: List<PromoEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPromoProducts(items: List<PromoProductEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPackages(packages: List<PromoPackageEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPackageItems(items: List<PromoPackageItemEntity>)
+
+    @Query("DELETE FROM promos")
+    suspend fun clearPromos()
+
+    @Query("DELETE FROM promo_products")
+    suspend fun clearPromoProducts()
+
+    @Query("DELETE FROM promo_packages")
+    suspend fun clearPackages()
+
+    @Query("DELETE FROM promo_package_items")
+    suspend fun clearPackageItems()
+
+    @Transaction
+    suspend fun replacePromosAndPackages(
+        promos: List<PromoEntity>,
+        promoProducts: List<PromoProductEntity>,
+        packages: List<PromoPackageEntity>,
+        packageItems: List<PromoPackageItemEntity>,
+    ) {
+        clearPromoProducts()
+        clearPromos()
+        clearPackageItems()
+        clearPackages()
+        if (promos.isNotEmpty()) insertPromos(promos)
+        if (promoProducts.isNotEmpty()) insertPromoProducts(promoProducts)
+        if (packages.isNotEmpty()) insertPackages(packages)
+        if (packageItems.isNotEmpty()) insertPackageItems(packageItems)
+    }
+
     @Transaction
     suspend fun replaceMasterCatalog(
         categories: List<CategoryEntity>,

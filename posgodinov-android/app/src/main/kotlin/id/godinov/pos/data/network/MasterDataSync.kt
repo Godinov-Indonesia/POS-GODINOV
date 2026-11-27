@@ -35,17 +35,75 @@ data class PosMasterProduct(
 )
 
 data class PosSyncConfig(
+    val voidThresholdQty: Int = 5,
+    val maxQtyDecreaseBeforeVoid: Int = 3,
+    val heldOrderMaxCount: Int = 3,
+    val heldOrderTtlMinutes: Int = 5,
+    val allowReviewQueueFallback: Boolean = true,
     val masterDataMaxAgeMinutes: Int,
     val requireSupervisorForVoid: Boolean,
     val requireSupervisorForReturn: Boolean,
     val blindCloseEnabled: Boolean,
+    val kioskExitPermission: String = "KIOSK_EXIT",
+    val kioskExitPinHash: String = "",
+    val historyScope: String = "ACTIVE_SHIFT",
+)
+
+data class PosMasterPromoProduct(
+    val productId: String?,
+    val categoryId: String?,
+    val role: String,
+    val qty: Int,
+)
+
+data class PosMasterPromo(
+    val id: String,
+    val name: String,
+    val type: String,
+    val code: String?,
+    val ruleJson: String,
+    val priority: Int,
+    val maxApplications: Int?,
+    val quota: Int?,
+    val usedCount: Int,
+    val startAtIso: String,
+    val endAtIso: String?,
+    val activeDays: Int,
+    val startTime: String?,
+    val endTime: String?,
+    val currentRevision: Int,
+    val products: List<PosMasterPromoProduct>,
+)
+
+data class PosMasterPackageItem(
+    val productId: String,
+    val qty: Int,
+)
+
+data class PosMasterPackage(
+    val id: String,
+    val name: String,
+    val priceRupiah: Long,
+    val imageUrl: String?,
+    val categoryId: String?,
+    val startAtIso: String,
+    val endAtIso: String?,
+    val activeDays: Int,
+    val startTime: String?,
+    val endTime: String?,
+    val currentRevision: Int,
+    val items: List<PosMasterPackageItem>,
 )
 
 data class MasterDataSnapshot(
     val version: Long,
+    val businessName: String = "",
+    val outletName: String = "",
     val staffs: List<PosStaffMember>,
     val categories: List<PosMasterCategory>,
     val products: List<PosMasterProduct>,
+    val promos: List<PosMasterPromo> = emptyList(),
+    val packages: List<PosMasterPackage> = emptyList(),
     val categoryCount: Int,
     val productCount: Int,
     val config: PosSyncConfig,
@@ -53,10 +111,15 @@ data class MasterDataSnapshot(
 ) {
     /** Releases transient catalog lists from heap once persisted into Room + FTS4. */
     fun slimForMemory(): MasterDataSnapshot =
-        if (categories.isEmpty() && products.isEmpty()) {
+        if (categories.isEmpty() && products.isEmpty() && promos.isEmpty() && packages.isEmpty()) {
             this
         } else {
-            copy(categories = emptyList(), products = emptyList())
+            copy(
+                categories = emptyList(),
+                products = emptyList(),
+                promos = emptyList(),
+                packages = emptyList(),
+            )
         }
 }
 
@@ -120,23 +183,47 @@ private fun parseMasterDataObject(
     dataObj: JSONObject,
     syncedAtEpochMs: Long,
 ): MasterDataSnapshot {
+    val businessName =
+        dataObj.optString("business_name").ifBlank {
+            dataObj.optJSONObject("business")?.optString("name").orEmpty()
+        }
+
+    val outletName =
+        dataObj.optString("outlet_name").ifBlank {
+            dataObj.optJSONObject("outlet")?.optString("name").orEmpty()
+        }
+
     val staffs = buildStaffList(dataObj.optJSONArray("staffs"))
     val categories = buildCategoryList(dataObj.optJSONArray("categories"))
     val products = buildProductList(dataObj.optJSONArray("products"))
+    val promos = buildPromoList(dataObj.optJSONArray("promos"))
+    val packages = buildPackageList(dataObj.optJSONArray("packages"))
     val configObj = dataObj.optJSONObject("config")
     val config =
         PosSyncConfig(
+            voidThresholdQty = configObj?.optInt("void_threshold_qty", 5) ?: 5,
+            maxQtyDecreaseBeforeVoid = configObj?.optInt("max_qty_decrease_before_void", 3) ?: 3,
+            heldOrderMaxCount = configObj?.optInt("held_order_max_count", 3) ?: 3,
+            heldOrderTtlMinutes = configObj?.optInt("held_order_ttl_minutes", 5) ?: 5,
+            allowReviewQueueFallback = configObj?.optBoolean("allow_review_queue_fallback", true) ?: true,
             masterDataMaxAgeMinutes = configObj?.optInt("master_data_max_age_minutes", 720) ?: 720,
             requireSupervisorForVoid = configObj?.optBoolean("require_supervisor_for_void", true) ?: true,
             requireSupervisorForReturn = configObj?.optBoolean("require_supervisor_for_return", true) ?: true,
             blindCloseEnabled = configObj?.optBoolean("blind_close_enabled", true) ?: true,
+            kioskExitPermission = configObj?.optString("kiosk_exit_permission", "KIOSK_EXIT") ?: "KIOSK_EXIT",
+            kioskExitPinHash = configObj?.optString("kiosk_exit_pin_hash").orEmpty(),
+            historyScope = configObj?.optString("history_scope", "ACTIVE_SHIFT") ?: "ACTIVE_SHIFT",
         )
 
     return MasterDataSnapshot(
         version = dataObj.optLong("version", 0L),
+        businessName = businessName,
+        outletName = outletName,
         staffs = staffs,
         categories = categories,
         products = products,
+        promos = promos,
+        packages = packages,
         categoryCount = categories.size,
         productCount = products.size,
         config = config,
@@ -205,6 +292,94 @@ private fun buildProductList(array: JSONArray?): List<PosMasterProduct> {
                 priceRupiah = priceRupiah,
                 imageUrl = item.optString("image_url"),
                 categoryId = categoryId,
+            ),
+        )
+    }
+    return result
+}
+
+private fun buildPromoList(array: JSONArray?): List<PosMasterPromo> {
+    if (array == null || array.length() == 0) return emptyList()
+    val result = ArrayList<PosMasterPromo>(array.length())
+    for (i in 0 until array.length()) {
+        val obj = array.optJSONObject(i) ?: continue
+        val id = obj.optString("id")
+        val name = obj.optString("name")
+        val type = obj.optString("type")
+        if (id.isBlank() || name.isBlank() || type.isBlank()) continue
+        val productsArr = obj.optJSONArray("products")
+        val targets = ArrayList<PosMasterPromoProduct>(productsArr?.length() ?: 0)
+        if (productsArr != null) {
+            for (j in 0 until productsArr.length()) {
+                val po = productsArr.optJSONObject(j) ?: continue
+                targets.add(
+                    PosMasterPromoProduct(
+                        productId = po.optString("product_id").takeIf { it.isNotBlank() && !po.isNull("product_id") },
+                        categoryId = po.optString("category_id").takeIf { it.isNotBlank() && !po.isNull("category_id") },
+                        role = po.optString("role", "TRIGGER"),
+                        qty = po.optInt("qty", 1).coerceAtLeast(1),
+                    ),
+                )
+            }
+        }
+        result.add(
+            PosMasterPromo(
+                id = id,
+                name = name,
+                type = type,
+                code = obj.optString("code").takeIf { it.isNotBlank() && !obj.isNull("code") },
+                ruleJson = obj.optJSONObject("rule")?.toString() ?: "{}",
+                priority = obj.optInt("priority", 0),
+                maxApplications = if (obj.has("max_applications") && !obj.isNull("max_applications")) obj.optInt("max_applications") else null,
+                quota = if (obj.has("quota") && !obj.isNull("quota")) obj.optInt("quota") else null,
+                usedCount = obj.optInt("used_count", 0),
+                startAtIso = obj.optString("start_at"),
+                endAtIso = obj.optString("end_at").takeIf { it.isNotBlank() && !obj.isNull("end_at") },
+                activeDays = obj.optInt("active_days", 127),
+                startTime = obj.optString("start_time").takeIf { it.isNotBlank() && !obj.isNull("start_time") },
+                endTime = obj.optString("end_time").takeIf { it.isNotBlank() && !obj.isNull("end_time") },
+                currentRevision = obj.optInt("current_revision", 1),
+                products = targets,
+            ),
+        )
+    }
+    return result
+}
+
+private fun buildPackageList(array: JSONArray?): List<PosMasterPackage> {
+    if (array == null || array.length() == 0) return emptyList()
+    val result = ArrayList<PosMasterPackage>(array.length())
+    for (i in 0 until array.length()) {
+        val obj = array.optJSONObject(i) ?: continue
+        val id = obj.optString("id")
+        val name = obj.optString("name")
+        if (id.isBlank() || name.isBlank()) continue
+        val rawPrice = obj.optDouble("price", 0.0)
+        val priceRupiah = if (rawPrice.isFinite() && rawPrice > 0.0) rawPrice.roundToLong() else 0L
+        val itemsArr = obj.optJSONArray("items")
+        val items = ArrayList<PosMasterPackageItem>(itemsArr?.length() ?: 0)
+        if (itemsArr != null) {
+            for (j in 0 until itemsArr.length()) {
+                val itObj = itemsArr.optJSONObject(j) ?: continue
+                val pid = itObj.optString("product_id")
+                if (pid.isBlank()) continue
+                items.add(PosMasterPackageItem(productId = pid, qty = itObj.optInt("qty", 1).coerceAtLeast(1)))
+            }
+        }
+        result.add(
+            PosMasterPackage(
+                id = id,
+                name = name,
+                priceRupiah = priceRupiah,
+                imageUrl = obj.optString("image_url").takeIf { it.isNotBlank() && !obj.isNull("image_url") },
+                categoryId = obj.optString("category_id").takeIf { it.isNotBlank() && !obj.isNull("category_id") },
+                startAtIso = obj.optString("start_at"),
+                endAtIso = obj.optString("end_at").takeIf { it.isNotBlank() && !obj.isNull("end_at") },
+                activeDays = obj.optInt("active_days", 127),
+                startTime = obj.optString("start_time").takeIf { it.isNotBlank() && !obj.isNull("start_time") },
+                endTime = obj.optString("end_time").takeIf { it.isNotBlank() && !obj.isNull("end_time") },
+                currentRevision = obj.optInt("current_revision", 1),
+                items = items,
             ),
         )
     }

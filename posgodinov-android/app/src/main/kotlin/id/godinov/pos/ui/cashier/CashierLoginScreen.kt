@@ -107,8 +107,8 @@ fun CashierLoginScreen(
                 verticalArrangement = Arrangement.Center,
             ) {
                 CashierHeaderBar(
-                    serialBusiness = uiState.serialBusiness,
-                    serialOutlet = uiState.serialOutlet,
+                    businessName = uiState.businessName,
+                    outletName = uiState.outletName,
                     lastSyncedEpochMs = uiState.lastSyncedEpochMs,
                     staffCount = uiState.staffs.size,
                     productCount = uiState.productCount,

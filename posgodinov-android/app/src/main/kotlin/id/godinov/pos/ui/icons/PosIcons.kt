@@ -259,6 +259,18 @@ object PosIcons {
     val KeyboardArrowUp: ImageVector by lazy { buildKeyboardArrowUpIcon() }
     val UnfoldMore: ImageVector by lazy { buildUnfoldMoreIcon() }
     val Payments: ImageVector by lazy { buildPaymentsIcon() }
+    val Search: ImageVector by lazy { buildSearchIcon() }
+    val MenuBook: ImageVector by lazy { buildMenuBookIcon() }
+    val Add: ImageVector by lazy { buildAddIcon() }
+    val Remove: ImageVector by lazy { buildRemoveIcon() }
+    val DeleteOutline: ImageVector by lazy { buildDeleteOutlineIcon() }
+    val PauseCircle: ImageVector by lazy { buildPauseCircleIcon() }
+    val Block: ImageVector by lazy { buildBlockIcon() }
+    val Percent: ImageVector by lazy { buildPercentIcon() }
+    val Schedule: ImageVector by lazy { buildScheduleIcon() }
+    val Settings: ImageVector by lazy { buildSettingsIcon() }
+    val ManageAccounts: ImageVector by lazy { buildManageAccountsIcon() }
+    val ReceiptLong: ImageVector by lazy { buildReceiptLongIcon() }
 }
 
 internal fun materialIcon(

@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import id.godinov.pos.BuildConfig
@@ -31,6 +32,7 @@ fun CashierLoginRoute(
     onPersistShift: suspend (ActiveShiftSession?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val owner = requireNotNull(LocalActivity.current as? ViewModelStoreOwner)
     val viewModel = remember(owner) { ViewModelProvider(owner)[CashierLoginViewModel::class.java] }
     val uiState by viewModel.uiState.collectAsState()
@@ -39,6 +41,7 @@ fun CashierLoginRoute(
 
     LaunchedEffect(terminal, initialMasterData) {
         viewModel.initializeSession(
+            context = context,
             terminal = terminal,
             initialSnapshot = initialMasterData,
             initialShift = initialShift,
