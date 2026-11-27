@@ -79,3 +79,11 @@ export const completeBusinessTour = (): Promise<Business> =>
     method: 'POST',
     auth: 'access',
   })
+
+/** `PATCH /v1/business/menu-subdomain` — atur subdomain custom halaman order QR customer. */
+export const updateMenuSubdomain = (subdomain: string): Promise<Business> =>
+  request<Business>('/v1/business/menu-subdomain', {
+    method: 'PATCH',
+    body: JSON.stringify({ subdomain }),
+    auth: 'access',
+  })

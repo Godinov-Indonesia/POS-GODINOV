@@ -66,6 +66,7 @@ export type Business = {
   email: string
   name: string
   owner_name: string
+  menu_subdomain?: string | null
   tour_completed_at?: IsoDateTime | null
   created_at: IsoDateTime
 }
@@ -502,7 +503,43 @@ export type Outlet = {
   serial_outlet?: string
   name: string
   address: string
+  menu_pay_at_counter_enabled?: boolean
   created_at: IsoDateTime
+}
+
+export type OutletTable = {
+  id: string
+  business_id: string
+  outlet_id: OutletId
+  table_code: string
+  label: string
+  is_active: boolean
+  signature?: string
+  qr_url?: string
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+}
+
+export type OutletTablesResponse = {
+  outlet: Outlet
+  menu_subdomain: string | null
+  menu_root_domain: string
+  takeaway_qr_url: string
+  takeaway_sig: string
+  tables: OutletTable[] | null
+}
+
+export type CreateOutletTableRequest = {
+  table_code?: string
+  label?: string
+  prefix?: string
+  start?: number
+  end?: number
+}
+
+export type UpdateOutletTableRequest = {
+  label?: string
+  is_active?: boolean
 }
 
 /** `POST /v1/business/outlets` ([03 §3.1]). Tidak ada `PUT` maupun `DELETE`. */

@@ -1,6 +1,6 @@
 'use client'
 
-import { Plus, Store } from 'lucide-react'
+import { Plus, QrCode, Store } from 'lucide-react'
 import Link from 'next/link'
 import * as React from 'react'
 
@@ -8,6 +8,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { EmptyState, SkeletonTable } from '@/components/ui/feedback'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
 import { toastApiError } from '@/components/ui/toaster'
+import { MenuSubdomainBanner } from '@/features/admin/outlets/components/MenuSubdomainBanner'
 import { useOutlets } from '@/features/admin/outlets/hooks/useOutlets'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
 import { formatDateTimeId } from '@/lib/time'
@@ -39,6 +40,8 @@ export function OutletList() {
         }
       />
 
+      <MenuSubdomainBanner />
+
       {isPending ? (
         <SkeletonTable />
       ) : !data?.length ? (
@@ -61,7 +64,7 @@ export function OutletList() {
               <TH>Serial Tenant</TH>
               <TH>Alamat</TH>
               <TH>Dibuat</TH>
-              <TH>Perangkat</TH>
+              <TH>Aksi</TH>
             </TR>
           </THead>
           <TBody>
@@ -73,12 +76,21 @@ export function OutletList() {
                 <TD className="text-fg-muted">{outlet.address || '—'}</TD>
                 <TD className="text-fg-muted">{formatDateTimeId(outlet.created_at)}</TD>
                 <TD>
-                  <Link
-                    href={`/admin/outlets/${outlet.id}/provisioning`}
-                    className="font-medium text-accent underline"
-                  >
-                    Info pemasangan
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      href={`/admin/outlets/${outlet.id}/tables`}
+                      className="inline-flex items-center gap-1 font-medium text-accent underline"
+                    >
+                      <QrCode className="size-3.5" aria-hidden="true" />
+                      QR Meja
+                    </Link>
+                    <Link
+                      href={`/admin/outlets/${outlet.id}/provisioning`}
+                      className="font-medium text-fg-muted underline hover:text-fg"
+                    >
+                      Info pemasangan
+                    </Link>
+                  </div>
                 </TD>
               </TR>
             ))}

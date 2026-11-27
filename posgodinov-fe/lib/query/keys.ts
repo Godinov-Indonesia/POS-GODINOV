@@ -17,6 +17,7 @@ export const queryKeys = {
   outletScope: (outletId: string) => ['outlet', outletId] as const,
 
   staff: (o: string) => [...queryKeys.outletScope(o), 'staff'] as const,
+  outletTables: (o: string) => [...queryKeys.outletScope(o), 'tables'] as const,
   /** `GET /v1/business/staff` — lintas outlet, tidak ber-scope. */
   allStaff: () => ['staff', 'all'] as const,
   categories: (o: string) => [...queryKeys.outletScope(o), 'categories'] as const,
