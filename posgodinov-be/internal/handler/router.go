@@ -77,6 +77,7 @@ func SetupRouter(
 	mux.HandleFunc("POST /v1/auth/business/refresh", businessHandler.RefreshToken)
 	mux.HandleFunc("GET /v1/auth/business/oauth/google", businessHandler.GoogleOAuthRedirect)
 	mux.HandleFunc("GET /v1/auth/business/oauth/google/callback", businessHandler.GoogleOAuthCallback)
+	mux.HandleFunc("POST /v1/auth/business/oauth/google/exchange", middleware.RateLimitRegistration(businessHandler.GoogleOAuthExchange))
 	mux.HandleFunc("POST /v1/auth/business/forgot-password", middleware.RateLimitRegistration(businessHandler.ForgotPassword))
 	mux.HandleFunc("POST /v1/auth/business/reset-password", middleware.RateLimitRegistration(businessHandler.ResetPassword))
 	mux.HandleFunc("GET /v1/auth/business/me", authMiddleware(businessHandler.GetMe))

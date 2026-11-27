@@ -218,6 +218,13 @@ func (s *businessService) GoogleOAuthURL(_ context.Context, state string) string
 	return s.oauthCfg.AuthCodeURL(state, oauth2.AccessTypeOffline)
 }
 
+func (s *businessService) GoogleOAuthURLWithRedirect(_ context.Context, state, redirectURI string) string {
+	if trimmed := strings.TrimSpace(redirectURI); trimmed != "" {
+		return s.oauthCfg.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("redirect_uri", trimmed))
+	}
+	return s.oauthCfg.AuthCodeURL(state, oauth2.AccessTypeOffline)
+}
+
 func (s *businessService) GetMe(ctx context.Context, businessID string) (*domain.Business, error) {
 	return s.repo.GetByID(ctx, businessID)
 }
@@ -255,7 +262,19 @@ func (s *businessService) UpdateMenuSubdomain(ctx context.Context, businessID, s
 }
 
 func (s *businessService) GoogleOAuthCallback(ctx context.Context, code, _ string) (*domain.LoginBusinessResponse, error) {
-	oauthToken, err := s.oauthCfg.Exchange(ctx, code)
+	return s.exchangeGoogleCodeAndLogin(ctx, code, "")
+}
+
+func (s *businessService) GoogleOAuthExchange(ctx context.Context, code, redirectURI string) (*domain.LoginBusinessResponse, error) {
+	return s.exchangeGoogleCodeAndLogin(ctx, code, redirectURI)
+}
+
+func (s *businessService) exchangeGoogleCodeAndLogin(ctx context.Context, code, redirectURI string) (*domain.LoginBusinessResponse, error) {
+	var opts []oauth2.AuthCodeOption
+	if trimmed := strings.TrimSpace(redirectURI); trimmed != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("redirect_uri", trimmed))
+	}
+	oauthToken, err := s.oauthCfg.Exchange(ctx, code, opts...)
 	if err != nil {
 		return nil, errors.New("gagal menukar kode OAuth")
 	}
@@ -386,12 +405,14 @@ func buildSerialBusiness(name, ownerName string) string {
 }
 
 type googleUserInfo struct {
+	ID    string `json:"id"`
 	Sub   string `json:"sub"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
 }
 
 func fetchGoogleUserInfo(ctx context.Context, accessToken string) (*googleUserInfo, error) {
+	// oauth2/v2/userinfo mengembalikan `id`, sedangkan openidconnect v1 mengembalikan `sub` — dukung keduanya
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.googleapis.com/oauth2/v2/userinfo", nil)
 	if err != nil {
 		return nil, errors.New("gagal membuat request ke Google")
@@ -416,6 +437,13 @@ func fetchGoogleUserInfo(ctx context.Context, accessToken string) (*googleUserIn
 	var info googleUserInfo
 	if err := json.Unmarshal(body, &info); err != nil {
 		return nil, errors.New("gagal memproses data pengguna dari Google")
+	}
+
+	if info.Sub == "" {
+		info.Sub = info.ID
+	}
+	if strings.TrimSpace(info.Name) == "" {
+		info.Name = info.Email
 	}
 
 	if info.Sub == "" || info.Email == "" {

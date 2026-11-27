@@ -81,7 +81,9 @@ type BusinessService interface {
 	Login(ctx context.Context, req *LoginBusinessRequest) (*LoginBusinessResponse, error)
 	RefreshToken(ctx context.Context, req *RefreshTokenRequest) (*RefreshTokenResponse, error)
 	GoogleOAuthURL(ctx context.Context, state string) string
+	GoogleOAuthURLWithRedirect(ctx context.Context, state, redirectURI string) string
 	GoogleOAuthCallback(ctx context.Context, code, state string) (*LoginBusinessResponse, error)
+	GoogleOAuthExchange(ctx context.Context, code, redirectURI string) (*LoginBusinessResponse, error)
 	ForgotPassword(ctx context.Context, req *ForgotPasswordRequest) error
 	ResetPassword(ctx context.Context, req *ResetPasswordRequest) error
 	GetMe(ctx context.Context, businessID string) (*Business, error)
@@ -101,6 +103,11 @@ type PasswordResetToken struct {
 
 type ForgotPasswordRequest struct {
 	Email string `json:"email"`
+}
+
+type GoogleOAuthExchangeRequest struct {
+	Code        string `json:"code"`
+	RedirectURI string `json:"redirect_uri"`
 }
 
 type ResetPasswordRequest struct {

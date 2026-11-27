@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
@@ -119,6 +120,7 @@ func newLoginTestSvc(repo domain.BusinessRepository) (domain.BusinessService, *h
 	mux.HandleFunc("POST /v1/auth/business/login", h.Login)
 	mux.HandleFunc("GET /v1/auth/business/oauth/google", h.GoogleOAuthRedirect)
 	mux.HandleFunc("GET /v1/auth/business/oauth/google/callback", h.GoogleOAuthCallback)
+	mux.HandleFunc("POST /v1/auth/business/oauth/google/exchange", h.GoogleOAuthExchange)
 	mux.HandleFunc("GET /v1/auth/business/me", middleware.AuthMiddleware(tokenMaker)(h.GetMe))
 	mux.HandleFunc("POST /v1/auth/business/tour-complete", middleware.AuthMiddleware(tokenMaker)(h.CompleteTour))
 	return svc, h, mux, tokenMaker
@@ -277,6 +279,65 @@ func TestFeatureGoogleOAuthCallbackValidation(t *testing.T) {
 		}
 		if deleted == nil || deleted.MaxAge != -1 {
 			t.Error("expected oauth_state cookie dihapus (MaxAge=-1)")
+		}
+	})
+}
+
+func TestFeatureGoogleOAuthJSONAndExchange(t *testing.T) {
+	_, _, mux, _ := newLoginTestSvc(&MockBusinessLoginRepository{})
+
+	t.Run("format=json mengembalikan url dan state untuk redirect_uri yang diizinkan", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/auth/business/oauth/google?format=json&redirect_uri=http://localhost:3000/oauth/callback", nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+
+		if rr.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
+		}
+		var resp struct {
+			URL   string `json:"url"`
+			State string `json:"state"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("gagal decode response: %v", err)
+		}
+		if resp.URL == "" || resp.State == "" {
+			t.Fatalf("url atau state kosong: %+v", resp)
+		}
+		if !strings.Contains(resp.URL, "http%3A%2F%2Flocalhost%3A3000%2Foauth%2Fcallback") {
+			t.Errorf("redirect_uri custom tidak terpasang pada URL OAuth: %s", resp.URL)
+		}
+	})
+
+	t.Run("redirect_uri tidak diizinkan ditolak 400", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/auth/business/oauth/google?format=json&redirect_uri=https://evil.example/oauth/callback", nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+
+		if rr.Code != http.StatusBadRequest {
+			t.Errorf("expected 400, got %d", rr.Code)
+		}
+	})
+
+	t.Run("exchange tanpa code ditolak 400", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/business/oauth/google/exchange", strings.NewReader(`{"code":"","redirect_uri":"http://localhost:3000/oauth/callback"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+
+		if rr.Code != http.StatusBadRequest {
+			t.Errorf("expected 400, got %d", rr.Code)
+		}
+	})
+
+	t.Run("exchange dengan redirect_uri tidak diizinkan ditolak 400", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/business/oauth/google/exchange", strings.NewReader(`{"code":"abc","redirect_uri":"https://evil.example/oauth/callback"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+
+		if rr.Code != http.StatusBadRequest {
+			t.Errorf("expected 400, got %d", rr.Code)
 		}
 	})
 }

@@ -114,10 +114,48 @@ func (h *BusinessHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(res)
 }
 
+func isAllowedOAuthRedirectURI(uri string) bool {
+	if uri == "" {
+		return false
+	}
+	parsed, err := url.Parse(uri)
+	if err != nil || !parsed.IsAbs() {
+		return false
+	}
+	origin := parsed.Scheme + "://" + parsed.Host
+	frontendURL := strings.TrimRight(os.Getenv("FRONTEND_URL"), "/")
+	if frontendURL != "" && strings.EqualFold(origin, frontendURL) {
+		return true
+	}
+	for _, allowed := range strings.Split(os.Getenv("ALLOWED_ORIGINS"), ",") {
+		if a := strings.TrimRight(strings.TrimSpace(allowed), "/"); a != "" && strings.EqualFold(origin, a) {
+			return true
+		}
+	}
+	return strings.HasPrefix(origin, "http://localhost:") || strings.HasPrefix(origin, "http://127.0.0.1:")
+}
+
 func (h *BusinessHandler) GoogleOAuthRedirect(w http.ResponseWriter, r *http.Request) {
 	state, err := generateOAuthState()
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Gagal memulai OAuth", nil)
+		return
+	}
+
+	redirectURI := strings.TrimSpace(r.URL.Query().Get("redirect_uri"))
+	if redirectURI != "" && !isAllowedOAuthRedirectURI(redirectURI) {
+		response.Error(w, http.StatusBadRequest, "redirect_uri tidak diizinkan", nil)
+		return
+	}
+
+	authURL := h.svc.GoogleOAuthURLWithRedirect(r.Context(), state, redirectURI)
+	if r.URL.Query().Get("format") == "json" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]string{
+			"url":   authURL,
+			"state": state,
+		})
 		return
 	}
 
@@ -132,7 +170,35 @@ func (h *BusinessHandler) GoogleOAuthRedirect(w http.ResponseWriter, r *http.Req
 		Path:     "/",
 	})
 
-	http.Redirect(w, r, h.svc.GoogleOAuthURL(r.Context(), state), http.StatusFound)
+	http.Redirect(w, r, authURL, http.StatusFound)
+}
+
+func (h *BusinessHandler) GoogleOAuthExchange(w http.ResponseWriter, r *http.Request) {
+	var req domain.GoogleOAuthExchangeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Code) == "" {
+		response.Error(w, http.StatusBadRequest, "Kode OAuth Google wajib diisi", nil)
+		return
+	}
+	if req.RedirectURI != "" && !isAllowedOAuthRedirectURI(req.RedirectURI) {
+		response.Error(w, http.StatusBadRequest, "redirect_uri tidak diizinkan", nil)
+		return
+	}
+
+	res, err := h.svc.GoogleOAuthExchange(r.Context(), req.Code, req.RedirectURI)
+	if err != nil {
+		logger.Error("gagal exchange Google OAuth", "error", err)
+		status := http.StatusBadRequest
+		if strings.Contains(err.Error(), "SUSPENDED") {
+			status = http.StatusForbidden
+		}
+		response.Error(w, status, err.Error(), map[string]string{"server": err.Error()})
+		return
+	}
+
+	logger.Info("bisnis berhasil login via Google (FE exchange)", "id", res.Business.ID)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(res)
 }
 
 func (h *BusinessHandler) GoogleOAuthCallback(w http.ResponseWriter, r *http.Request) {
