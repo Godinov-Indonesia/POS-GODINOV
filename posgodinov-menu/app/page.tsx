@@ -1,21 +1,22 @@
-import { QrCode } from "lucide-react";
+import { QrCode } from 'lucide-react'
+import { headers } from 'next/headers'
 
-export default function HomePage() {
+export default async function HomePage() {
+  const hdrs = await headers()
+  const tenant = hdrs.get('x-menu-tenant') || ''
+
   return (
-    <main className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-blue-50 flex items-center justify-center text-blue-600 mb-6 shadow-sm border border-blue-100">
-        <QrCode className="w-8 h-8" />
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center px-6 py-12 text-center">
+      <div className="mb-5 flex size-16 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
+        <QrCode className="size-8" aria-hidden="true" />
       </div>
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900 mb-2">
-        Godinov Menu
+      <h1 className="text-xl font-bold tracking-tight text-slate-900">
+        {tenant ? `Menu Digital · ${tenant}` : 'Godinov Menu · Self Order'}
       </h1>
-      <p className="text-sm text-slate-500 max-w-sm mb-6 leading-relaxed">
-        Pindai kode QR yang tersedia di meja atau outlet untuk mulai memilih menu dan memesan langsung dari ponsel Anda.
+      <p className="mt-2 text-sm leading-relaxed text-slate-600">
+        Silakan pindai (scan) QR Code yang tersedia di meja outlet untuk langsung melihat daftar
+        menu dan melakukan pemesanan.
       </p>
-      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 text-xs font-medium text-slate-600 border border-slate-200">
-        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-        Sistem Siap Digunakan
-      </div>
     </main>
-  );
+  )
 }
