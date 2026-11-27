@@ -27,52 +27,74 @@ export function OAuthCallbackHandler() {
   const [error, setError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
-    const accessToken = searchParams.get('access_token')
-    const refreshToken = searchParams.get('refresh_token')
-    const businessRaw = searchParams.get('business')
+    let active = true
 
-    if (!accessToken || !refreshToken || !businessRaw) {
-      setError('Parameter OAuth tidak lengkap.')
-      return
-    }
+    const processCallback = async () => {
+      await Promise.resolve()
+      if (!active) return
 
-    let business: AuthResponse['business']
-    try {
-      business = JSON.parse(decodeURIComponent(businessRaw))
-    } catch {
-      setError('Data bisnis tidak valid.')
-      return
-    }
+      // BE mengirim token via hash fragment (#access_token=...); fallback ke query string (?) jika ada
+      const hashRaw = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : ''
+      const hashParams = new URLSearchParams(hashRaw)
 
-    const payload: AuthResponse = {
-      business,
-      access_token: accessToken,
-      refresh_token: refreshToken,
-    }
+      const accessToken = hashParams.get('access_token') || searchParams.get('access_token')
+      const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token')
+      const businessRaw = hashParams.get('business') || searchParams.get('business')
 
-    // Simpan sesi
-    useSessionStore.getState().setSession(payload)
-    const expiry = useSessionStore.getState().accessTokenExpiry
-    if (expiry !== null) scheduleProactiveRefresh(expiry)
+      if (!accessToken || !refreshToken || !businessRaw) {
+        setError('Parameter OAuth tidak lengkap.')
+        return
+      }
 
-    // Tentukan tujuan navigasi berdasarkan jumlah outlet
-    queryClient
-      .fetchQuery({ queryKey: queryKeys.outlets(), queryFn: listOutlets })
-      .then((outlets) => {
+      let business: AuthResponse['business']
+      try {
+        // URLSearchParams.get() sudah melakukan percent-decode 1 kali
+        business = JSON.parse(businessRaw)
+      } catch {
+        try {
+          business = JSON.parse(decodeURIComponent(businessRaw))
+        } catch {
+          setError('Data bisnis tidak valid.')
+          return
+        }
+      }
+
+      const payload: AuthResponse = {
+        business,
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      }
+
+      // Simpan sesi
+      useSessionStore.getState().setSession(payload)
+      const expiry = useSessionStore.getState().accessTokenExpiry
+      if (expiry !== null) scheduleProactiveRefresh(expiry)
+
+      // Tentukan tujuan navigasi berdasarkan jumlah outlet
+      try {
+        const outlets = await queryClient.fetchQuery({
+          queryKey: queryKeys.outlets(),
+          queryFn: listOutlets,
+        })
+        if (!active) return
         if (outlets.length === 0) {
           router.replace('/admin/outlets/new')
         } else if (outlets.length === 1) {
           useSessionStore.getState().setActiveOutlet(outlets[0].id)
           router.replace('/admin')
         } else {
-          // Multiple outlets — arahkan ke admin, OutletSwitcher akan tampil
           router.replace('/admin')
         }
-      })
-      .catch(() => {
-        // Gagal ambil outlet → arahkan ke admin, OutletGuard menangani
+      } catch {
+        if (!active) return
         router.replace('/admin')
-      })
+      }
+    }
+
+    void processCallback()
+    return () => {
+      active = false
+    }
   }, [router, searchParams])
 
   if (error) {
