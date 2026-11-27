@@ -35,6 +35,10 @@ import id.godinov.pos.data.local.TerminalStorage
 import id.godinov.pos.data.local.buildFtsPrefixQuery
 import id.godinov.pos.data.network.LookupTransactionDetail
 import id.godinov.pos.data.network.MasterDataSyncResult
+import id.godinov.pos.data.network.MenuOrderAckResult
+import id.godinov.pos.data.network.MenuOrderDto
+import id.godinov.pos.data.network.MenuOrdersFetchResult
+import id.godinov.pos.data.network.PosMenuOrdersApi
 import id.godinov.pos.data.network.PosTransactionsApi
 import id.godinov.pos.data.network.ReturnableFetchResult
 import id.godinov.pos.data.network.TransactionLookupResult
@@ -197,6 +201,12 @@ internal class DashboardViewModel : ViewModel() {
                         if (_uiState.value.historyScope == "ACTIVE_SHIFT") {
                             _uiState.update { it.copy(historyTransactions = txs) }
                         }
+                    }
+                }
+                launch {
+                    while (true) {
+                        fetchMenuQrOrdersQuietly()
+                        delay(15_000L)
                     }
                 }
             }
@@ -1704,7 +1714,10 @@ internal class DashboardViewModel : ViewModel() {
             }
 
             val appliedCode = current.promoEvaluation.appliedCode
-            val customerName = current.attachedMember?.name ?: "Umum"
+            val customerName =
+                current.activeMenuQrOrder?.let { "${it.customerName} (${it.tableLabel})" }
+                    ?: current.attachedMember?.name
+                    ?: "Umum"
             val payloadJson =
                 buildTransactionPayloadV2Json(
                     transactionId = transactionId,
@@ -1789,16 +1802,33 @@ internal class DashboardViewModel : ViewModel() {
 
             // 2. Clear cart & discounts
             cartStore?.clearActiveCart()
+            val completedQrOrder = current.activeMenuQrOrder
             _uiState.update {
                 it.copy(
                     isProcessingPayment = false,
                     isPaymentSheetOpen = false,
+                    activeMenuQrOrder = null,
                     enteredPromoCode = "",
                     appliedPromoCode = null,
                     promoEvaluation = PromoEvaluationResult(),
                     discountPercent = 0,
                     discountNominalRupiah = 0L,
                 )
+            }
+            if (completedQrOrder != null) {
+                val term = current.terminal
+                if (term != null) {
+                    viewModelScope.launch {
+                        PosMenuOrdersApi.acknowledge(
+                            baseUrl = BuildConfig.API_BASE_URL,
+                            deviceToken = term.deviceToken,
+                            orderId = completedQrOrder.id,
+                            action = "COMPLETE",
+                            staffId = shift.staffId,
+                        )
+                        fetchMenuQrOrdersQuietly()
+                    }
+                }
             }
 
             val changeRupiah =
@@ -2072,8 +2102,157 @@ internal class DashboardViewModel : ViewModel() {
             TerminalStorage(context).saveActiveShift(null)
             cartStore?.clearActiveCart()
             initializedShiftId = null
-            _uiState.update { it.copy(isClosingShift = false, isCloseShiftSheetOpen = false) }
+            _uiState.update { it.copy(isClosingShift = false, isCloseShiftSheetOpen = false, activeMenuQrOrder = null) }
             _events.tryEmit(DashboardEvent.ShiftClosed)
+        }
+    }
+
+    // ── Antrean Order QR Meja (posgodinov-menu) ───────────────────────────────
+
+    fun onOpenMenuQrSheet() {
+        _uiState.update { it.copy(isMenuQrSheetOpen = true) }
+        refreshMenuQrOrders()
+    }
+
+    fun onDismissMenuQrSheet() {
+        _uiState.update { it.copy(isMenuQrSheetOpen = false) }
+    }
+
+    fun refreshMenuQrOrders() {
+        val term = _uiState.value.terminal ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMenuQrOrders = true) }
+            when (val res = PosMenuOrdersApi.fetchQueue(BuildConfig.API_BASE_URL, term.deviceToken)) {
+                is MenuOrdersFetchResult.Success -> {
+                    _uiState.update { it.copy(menuQrOrders = res.orders, isLoadingMenuQrOrders = false) }
+                }
+                is MenuOrdersFetchResult.Failure -> {
+                    _uiState.update { it.copy(isLoadingMenuQrOrders = false) }
+                    emitMessage(res.message, isError = true)
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchMenuQrOrdersQuietly() {
+        val term = _uiState.value.terminal ?: return
+        when (val res = PosMenuOrdersApi.fetchQueue(BuildConfig.API_BASE_URL, term.deviceToken)) {
+            is MenuOrdersFetchResult.Success -> {
+                _uiState.update { it.copy(menuQrOrders = res.orders) }
+            }
+            is MenuOrdersFetchResult.Failure -> Unit
+        }
+    }
+
+    fun onAcceptQrisMenuOrder(order: MenuOrderDto) = acknowledgeMenuQrOrder(order, "ACCEPT")
+
+    fun onCancelMenuQrOrder(order: MenuOrderDto) = acknowledgeMenuQrOrder(order, "CANCEL")
+
+    fun onCompleteQrisMenuOrder(order: MenuOrderDto) {
+        val current = _uiState.value
+        val term = current.terminal ?: return
+        val shift = current.activeShift
+        val context = appContext
+
+        viewModelScope.launch {
+            when (val res = PosMenuOrdersApi.acknowledge(BuildConfig.API_BASE_URL, term.deviceToken, order.id, "COMPLETE", shift?.staffId.orEmpty())) {
+                is MenuOrderAckResult.Success -> {
+                    emitMessage("Order ${order.orderCode} (${order.tableLabel}) selesai diproses")
+                    fetchMenuQrOrdersQuietly()
+                    if (context != null && current.printerConfig.macAddress.isNotBlank()) {
+                        val receiptBytes =
+                            EscPosReceiptBuilder.buildReceiptBytes(
+                                ReceiptPrintData(
+                                    transactionId = order.id,
+                                    shortCode = order.orderCode,
+                                    businessName = current.businessName,
+                                    outletName = current.outletName,
+                                    cashierName = shift?.staffName ?: "Self-Order",
+                                    customerName = "${order.customerName} (${order.tableLabel})",
+                                    issuedAtMs = System.currentTimeMillis(),
+                                    lines =
+                                        order.items.map { item ->
+                                            ReceiptLineData(
+                                                productName = item.itemName,
+                                                quantity = item.quantity,
+                                                unitPriceRupiah = item.unitPriceRupiah,
+                                                discountRupiah = 0L,
+                                            )
+                                        },
+                                    subtotalRupiah = order.subtotalRupiah,
+                                    discountRupiah = order.discountRupiah,
+                                    totalRupiah = order.totalRupiah,
+                                    paymentSummary = "QRIS Self-Order",
+                                    cashReceivedRupiah = order.totalRupiah,
+                                    changeRupiah = 0L,
+                                    openCashDrawer = false,
+                                ),
+                                paperWidthMm = current.printerConfig.paperWidthMm,
+                            )
+                        BluetoothThermalPrinter.printBytes(context, current.printerConfig.macAddress, receiptBytes)
+                    }
+                }
+                is MenuOrderAckResult.Failure -> emitMessage(res.message, isError = true)
+            }
+        }
+    }
+
+    fun onLoadPayAtCounterMenuOrder(order: MenuOrderDto) {
+        val lines =
+            order.items.mapNotNull { item ->
+                val pkgId = item.packageId
+                val prodId = item.productId
+                when {
+                    pkgId != null ->
+                        CartLineItem(
+                            productId = "pkg:$pkgId",
+                            productName = "[Paket] ${item.itemName}",
+                            sku = null,
+                            unitPriceRupiah = item.unitPriceRupiah,
+                            quantity = item.quantity,
+                            note = item.notes,
+                            packageId = pkgId,
+                        )
+                    prodId != null ->
+                        CartLineItem(
+                            productId = prodId,
+                            productName = item.itemName,
+                            sku = cachedProductsById[prodId]?.sku,
+                            unitPriceRupiah = item.unitPriceRupiah,
+                            quantity = item.quantity,
+                            note = item.notes,
+                        )
+                    else -> null
+                }
+            }
+        if (lines.isEmpty()) {
+            emitMessage("Item pesanan QR tidak dapat dimuat ke kasir", isError = true)
+            return
+        }
+        cartStore?.loadMenuQrOrder(lines, label = "${order.orderCode} - ${order.customerName}")
+        _uiState.update {
+            it.copy(
+                registerMode = RegisterMode.NORMAL,
+                activeMenuQrOrder = order,
+                enteredPromoCode = order.promoCode.orEmpty(),
+                appliedPromoCode = order.promoCode,
+                isMenuQrSheetOpen = false,
+                isPaymentSheetOpen = true,
+            )
+        }
+    }
+
+    private fun acknowledgeMenuQrOrder(order: MenuOrderDto, action: String) {
+        val term = _uiState.value.terminal ?: return
+        val staffId = _uiState.value.activeShift?.staffId.orEmpty()
+        viewModelScope.launch {
+            when (val res = PosMenuOrdersApi.acknowledge(BuildConfig.API_BASE_URL, term.deviceToken, order.id, action, staffId)) {
+                is MenuOrderAckResult.Success -> {
+                    emitMessage("Status ${order.orderCode} diperbarui")
+                    fetchMenuQrOrdersQuietly()
+                }
+                is MenuOrderAckResult.Failure -> emitMessage(res.message, isError = true)
+            }
         }
     }
 

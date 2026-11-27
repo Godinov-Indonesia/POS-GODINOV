@@ -218,6 +218,22 @@ class ActiveCartStore(
         }
     }
 
+    /** Loads items from a customer QR order (`PAY_AT_COUNTER`) into the active cart for cashier payment. */
+    fun loadMenuQrOrder(
+        items: List<CartLineItem>,
+        label: String,
+    ) {
+        flushJob?.cancel()
+        val staffId = _state.value.staffId
+        _state.value =
+            ActiveCartState(
+                staffId = staffId,
+                holdLabel = label,
+                items = items,
+            )
+        scheduleDraftFlush()
+    }
+
     private fun scheduleDraftFlush() {
         val snapshot = _state.value
         flushJob?.cancel()

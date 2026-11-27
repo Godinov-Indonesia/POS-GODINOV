@@ -12,6 +12,7 @@ import id.godinov.pos.data.local.PromoPackageEntity
 import id.godinov.pos.data.local.SavedPrinterConfig
 import id.godinov.pos.data.local.StaffEntity
 import id.godinov.pos.data.network.LookupTransactionDetail
+import id.godinov.pos.data.network.MenuOrderDto
 import id.godinov.pos.data.promo.PromoEvaluationResult
 
 data class AttachedMember(
@@ -176,6 +177,10 @@ data class DashboardUiState(
     val cart: ActiveCartState = ActiveCartState(),
     val heldOrdersCount: Int = 0,
     val heldOrders: List<CartDraftWithItems> = emptyList(),
+    val menuQrOrders: List<MenuOrderDto> = emptyList(),
+    val isMenuQrSheetOpen: Boolean = false,
+    val isLoadingMenuQrOrders: Boolean = false,
+    val activeMenuQrOrder: MenuOrderDto? = null,
     val isCatalogOpen: Boolean = false,
     val catalogCategories: List<CategoryEntity> = emptyList(),
     val selectedCategoryId: String? = null,

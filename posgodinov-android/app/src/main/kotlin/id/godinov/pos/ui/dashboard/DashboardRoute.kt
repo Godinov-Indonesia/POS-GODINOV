@@ -122,6 +122,13 @@ fun DashboardRoute(
         onSelectReturnRefundMethod = viewModel::onSelectReturnRefundMethod,
         onConfirmReturnMode = viewModel::onConfirmReturnModeTransaction,
         onExitSpecialMode = viewModel::onExitSpecialMode,
+        onOpenMenuQrOrders = viewModel::onOpenMenuQrSheet,
+        onRefreshMenuQrOrders = viewModel::refreshMenuQrOrders,
+        onAcceptQrisMenuOrder = viewModel::onAcceptQrisMenuOrder,
+        onCompleteQrisMenuOrder = viewModel::onCompleteQrisMenuOrder,
+        onLoadPayAtCounterMenuOrder = viewModel::onLoadPayAtCounterMenuOrder,
+        onCancelMenuQrOrder = viewModel::onCancelMenuQrOrder,
+        onDismissMenuQrOrders = viewModel::onDismissMenuQrSheet,
         modifier = modifier,
     )
 }

@@ -29,7 +29,9 @@ import id.godinov.pos.ui.icons.PosIcons
 @Composable
 internal fun DashboardLeftActionRow(
     heldOrdersCount: Int,
+    menuQrOrdersCount: Int = 0,
     onOpenMenuPending: () -> Unit,
+    onOpenMenuQrOrders: () -> Unit = {},
     onVoid: () -> Unit,
     onWaste: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -39,7 +41,7 @@ internal fun DashboardLeftActionRow(
     val colorScheme = MaterialTheme.colorScheme
 
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         // 1. Menu Pending (Hold Orders) with Badge
@@ -53,7 +55,20 @@ internal fun DashboardLeftActionRow(
             modifier = Modifier.weight(1f),
         )
 
-        // 2. Void
+        // 2. Order QR Meja (posgodinov-menu queue) with Red Numeric Badge
+        QuickActionButton(
+            title = "Order QR",
+            icon = PosIcons.QrCode2,
+            iconBg = colorScheme.errorContainer.copy(alpha = 0.35f),
+            iconTint = colorScheme.error,
+            badgeCount = menuQrOrdersCount,
+            badgeColor = colorScheme.error,
+            badgeTextColor = colorScheme.onError,
+            onClick = onOpenMenuQrOrders,
+            modifier = Modifier.weight(1f),
+        )
+
+        // 3. Void
         QuickActionButton(
             title = "Void",
             icon = PosIcons.Block,
@@ -64,7 +79,7 @@ internal fun DashboardLeftActionRow(
             modifier = Modifier.weight(1f),
         )
 
-        // 3. Waste
+        // 4. Waste
         QuickActionButton(
             title = "Waste",
             icon = PosIcons.DeleteOutline,
@@ -75,7 +90,7 @@ internal fun DashboardLeftActionRow(
             modifier = Modifier.weight(1f),
         )
 
-        // 4. History Transaksi
+        // 5. History Transaksi
         QuickActionButton(
             title = "History Transaksi",
             icon = PosIcons.ReceiptLong,
@@ -86,7 +101,7 @@ internal fun DashboardLeftActionRow(
             modifier = Modifier.weight(1f),
         )
 
-        // 5. Tutup Shift (replaces Buka Laci at far right)
+        // 6. Tutup Shift (replaces Buka Laci at far right)
         QuickActionButton(
             title = "Tutup Shift",
             icon = PosIcons.ManageAccounts,
@@ -108,6 +123,8 @@ private fun QuickActionButton(
     badgeCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badgeColor: Color = MaterialTheme.colorScheme.primary,
+    badgeTextColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
@@ -122,18 +139,18 @@ private fun QuickActionButton(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f, fill = false),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(MaterialTheme.shapes.medium)
                             .background(iconBg),
                 ) {
@@ -141,13 +158,13 @@ private fun QuickActionButton(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
 
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
                     color = colorScheme.onSurface,
                     maxLines = 1,
                 )
@@ -158,16 +175,16 @@ private fun QuickActionButton(
                     contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
-                            .size(24.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
-                            .background(colorScheme.primary),
+                            .background(badgeColor),
                 ) {
                     Text(
-                        text = badgeCount.toString(),
+                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
-                            color = colorScheme.onPrimary,
-                            fontSize = 11.sp,
+                            color = badgeTextColor,
+                            fontSize = 10.sp,
                         ),
                     )
                 }

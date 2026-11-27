@@ -26,6 +26,7 @@ import id.godinov.pos.data.local.LocalTransactionEntity
 import id.godinov.pos.data.local.ProductEntity
 import id.godinov.pos.data.local.PromoPackageEntity
 import id.godinov.pos.data.network.LookupTransactionDetail
+import id.godinov.pos.data.network.MenuOrderDto
 import id.godinov.pos.ui.components.PosSnackbarHost
 import id.godinov.pos.ui.components.SupervisorPinSheet
 import id.godinov.pos.ui.theme.GodinovPosTheme
@@ -98,6 +99,13 @@ fun DashboardScreen(
     onSelectReturnRefundMethod: (String) -> Unit = {},
     onConfirmReturnMode: () -> Unit = {},
     onExitSpecialMode: () -> Unit = {},
+    onOpenMenuQrOrders: () -> Unit = {},
+    onRefreshMenuQrOrders: () -> Unit = {},
+    onAcceptQrisMenuOrder: (MenuOrderDto) -> Unit = {},
+    onCompleteQrisMenuOrder: (MenuOrderDto) -> Unit = {},
+    onLoadPayAtCounterMenuOrder: (MenuOrderDto) -> Unit = {},
+    onCancelMenuQrOrder: (MenuOrderDto) -> Unit = {},
+    onDismissMenuQrOrders: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -171,7 +179,9 @@ fun DashboardScreen(
 
                         DashboardLeftActionRow(
                             heldOrdersCount = uiState.heldOrdersCount,
+                            menuQrOrdersCount = uiState.menuQrOrders.size,
                             onOpenMenuPending = onOpenHeldOrders,
+                            onOpenMenuQrOrders = onOpenMenuQrOrders,
                             onVoid = onVoidOrder,
                             onWaste = onWasteOrder,
                             onOpenHistory = onOpenHistory,
@@ -250,7 +260,9 @@ fun DashboardScreen(
 
                     DashboardLeftActionRow(
                         heldOrdersCount = uiState.heldOrdersCount,
+                        menuQrOrdersCount = uiState.menuQrOrders.size,
                         onOpenMenuPending = onOpenHeldOrders,
+                        onOpenMenuQrOrders = onOpenMenuQrOrders,
                         onVoid = onVoidOrder,
                         onWaste = onWasteOrder,
                         onOpenHistory = onOpenHistory,
@@ -392,6 +404,20 @@ fun DashboardScreen(
             onSubmit = onVerifySupervisorPin,
             onFallbackWithCashierPin = onFallbackWithCashierPin,
             onDismiss = onDismissSupervisorAuth,
+        )
+    }
+
+    // Customer QR Self-Order Queue Sheet (posgodinov-menu)
+    if (uiState.isMenuQrSheetOpen) {
+        MenuQrOrdersSheet(
+            orders = uiState.menuQrOrders,
+            isLoading = uiState.isLoadingMenuQrOrders,
+            onRefresh = onRefreshMenuQrOrders,
+            onAcceptQrisOrder = onAcceptQrisMenuOrder,
+            onCompleteQrisOrder = onCompleteQrisMenuOrder,
+            onLoadPayAtCounterToCart = onLoadPayAtCounterMenuOrder,
+            onCancelOrder = onCancelMenuQrOrder,
+            onDismiss = onDismissMenuQrOrders,
         )
     }
 
