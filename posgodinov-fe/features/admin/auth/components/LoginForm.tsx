@@ -13,8 +13,8 @@ import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { toastApiError } from '@/components/ui/toaster'
 import { useAuthFlow } from '@/features/admin/auth/hooks/useAuthFlow'
+import { getGoogleOAuthURL } from '@/lib/api/endpoints/auth'
 import { loginSchema, type LoginForm as LoginValues } from '@/lib/validation/auth'
-import { BASE_URL } from '@/lib/api/http'
 
 /** D-01 Login — docs/04 §B.1, alur di docs/05 §1.4.4. */
 export function LoginForm() {
@@ -41,11 +41,21 @@ export function LoginForm() {
     }
   })
 
-  const handleGoogleLogin = () => {
-    // Arahkan browser ke BE OAuth redirect endpoint.
-    // BE set state cookie → redirect ke Google → Google callback ke BE →
-    // BE proses → redirect ke /oauth/callback?access_token=...
-    window.location.href = `${BASE_URL}/v1/auth/business/oauth/google`
+  const [googlePending, setGooglePending] = React.useState(false)
+
+  const handleGoogleLogin = async () => {
+    // Minta URL Google dengan redirect_uri ke halaman FE `/oauth/callback` → pilih akun Google →
+    // Google kembali ke FE `/oauth/callback?code=...&state=...` → FE tukar ke BE di background.
+    setGooglePending(true)
+    try {
+      const redirectUri = `${window.location.origin}/oauth/callback`
+      const { url, state } = await getGoogleOAuthURL(redirectUri)
+      sessionStorage.setItem('godinov_oauth_state', state)
+      window.location.href = url
+    } catch (error) {
+      setGooglePending(false)
+      toastApiError(error, 'Gagal memulai login Google')
+    }
   }
 
   if (outletChoices) return <OutletChooser outlets={outletChoices} onChoose={chooseOutlet} />
@@ -71,7 +81,8 @@ export function LoginForm() {
       <button
         type="button"
         onClick={handleGoogleLogin}
-        className="flex h-touch w-full items-center justify-center gap-3 rounded-full border border-border-strong bg-surface px-4 text-pos-sm font-medium text-fg transition-colors hover:bg-bg-muted"
+        disabled={googlePending || pending}
+        className="flex h-touch w-full items-center justify-center gap-3 rounded-full border border-border-strong bg-surface px-4 text-pos-sm font-medium text-fg transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
       >
         {/* Google Logo SVG */}
         <svg className="size-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -80,7 +91,7 @@ export function LoginForm() {
           <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
           <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
         </svg>
-        Lanjutkan dengan Google
+        {googlePending ? 'Mengarahkan ke Google…' : 'Lanjutkan dengan Google'}
       </button>
 
       {/* Divider */}

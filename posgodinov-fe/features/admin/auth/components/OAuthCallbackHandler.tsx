@@ -3,23 +3,24 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 import * as React from 'react'
 
+import { exchangeGoogleOAuthCode } from '@/lib/api/endpoints/auth'
+import { listOutlets } from '@/lib/api/endpoints/outlets'
 import { scheduleProactiveRefresh } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
-import { listOutlets } from '@/lib/api/endpoints/outlets'
-import { queryClient } from '@/lib/query/query-client'
 import { queryKeys } from '@/lib/query/keys'
+import { queryClient } from '@/lib/query/query-client'
 import type { AuthResponse } from '@/lib/types/api'
 
 /**
- * Quarantine handler OAuth Google.
+ * Quarantine handler OAuth Google (`/oauth/callback` — page kosong pemroses sesi).
  *
- * BE mengarahkan ke /oauth/callback?access_token=...&refresh_token=...&business=JSON
- * setelah pertukaran token Google berhasil. Komponen ini:
- * 1. Membaca params dari URL
- * 2. Menyimpan sesi ke session store
- * 3. Menentukan outlet dan mengarahkan ke dashboard
+ * Alur utama (FE-first):
+ * 1. Google redirect ke `/oauth/callback?code=...&state=...`
+ * 2. Page ini verifikasi `state` lalu mengirim `{ code, redirect_uri }` ke BE (`POST /oauth/google/exchange`)
+ * 3. BE membalas `{ business, access_token, refresh_token }`
+ * 4. Page menyimpan sesi lalu mengarahkan ke `/admin` (atau `/admin/outlets/new`).
  *
- * Halaman ini sengaja blank — tidak ada UI — karena operasinya berlangsung sangat cepat.
+ * Tetap mendukung fallback `#access_token=...` jika redirect langsung berasal dari BE.
  */
 export function OAuthCallbackHandler() {
   const router = useRouter()
@@ -29,48 +30,11 @@ export function OAuthCallbackHandler() {
   React.useEffect(() => {
     let active = true
 
-    const processCallback = async () => {
-      await Promise.resolve()
-      if (!active) return
-
-      // BE mengirim token via hash fragment (#access_token=...); fallback ke query string (?) jika ada
-      const hashRaw = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : ''
-      const hashParams = new URLSearchParams(hashRaw)
-
-      const accessToken = hashParams.get('access_token') || searchParams.get('access_token')
-      const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token')
-      const businessRaw = hashParams.get('business') || searchParams.get('business')
-
-      if (!accessToken || !refreshToken || !businessRaw) {
-        setError('Parameter OAuth tidak lengkap.')
-        return
-      }
-
-      let business: AuthResponse['business']
-      try {
-        // URLSearchParams.get() sudah melakukan percent-decode 1 kali
-        business = JSON.parse(businessRaw)
-      } catch {
-        try {
-          business = JSON.parse(decodeURIComponent(businessRaw))
-        } catch {
-          setError('Data bisnis tidak valid.')
-          return
-        }
-      }
-
-      const payload: AuthResponse = {
-        business,
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      }
-
-      // Simpan sesi
+    const completeLogin = async (payload: AuthResponse) => {
       useSessionStore.getState().setSession(payload)
       const expiry = useSessionStore.getState().accessTokenExpiry
       if (expiry !== null) scheduleProactiveRefresh(expiry)
 
-      // Tentukan tujuan navigasi berdasarkan jumlah outlet
       try {
         const outlets = await queryClient.fetchQuery({
           queryKey: queryKeys.outlets(),
@@ -89,6 +53,74 @@ export function OAuthCallbackHandler() {
         if (!active) return
         router.replace('/admin')
       }
+    }
+
+    const processCallback = async () => {
+      await Promise.resolve()
+      if (!active) return
+
+      const oauthError = searchParams.get('error')
+      if (oauthError) {
+        setError(`Login Google dibatalkan (${oauthError}).`)
+        return
+      }
+
+      // 1. Alur FE exchange: Google mengembalikan `?code=...&state=...` langsung ke page ini
+      const code = searchParams.get('code')
+      if (code) {
+        const returnedState = searchParams.get('state') || ''
+        const savedState =
+          typeof window !== 'undefined' ? sessionStorage.getItem('godinov_oauth_state') : null
+        if (typeof window !== 'undefined') {
+          sessionStorage.removeItem('godinov_oauth_state')
+        }
+        if (savedState && returnedState !== savedState) {
+          setError('State keamanan OAuth tidak cocok. Silakan coba login ulang.')
+          return
+        }
+
+        try {
+          const redirectUri = `${window.location.origin}/oauth/callback`
+          const payload = await exchangeGoogleOAuthCode({ code, redirect_uri: redirectUri })
+          if (!active) return
+          await completeLogin(payload)
+        } catch (err) {
+          if (!active) return
+          setError(err instanceof Error ? err.message : 'Gagal menukar kode OAuth Google.')
+        }
+        return
+      }
+
+      // 2. Fallback: token dikirim BE melalui hash fragment (`#access_token=...`) atau query string
+      const hashRaw = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : ''
+      const hashParams = new URLSearchParams(hashRaw)
+
+      const accessToken = hashParams.get('access_token') || searchParams.get('access_token')
+      const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token')
+      const businessRaw = hashParams.get('business') || searchParams.get('business')
+
+      if (!accessToken || !refreshToken || !businessRaw) {
+        setError('Parameter OAuth tidak lengkap.')
+        return
+      }
+
+      let business: AuthResponse['business']
+      try {
+        business = JSON.parse(businessRaw)
+      } catch {
+        try {
+          business = JSON.parse(decodeURIComponent(businessRaw))
+        } catch {
+          setError('Data bisnis tidak valid.')
+          return
+        }
+      }
+
+      await completeLogin({
+        business,
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      })
     }
 
     void processCallback()
@@ -111,6 +143,5 @@ export function OAuthCallbackHandler() {
     )
   }
 
-  // Blank quarantine — tidak ada UI, hanya proses token
   return null
 }

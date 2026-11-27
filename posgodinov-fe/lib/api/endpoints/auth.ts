@@ -47,6 +47,25 @@ export const bindDevice = (body: DeviceBindRequest): Promise<DeviceBindResponse>
     auth: 'none',
   })
 
+/** `GET /v1/auth/business/oauth/google?format=json` — ambil URL otorisasi Google dengan redirect ke FE. */
+export const getGoogleOAuthURL = (redirectUri: string): Promise<{ url: string; state: string }> =>
+  request<{ url: string; state: string }>(
+    `/v1/auth/business/oauth/google?format=json&redirect_uri=${encodeURIComponent(redirectUri)}`,
+    { raw: true, auth: 'none' },
+  )
+
+/** `POST /v1/auth/business/oauth/google/exchange` — tukar `?code=` Google dari FE page dengan token sesi. */
+export const exchangeGoogleOAuthCode = (body: {
+  code: string
+  redirect_uri: string
+}): Promise<AuthResponse> =>
+  request<AuthResponse>('/v1/auth/business/oauth/google/exchange', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    raw: true,
+    auth: 'none',
+  })
+
 /** `POST /v1/auth/business/forgot-password` — selalu 200, tidak bocorkan info email. */
 export const forgotPassword = (body: { email: string }): Promise<{ message: string }> =>
   request<{ message: string }>('/v1/auth/business/forgot-password', {
