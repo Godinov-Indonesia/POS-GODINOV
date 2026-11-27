@@ -300,6 +300,7 @@ func (s *landlordService) UpdatePlan(ctx context.Context, adminID, planID string
 		"price_minor": plan.PriceMinor,
 	})
 	_ = s.landlordRepo.CreateAuditLog(ctx, &domain.LandlordAuditLog{
+		ID:         utils.NewUUID(),
 		UserID:     adminID,
 		Action:     "UPDATE_PLAN",
 		TargetType: "PLAN",
@@ -329,6 +330,7 @@ func (s *landlordService) UpdatePlanFeature(ctx context.Context, adminID, planID
 
 	pfMeta, _ := json.Marshal(map[string]string{"feature": featureKey})
 	_ = s.landlordRepo.CreateAuditLog(ctx, &domain.LandlordAuditLog{
+		ID:         utils.NewUUID(),
 		UserID:     adminID,
 		Action:     "UPDATE_PLAN_FEATURE",
 		TargetType: "PLAN",
@@ -347,7 +349,9 @@ func (s *landlordService) CreateOverride(ctx context.Context, adminID string, ov
 	if override.ID == "" {
 		override.ID = utils.NewUUID()
 	}
-	override.CreatedBy = &adminID
+	if adminID != "" {
+		override.CreatedBy = &adminID
+	}
 	if err := s.saasRepo.CreateOverride(ctx, override); err != nil {
 		return err
 	}
@@ -357,6 +361,7 @@ func (s *landlordService) CreateOverride(ctx context.Context, adminID string, ov
 
 	ovMeta, _ := json.Marshal(map[string]string{"feature": override.FeatureKey})
 	_ = s.landlordRepo.CreateAuditLog(ctx, &domain.LandlordAuditLog{
+		ID:         utils.NewUUID(),
 		UserID:     adminID,
 		Action:     "CREATE_OVERRIDE",
 		TargetType: "TENANT_OVERRIDE",
@@ -376,6 +381,7 @@ func (s *landlordService) DeleteOverride(ctx context.Context, adminID, overrideI
 	s.policyEngine.InvalidateCache(businessID)
 
 	_ = s.landlordRepo.CreateAuditLog(ctx, &domain.LandlordAuditLog{
+		ID:         utils.NewUUID(),
 		UserID:     adminID,
 		Action:     "DELETE_OVERRIDE",
 		TargetType: "TENANT_OVERRIDE",
@@ -642,6 +648,7 @@ func (s *landlordService) CheckoutSubscription(ctx context.Context, businessID s
 
 			oldPlanID = currentSub.PlanID
 			currentSub.PlanID = plan.ID
+			currentSub.Plan = plan
 			currentSub.Status = "ACTIVE"
 			currentSub.UpdatedAt = now
 			currentSub.ExpiresAt = calcSubscriptionExpiry(now, currentSub.ExpiresAt, plan.BillingCycle)
@@ -805,6 +812,7 @@ func (s *landlordService) HandlePaymentWebhook(ctx context.Context, r *http.Requ
 
 			oldPlanID := sub.PlanID
 			sub.PlanID = inv.PlanID
+			sub.Plan = nil
 			sub.Status = "ACTIVE"
 			sub.UpdatedAt = now
 			sub.ExpiresAt = calcSubscriptionExpiry(now, sub.ExpiresAt, inv.BillingCycle)
@@ -944,6 +952,7 @@ func (s *landlordService) UpdateBusinessSubscription(ctx context.Context, adminI
 		oldPlanID := sub.PlanID
 		if targetPlan != nil {
 			sub.PlanID = targetPlan.ID
+			sub.Plan = targetPlan
 			sub.ExpiresAt = calcSubscriptionExpiry(now, nil, targetPlan.BillingCycle)
 		}
 		if status != "" {

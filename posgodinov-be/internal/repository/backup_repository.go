@@ -44,6 +44,13 @@ func (r *backupRepository) ListJobs(ctx context.Context, limit, offset int) ([]*
 	return jobs, total, nil
 }
 
+func (r *backupRepository) SetJobMeta(ctx context.Context, id string, totalDBs int, startedAt time.Time) error {
+	return r.db.WithContext(ctx).Model(&domain.BackupJob{}).Where("id = ?", id).Updates(map[string]any{
+		"total_dbs":  totalDBs,
+		"started_at": startedAt,
+	}).Error
+}
+
 func (r *backupRepository) UpdateJobProgress(ctx context.Context, id string, completedDBs int, totalSize int64, status domain.BackupStatus, errMsg *string, completedAt *time.Time) error {
 	updates := map[string]interface{}{
 		"completed_dbs":    completedDBs,

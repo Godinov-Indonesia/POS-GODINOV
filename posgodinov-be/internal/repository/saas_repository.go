@@ -121,7 +121,17 @@ func (r *postgresSaaSRepository) CreateSubscription(ctx context.Context, sub *do
 func (r *postgresSaaSRepository) UpdateSubscription(ctx context.Context, sub *domain.Subscription) error {
 	db := database.GetDB(ctx, r.db)
 	sub.UpdatedAt = time.Now()
-	return db.WithContext(ctx).Save(sub).Error
+	// Update kolom eksplisit agar preloaded association `sub.Plan` tidak menimpa `plan_id` kembali ke nilai lama di GORM `.Save()`.
+	return db.WithContext(ctx).
+		Model(&domain.Subscription{}).
+		Where("id = ?", sub.ID).
+		Updates(map[string]any{
+			"plan_id":    sub.PlanID,
+			"status":     sub.Status,
+			"expires_at": sub.ExpiresAt,
+			"auto_renew": sub.AutoRenew,
+			"updated_at": sub.UpdatedAt,
+		}).Error
 }
 
 func (r *postgresSaaSRepository) CreateSubscriptionLog(ctx context.Context, log *domain.SubscriptionLog) error {

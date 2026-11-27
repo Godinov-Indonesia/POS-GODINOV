@@ -464,6 +464,7 @@ func setupLandlordFeatureTest(opts ...service.LandlordOption) (
 	mux.HandleFunc("PUT /v1/landlord/plans/{id}/features/{feature_key}", landlordMw(landlordHandler.UpdatePlanFeature))
 	mux.HandleFunc("POST /v1/landlord/businesses/{id}/suspend", landlordMw(landlordHandler.SuspendBusiness))
 	mux.HandleFunc("POST /v1/landlord/businesses/{id}/unsuspend", landlordMw(landlordHandler.UnsuspendBusiness))
+	mux.HandleFunc("PUT /v1/landlord/businesses/{id}/subscription", landlordMw(landlordHandler.UpdateBusinessSubscription))
 	mux.HandleFunc("POST /v1/landlord/campaigns", landlordMw(landlordHandler.CreateCampaign))
 	mux.HandleFunc("GET /v1/landlord/audit-logs", landlordMw(landlordHandler.ListAuditLogs))
 	mux.HandleFunc("GET /v1/landlord/businesses", landlordMw(landlordHandler.ListBusinesses))
@@ -1308,4 +1309,53 @@ func TestFeature_LandlordAuditLogs_Endpoint(t *testing.T) {
 		t.Fatalf("expected meta pagination object")
 	}
 }
+
+func TestFeature_LandlordOverridePlanSubscription(t *testing.T) {
+	mux, tokenMaker, _, saasRepo, _, _, policyEngine := setupLandlordFeatureTest()
+	adminToken, _ := tokenMaker.CreateToken(token.Payload{
+		ID:    "admin-1",
+		Email: "admin@godinov.com",
+		Type:  "landlord",
+		Role:  "SUPERADMIN",
+	}, time.Hour)
+
+	if saasRepo.plans == nil {
+		saasRepo.plans = make(map[string]*domain.Plan)
+	}
+	saasRepo.plans["plan_enterprise"] = &domain.Plan{
+		ID:           "plan_enterprise",
+		Code:         "ENTERPRISE",
+		Name:         "Enterprise Unlimited Monthly",
+		BillingCycle: "MONTHLY",
+		IsActive:     true,
+		Features: []domain.PlanFeature{
+			{PlanID: "plan_enterprise", FeatureKey: "max_outlets", IsEnabled: true, LimitValue: -1},
+		},
+	}
+
+	body, _ := json.Marshal(domain.UpdateBusinessSubscriptionRequest{
+		PlanID: "plan_enterprise",
+		Status: "ACTIVE",
+		Reason: "Upgrade via Tenant 360",
+	})
+	req := httptest.NewRequest(http.MethodPut, "/v1/landlord/businesses/b1/subscription", bytes.NewBuffer(body))
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK overriding subscription plan, got %d: %s", rr.Code, rr.Body.String())
+	}
+	if saasRepo.sub.PlanID != "plan_enterprise" {
+		t.Fatalf("expected plan_id 'plan_enterprise', got '%s'", saasRepo.sub.PlanID)
+	}
+	if saasRepo.sub.Plan == nil || saasRepo.sub.Plan.ID != "plan_enterprise" {
+		t.Fatalf("expected preloaded Plan pointer synced to 'plan_enterprise', got %+v", saasRepo.sub.Plan)
+	}
+	pol, err := policyEngine.GetEffectivePolicy(context.Background(), "b1")
+	if err != nil || pol.PlanCode != "ENTERPRISE" || pol.NumericLimit["max_outlets"] != -1 {
+		t.Fatalf("expected effective policy updated to ENTERPRISE unlimited, got %+v err=%v", pol, err)
+	}
+}
+
 

@@ -64,7 +64,7 @@ func (g *GoogleDriveStorageProvider) getOrCreateFolder(ctx context.Context, pare
 		query += fmt.Sprintf(" and '%s' in parents", parentID)
 	}
 
-	r, err := g.srv.Files.List().Q(query).Fields("files(id, name)").Context(ctx).Do()
+	r, err := g.srv.Files.List().Q(query).SupportsAllDrives(true).IncludeItemsFromAllDrives(true).Fields("files(id, name)").Context(ctx).Do()
 	if err != nil {
 		return "", fmt.Errorf("failed to search folder %s: %w", folderName, err)
 	}
@@ -84,7 +84,7 @@ func (g *GoogleDriveStorageProvider) getOrCreateFolder(ctx context.Context, pare
 		newFolder.Parents = []string{parentID}
 	}
 
-	created, err := g.srv.Files.Create(newFolder).Fields("id").Context(ctx).Do()
+	created, err := g.srv.Files.Create(newFolder).SupportsAllDrives(true).Fields("id").Context(ctx).Do()
 	if err != nil {
 		return "", fmt.Errorf("failed to create folder %s: %w", folderName, err)
 	}
@@ -131,7 +131,7 @@ func (g *GoogleDriveStorageProvider) Save(ctx context.Context, relativePath stri
 		f.Parents = []string{parentID}
 	}
 
-	created, err := g.srv.Files.Create(f).Media(r).Fields("id, webViewLink").Context(ctx).Do()
+	created, err := g.srv.Files.Create(f).SupportsAllDrives(true).Media(r).Fields("id, webViewLink").Context(ctx).Do()
 	if err != nil {
 		return nil, fmt.Errorf("failed to upload file to drive: %w", err)
 	}
@@ -143,7 +143,7 @@ func (g *GoogleDriveStorageProvider) Save(ctx context.Context, relativePath stri
 }
 
 func (g *GoogleDriveStorageProvider) Read(ctx context.Context, remoteID string) (io.ReadCloser, error) {
-	resp, err := g.srv.Files.Get(remoteID).Download()
+	resp, err := g.srv.Files.Get(remoteID).SupportsAllDrives(true).Download()
 	if err != nil {
 		return nil, fmt.Errorf("failed to download from drive: %w", err)
 	}
@@ -151,7 +151,7 @@ func (g *GoogleDriveStorageProvider) Read(ctx context.Context, remoteID string) 
 }
 
 func (g *GoogleDriveStorageProvider) Delete(ctx context.Context, remoteID string) error {
-	if err := g.srv.Files.Delete(remoteID).Context(ctx).Do(); err != nil {
+	if err := g.srv.Files.Delete(remoteID).SupportsAllDrives(true).Context(ctx).Do(); err != nil {
 		return fmt.Errorf("failed to delete from drive: %w", err)
 	}
 	return nil
@@ -163,7 +163,7 @@ func (g *GoogleDriveStorageProvider) ListDBFolders(ctx context.Context) ([]strin
 		query += fmt.Sprintf(" and '%s' in parents", g.rootFolderID)
 	}
 
-	r, err := g.srv.Files.List().Q(query).Fields("files(id, name)").Context(ctx).Do()
+	r, err := g.srv.Files.List().Q(query).SupportsAllDrives(true).IncludeItemsFromAllDrives(true).Fields("files(id, name)").Context(ctx).Do()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list drive folders: %w", err)
 	}
@@ -187,7 +187,7 @@ func (g *GoogleDriveStorageProvider) GetLatestDump(ctx context.Context, dbName s
 	}
 
 	query := fmt.Sprintf("'%s' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false", fullFolderID)
-	r, err := g.srv.Files.List().Q(query).OrderBy("createdTime desc").Fields("files(id, name)").PageSize(1).Context(ctx).Do()
+	r, err := g.srv.Files.List().Q(query).SupportsAllDrives(true).IncludeItemsFromAllDrives(true).OrderBy("createdTime desc").Fields("files(id, name)").PageSize(1).Context(ctx).Do()
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to list dump files in drive: %w", err)
 	}
@@ -197,7 +197,7 @@ func (g *GoogleDriveStorageProvider) GetLatestDump(ctx context.Context, dbName s
 	}
 
 	topFile := r.Files[0]
-	resp, err := g.srv.Files.Get(topFile.Id).Download()
+	resp, err := g.srv.Files.Get(topFile.Id).SupportsAllDrives(true).Download()
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to download top dump file %s from drive: %w", topFile.Name, err)
 	}

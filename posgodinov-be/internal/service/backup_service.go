@@ -61,6 +61,11 @@ func (s *backupService) TriggerBackup(ctx context.Context, triggeredBy string, r
 	if req.Target == domain.BackupTargetTenant && strings.TrimSpace(req.TenantID) == "" {
 		return nil, fmt.Errorf("tenant_id is required when target is TENANT")
 	}
+	provider := strings.ToUpper(strings.TrimSpace(req.StorageProvider))
+	if provider == "GDRIVE" && s.gdriveStore == nil {
+		return nil, fmt.Errorf("Google Drive storage belum terkonfigurasi di server (GDRIVE_SERVICE_ACCOUNT_JSON kosong)")
+	}
+	req.StorageProvider = provider
 
 	var targetID *string
 	if req.TenantID != "" {
@@ -68,6 +73,7 @@ func (s *backupService) TriggerBackup(ctx context.Context, triggeredBy string, r
 		targetID = &tid
 	}
 
+	now := time.Now()
 	job := &domain.BackupJob{
 		ID:              utils.NewUUID(),
 		TargetType:      req.Target,
@@ -76,7 +82,8 @@ func (s *backupService) TriggerBackup(ctx context.Context, triggeredBy string, r
 		Status:          domain.BackupStatusPending,
 		StorageProvider: req.StorageProvider,
 		TriggeredBy:     triggeredBy,
-		CreatedAt:       time.Now(),
+		StartedAt:       &now,
+		CreatedAt:       now,
 	}
 
 	if err := s.repo.CreateJob(ctx, job); err != nil {
@@ -145,6 +152,10 @@ func (s *backupService) DeleteFile(ctx context.Context, id string) error {
 	return s.repo.DeleteFile(ctx, id)
 }
 
+type backupJobMetaRepo interface {
+	SetJobMeta(ctx context.Context, id string, totalDBs int, startedAt time.Time) error
+}
+
 // executeBackupJob runs in background goroutine
 func (s *backupService) executeBackupJob(jobID string, target domain.BackupTargetType, targetID *string, mode domain.BackupMode, storageProvider string, specificTables []string) {
 	ctx := context.Background()
@@ -164,33 +175,70 @@ func (s *backupService) executeBackupJob(jobID string, target domain.BackupTarge
 		_ = s.repo.UpdateJobProgress(ctx, jobID, 0, 0, domain.BackupStatusFailed, &errMsg, &now)
 		return
 	}
+	if len(dbNames) == 0 {
+		errMsg := "Tidak ada database target yang ditemukan untuk dibackup"
+		_ = s.repo.UpdateJobProgress(ctx, jobID, 0, 0, domain.BackupStatusFailed, &errMsg, &now)
+		return
+	}
+	if metaRepo, ok := s.repo.(backupJobMetaRepo); ok {
+		_ = metaRepo.SetJobMeta(ctx, jobID, len(dbNames), now)
+	}
 
 	var totalSize int64
 	completedCount := 0
+	var failedDBMsgs []string
 	timestampStr := now.Format("2006-01-02_15-04-05")
 
 	for _, dbName := range dbNames {
 		logger.Info("Processing backup for database", "job_id", jobID, "db", dbName)
+		dbFailed := false
+
+		// Buka 1 shared connection per DB untuk listing/fallback agar tidak membanjiri pool Postgres
+		sharedConn, connErr := s.connectToDB(dbName)
+		if connErr == nil {
+			if sqlDB, sErr := sharedConn.DB(); sErr == nil {
+				sqlDB.SetMaxOpenConns(2)
+				sqlDB.SetMaxIdleConns(0)
+			}
+		}
+		closeShared := func() {
+			if sharedConn != nil {
+				if sqlDB, sErr := sharedConn.DB(); sErr == nil {
+					_ = sqlDB.Close()
+				}
+			}
+		}
 
 		// 1. Full Database Dump
 		if mode == domain.BackupModeFull || mode == domain.BackupModeFullAndTables {
-			bf, err := s.dumpDatabase(ctx, dbName, jobID, timestampStr, storageProvider)
-			if err != nil {
-				logger.Error("Failed to dump database", "db", dbName, "error", err)
-				errMsg := fmt.Sprintf("Failed on DB %s: %v", dbName, err)
-				_ = s.repo.UpdateJobProgress(ctx, jobID, completedCount, totalSize, domain.BackupStatusFailed, &errMsg, &now)
-				return
+			bf, dumpErr := s.dumpDatabaseWithConn(ctx, sharedConn, dbName, jobID, timestampStr, storageProvider)
+			if dumpErr != nil {
+				closeShared()
+				logger.Error("Failed to dump database", "db", dbName, "error", dumpErr)
+				errMsg := fmt.Sprintf("Failed on DB %s: %v", dbName, dumpErr)
+				if target != domain.BackupTargetAll {
+					_ = s.repo.UpdateJobProgress(ctx, jobID, completedCount, totalSize, domain.BackupStatusFailed, &errMsg, &now)
+					return
+				}
+				failedDBMsgs = append(failedDBMsgs, errMsg)
+				dbFailed = true
+			} else {
+				totalSize += bf.FileSizeBytes
 			}
-			totalSize += bf.FileSizeBytes
 		}
 
 		// 2. Tables Dump
-		if mode == domain.BackupModeTables || mode == domain.BackupModeFullAndTables {
+		if !dbFailed && (mode == domain.BackupModeTables || mode == domain.BackupModeFullAndTables) {
 			tables := specificTables
 			if len(tables) == 0 {
-				tables, err = s.getDatabaseTables(ctx, dbName)
-				if err != nil {
-					logger.Warn("Failed to list tables for DB, skipping table dump", "db", dbName, "error", err)
+				var tErr error
+				if sharedConn != nil {
+					tables, tErr = s.getDatabaseTablesFromConn(ctx, sharedConn)
+				} else {
+					tables, tErr = s.getDatabaseTables(ctx, dbName)
+				}
+				if tErr != nil {
+					logger.Warn("Failed to list tables for DB, skipping table dump", "db", dbName, "error", tErr)
 					tables = nil
 				}
 			}
@@ -200,22 +248,35 @@ func (s *backupService) executeBackupJob(jobID string, target domain.BackupTarge
 				if tbl == "" {
 					continue
 				}
-				bf, err := s.dumpTable(ctx, dbName, tbl, jobID, timestampStr, storageProvider)
-				if err != nil {
-					logger.Warn("Failed to dump table", "db", dbName, "table", tbl, "error", err)
+				bf, tblErr := s.dumpTableWithConn(ctx, sharedConn, dbName, tbl, jobID, timestampStr, storageProvider)
+				if tblErr != nil {
+					logger.Warn("Failed to dump table", "db", dbName, "table", tbl, "error", tblErr)
 					continue
 				}
 				totalSize += bf.FileSizeBytes
 			}
 		}
+		closeShared()
 
-		completedCount++
-		_ = s.repo.UpdateJobProgress(ctx, jobID, completedCount, totalSize, domain.BackupStatusInProgress, nil, nil)
+		if !dbFailed {
+			completedCount++
+			_ = s.repo.UpdateJobProgress(ctx, jobID, completedCount, totalSize, domain.BackupStatusInProgress, nil, nil)
+		}
 	}
 
 	finishTime := time.Now()
-	_ = s.repo.UpdateJobProgress(ctx, jobID, completedCount, totalSize, domain.BackupStatusCompleted, nil, &finishTime)
-	logger.Info("Backup job completed successfully", "job_id", jobID, "completed_dbs", completedCount, "total_size_bytes", totalSize)
+	if completedCount == 0 && len(failedDBMsgs) > 0 {
+		combined := strings.Join(failedDBMsgs, " | ")
+		_ = s.repo.UpdateJobProgress(ctx, jobID, 0, totalSize, domain.BackupStatusFailed, &combined, &finishTime)
+		return
+	}
+	var partialNote *string
+	if len(failedDBMsgs) > 0 {
+		msg := "Sebagian DB gagal: " + strings.Join(failedDBMsgs, " | ")
+		partialNote = &msg
+	}
+	_ = s.repo.UpdateJobProgress(ctx, jobID, completedCount, totalSize, domain.BackupStatusCompleted, partialNote, &finishTime)
+	logger.Info("Backup job completed", "job_id", jobID, "completed_dbs", completedCount, "total_size_bytes", totalSize, "partial_failures", len(failedDBMsgs))
 }
 
 func (s *backupService) discoverDatabases(ctx context.Context, target domain.BackupTargetType, targetID string) ([]string, error) {
@@ -224,10 +285,22 @@ func (s *backupService) discoverDatabases(ctx context.Context, target domain.Bac
 		return []string{s.cfg.DBName}, nil
 
 	case domain.BackupTargetTenant:
-		cleanTid := strings.ToLower(strings.TrimSpace(targetID))
+		cleanTid := strings.TrimSpace(targetID)
 		if cleanTid == "" {
 			return nil, fmt.Errorf("tenant target ID is empty")
 		}
+		if s.landlordDB != nil {
+			var resolvedID string
+			if err := s.landlordDB.WithContext(ctx).
+				Table("businesses").
+				Select("id").
+				Where("(LOWER(id) = LOWER(?) OR LOWER(serial_business) = LOWER(?)) AND is_deleted = false",
+					strings.TrimPrefix(strings.ToLower(cleanTid), "business_"), cleanTid).
+				Scan(&resolvedID).Error; err == nil && resolvedID != "" {
+				cleanTid = resolvedID
+			}
+		}
+		cleanTid = strings.TrimPrefix(strings.ToLower(cleanTid), "business_")
 		return []string{"business_" + cleanTid}, nil
 
 	case domain.BackupTargetAll:
@@ -236,9 +309,9 @@ func (s *backupService) discoverDatabases(ctx context.Context, target domain.Bac
 		dbs = append(dbs, s.cfg.DBName)
 
 		if s.landlordDB != nil {
-			// Discover all tenant databases from PostgreSQL
+			// Discover all active tenant databases from PostgreSQL
 			var rows []string
-			err := s.landlordDB.WithContext(ctx).Raw("SELECT datname FROM pg_database WHERE datname LIKE 'business_%'").Scan(&rows).Error
+			err := s.landlordDB.WithContext(ctx).Raw("SELECT datname FROM pg_database WHERE datistemplate = false AND datname LIKE 'business_%'").Scan(&rows).Error
 			if err == nil && len(rows) > 0 {
 				for _, r := range rows {
 					if r != s.cfg.DBName {
@@ -246,9 +319,9 @@ func (s *backupService) discoverDatabases(ctx context.Context, target domain.Bac
 					}
 				}
 			} else {
-				// Fallback: discover active business tenants from businesses table
+				// Fallback: discover non-deleted active business tenants from businesses table
 				var bizIDs []string
-				if bErr := s.landlordDB.WithContext(ctx).Table("businesses").Pluck("id", &bizIDs).Error; bErr == nil {
+				if bErr := s.landlordDB.WithContext(ctx).Table("businesses").Where("is_deleted = false").Pluck("id", &bizIDs).Error; bErr == nil {
 					for _, bid := range bizIDs {
 						dbs = append(dbs, "business_"+strings.ToLower(bid))
 					}
@@ -272,7 +345,10 @@ func (s *backupService) getDatabaseTables(ctx context.Context, dbName string) ([
 			_ = sqlDB.Close()
 		}
 	}()
+	return s.getDatabaseTablesFromConn(ctx, dbConn)
+}
 
+func (s *backupService) getDatabaseTablesFromConn(ctx context.Context, dbConn *gorm.DB) ([]string, error) {
 	var tables []string
 	query := `
 		SELECT table_name 
@@ -299,9 +375,13 @@ func (s *backupService) connectToDB(dbName string) (*gorm.DB, error) {
 
 // dumpDatabase performs full database dump
 func (s *backupService) dumpDatabase(ctx context.Context, dbName string, jobID string, timestampStr string, storageProvider string) (*domain.BackupFile, error) {
+	return s.dumpDatabaseWithConn(ctx, nil, dbName, jobID, timestampStr, storageProvider)
+}
+
+func (s *backupService) dumpDatabaseWithConn(ctx context.Context, sharedConn *gorm.DB, dbName string, jobID string, timestampStr string, storageProvider string) (*domain.BackupFile, error) {
 	relPath := fmt.Sprintf("%s/full/full_%s_%s.sql.gz", dbName, dbName, timestampStr)
 
-	compressedData, checksum, err := s.generateDump(ctx, dbName, "")
+	compressedData, checksum, err := s.generateDumpWithConn(ctx, sharedConn, dbName, "")
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate full dump for %s: %w", dbName, err)
 	}
@@ -310,10 +390,10 @@ func (s *backupService) dumpDatabase(ctx context.Context, dbName string, jobID s
 }
 
 // dumpTable performs dump for an individual table
-func (s *backupService) dumpTable(ctx context.Context, dbName string, tableName string, jobID string, timestampStr string, storageProvider string) (*domain.BackupFile, error) {
+func (s *backupService) dumpTableWithConn(ctx context.Context, sharedConn *gorm.DB, dbName string, tableName string, jobID string, timestampStr string, storageProvider string) (*domain.BackupFile, error) {
 	relPath := fmt.Sprintf("%s/tables/%s/%s.sql.gz", dbName, timestampStr, tableName)
 
-	compressedData, checksum, err := s.generateDump(ctx, dbName, tableName)
+	compressedData, checksum, err := s.generateDumpWithConn(ctx, sharedConn, dbName, tableName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate table dump for %s.%s: %w", dbName, tableName, err)
 	}
@@ -322,8 +402,8 @@ func (s *backupService) dumpTable(ctx context.Context, dbName string, tableName 
 	return s.saveAndRecordFile(ctx, jobID, dbName, domain.BackupScopeTable, &tblNameCopy, relPath, compressedData, checksum, storageProvider)
 }
 
-// generateDump runs pg_dump or fallback SQL extractor and returns compressed gzip bytes and sha256 checksum
-func (s *backupService) generateDump(ctx context.Context, dbName string, tableName string) ([]byte, string, error) {
+// generateDumpWithConn runs pg_dump or fallback SQL extractor and returns compressed gzip bytes and sha256 checksum
+func (s *backupService) generateDumpWithConn(ctx context.Context, sharedConn *gorm.DB, dbName string, tableName string) ([]byte, string, error) {
 	hasPgDump := false
 	if _, err := exec.LookPath("pg_dump"); err == nil {
 		hasPgDump = true
@@ -348,7 +428,16 @@ func (s *backupService) generateDump(ctx context.Context, dbName string, tableNa
 		args = append(args, dbName)
 
 		cmd := exec.CommandContext(ctx, "pg_dump", args...)
-		cmd.Env = append(os.Environ(), fmt.Sprintf("PGPASSWORD=%s", s.cfg.DBPassword))
+		sslMode := s.cfg.DBSSLMode
+		if sslMode == "" {
+			sslMode = "prefer"
+		}
+		cmd.Env = append(
+			os.Environ(),
+			fmt.Sprintf("PGPASSWORD=%s", s.cfg.DBPassword),
+			fmt.Sprintf("PGSSLMODE=%s", sslMode),
+			"PGCONNECT_TIMEOUT=10",
+		)
 
 		var outBuf, errBuf bytes.Buffer
 		cmd.Stdout = &outBuf
@@ -356,12 +445,12 @@ func (s *backupService) generateDump(ctx context.Context, dbName string, tableNa
 
 		if cmdErr := cmd.Run(); cmdErr != nil {
 			logger.Warn("pg_dump exited with error, falling back to SQL extractor", "db", dbName, "err", cmdErr, "stderr", errBuf.String())
-			rawSQL, err = s.fallbackExtractSQL(ctx, dbName, tableName)
+			rawSQL, err = s.fallbackExtractSQL(ctx, sharedConn, dbName, tableName)
 		} else {
 			rawSQL = outBuf.Bytes()
 		}
 	} else {
-		rawSQL, err = s.fallbackExtractSQL(ctx, dbName, tableName)
+		rawSQL, err = s.fallbackExtractSQL(ctx, sharedConn, dbName, tableName)
 	}
 
 	if err != nil {
@@ -386,23 +475,32 @@ func (s *backupService) generateDump(ctx context.Context, dbName string, tableNa
 	return compressed, checksum, nil
 }
 
-// fallbackExtractSQL provides pure SQL dump when pg_dump is unavailable (e.g. testing)
-func (s *backupService) fallbackExtractSQL(ctx context.Context, dbName string, tableName string) ([]byte, error) {
-	dbConn, err := s.connectToDB(dbName)
-	if err != nil {
-		return nil, fmt.Errorf("fallback connection failed for %s: %w", dbName, err)
+// fallbackExtractSQL provides pure SQL dump when pg_dump is unavailable or version-mismatched
+func (s *backupService) fallbackExtractSQL(ctx context.Context, sharedConn *gorm.DB, dbName string, tableName string) ([]byte, error) {
+	dbConn := sharedConn
+	shouldClose := false
+	if dbConn == nil {
+		var err error
+		dbConn, err = s.connectToDB(dbName)
+		if err != nil {
+			return nil, fmt.Errorf("fallback connection failed for %s: %w", dbName, err)
+		}
+		shouldClose = true
 	}
 	defer func() {
-		if sqlDB, err := dbConn.DB(); err == nil {
-			_ = sqlDB.Close()
+		if shouldClose {
+			if sqlDB, err := dbConn.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
 		}
 	}()
 
 	var targetTables []string
+	var err error
 	if tableName != "" {
 		targetTables = []string{tableName}
 	} else {
-		targetTables, err = s.getDatabaseTables(ctx, dbName)
+		targetTables, err = s.getDatabaseTablesFromConn(ctx, dbConn)
 		if err != nil {
 			return nil, err
 		}

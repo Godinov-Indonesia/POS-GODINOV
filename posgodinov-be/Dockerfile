@@ -27,6 +27,9 @@ COPY --from=builder /app/main .
 # Copy database migrations
 COPY --from=builder /app/db/migrations ./db/migrations
 
+# Pastikan direktori backup lokal selalu ada & writable
+RUN mkdir -p /app/backups && chmod 777 /app/backups
+
 # Expose port
 EXPOSE 8080
 
