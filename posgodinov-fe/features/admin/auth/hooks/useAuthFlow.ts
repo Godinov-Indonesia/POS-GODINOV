@@ -26,6 +26,7 @@ export type PostAuthDestination =
   | { kind: 'choose-outlet'; outlets: Outlet[] }
 
 function persistSession(payload: AuthResponse): void {
+  queryClient.clear()
   useSessionStore.getState().setSession(payload)
   // Backend tidak mengirim masa berlaku; `setSession` menghitungnya dari jam
   // klien (ADR-04). Timer dijadwalkan dari nilai yang baru saja ditulis.

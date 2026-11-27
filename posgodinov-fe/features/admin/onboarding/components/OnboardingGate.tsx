@@ -30,6 +30,7 @@ export function OnboardingGate({ readiness }: { readiness: Readiness }) {
     activeStepIndex,
     isLoading,
     isError,
+    errorMessage,
     primaryOutletId,
     defaultCategoryId,
     markStepCompleted,
@@ -76,8 +77,13 @@ export function OnboardingGate({ readiness }: { readiness: Readiness }) {
         {isError ? (
           <Banner tone="danger">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>Gagal memeriksa status persiapan bisnis Anda.</span>
-              <Button type="button" variant="neutral" size="sm" onClick={retryAll}>
+              <div className="flex flex-col gap-0.5">
+                <span>Gagal memeriksa status persiapan bisnis Anda.</span>
+                {errorMessage ? (
+                  <span className="text-pos-xs opacity-85">{errorMessage}</span>
+                ) : null}
+              </div>
+              <Button type="button" variant="neutral" size="sm" onClick={() => void retryAll()}>
                 <RefreshCw className="size-4" aria-hidden="true" />
                 Coba Lagi
               </Button>

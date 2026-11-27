@@ -93,13 +93,14 @@ export function useOnboardingReadiness() {
   const rawMaterialsQ = useRawMaterials(firstOutletId)
   const productsQ = useProducts(firstOutletId)
 
-  // Pastikan `activeOutletId` terisi begitu outlet pertama tersedia agar
-  // OutletGuard di form bahan baku & produk tidak menahan render.
+  // Pastikan `activeOutletId` valid dan milik bisnis saat ini (bukan sisa sesi akun lain).
   React.useEffect(() => {
-    if (firstOutletId && !activeOutletId) {
-      setActiveOutlet(firstOutletId)
+    if (!outletsQ.data?.length) return
+    const valid = Boolean(activeOutletId && outletsQ.data.some((o) => o.id === activeOutletId))
+    if (!valid) {
+      setActiveOutlet(outletsQ.data[0]!.id)
     }
-  }, [firstOutletId, activeOutletId, setActiveOutlet])
+  }, [outletsQ.data, activeOutletId, setActiveOutlet])
 
   const completion = React.useMemo<Record<OnboardingStepKey, boolean>>(
     () => ({
@@ -125,21 +126,22 @@ export function useOnboardingReadiness() {
     (!!firstOutletId &&
       (categoriesQ.isPending || rawMaterialsQ.isPending || productsQ.isPending))
 
-  const isError =
-    outletsQ.isError ||
-    staffQ.isError ||
-    (!!firstOutletId &&
-      (categoriesQ.isError || rawMaterialsQ.isError || productsQ.isError))
+  const firstError =
+    outletsQ.error ??
+    staffQ.error ??
+    (firstOutletId ? (categoriesQ.error ?? rawMaterialsQ.error ?? productsQ.error) : null)
+  const isError = Boolean(firstError)
+  const errorMessage = firstError instanceof Error ? firstError.message : null
 
   const firstIncompleteIndex = ONBOARDING_STEPS.findIndex((s) => !completion[s.key])
   const allServerStepsDone = !isLoading && !isError && firstIncompleteIndex === -1
 
-  // Cache lokal hanya sebagai optimasi cepat setelah user pernah menyelesaikan
-  // seluruh 5 langkah (tetap memverifikasi outlet > 0 jika akun di-reset).
+  // Cache lokal memastikan pengguna yang sudah menuntaskan onboarding tidak
+  // terjebak di gerbang jika ada kegagalan jaringan sesaat pada refetch anak.
   const isComplete =
     allServerStepsDone ||
-    (!isLoading &&
-      !isError &&
+    (!outletsQ.isPending &&
+      !outletsQ.isError &&
       (outletsQ.data?.length ?? 0) > 0 &&
       hasLocalOnboardingDone(businessId))
 
@@ -168,15 +170,18 @@ export function useOnboardingReadiness() {
     [businessId, firstOutletId, queryClient],
   )
 
-  const retryAll = React.useCallback(() => {
-    void outletsQ.refetch()
-    void staffQ.refetch()
+  const retryAll = React.useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.outlets() })
+    await outletsQ.refetch()
+    await staffQ.refetch()
     if (firstOutletId) {
-      void categoriesQ.refetch()
-      void rawMaterialsQ.refetch()
-      void productsQ.refetch()
+      await Promise.all([
+        categoriesQ.refetch(),
+        rawMaterialsQ.refetch(),
+        productsQ.refetch(),
+      ])
     }
-  }, [outletsQ, staffQ, categoriesQ, rawMaterialsQ, productsQ, firstOutletId])
+  }, [queryClient, outletsQ, staffQ, categoriesQ, rawMaterialsQ, productsQ, firstOutletId])
 
   return {
     steps: ONBOARDING_STEPS,
@@ -185,6 +190,7 @@ export function useOnboardingReadiness() {
     isComplete,
     isLoading,
     isError,
+    errorMessage,
     primaryOutletId: firstOutletId,
     defaultCategoryId: categoriesQ.data?.[0]?.id,
     markStepCompleted,

@@ -31,6 +31,7 @@ export function OAuthCallbackHandler() {
     let active = true
 
     const completeLogin = async (payload: AuthResponse) => {
+      queryClient.clear()
       useSessionStore.getState().setSession(payload)
       const expiry = useSessionStore.getState().accessTokenExpiry
       if (expiry !== null) scheduleProactiveRefresh(expiry)

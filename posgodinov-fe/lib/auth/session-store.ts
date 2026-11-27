@@ -158,15 +158,16 @@ export const useSessionStore = create<SessionState & SessionActions>()(
       ...INITIAL_STATE,
 
       setSession: (payload) =>
-        set({
+        set((s) => ({
           accessToken: payload.access_token,
           refreshToken: payload.refresh_token,
           // Backend tidak mengirim masa berlaku — dihitung dari jam klien sendiri.
           accessTokenExpiry: Date.now() + ACCESS_TTL_MS,
           refreshTokenExpiry: Date.now() + REFRESH_TTL_MS,
           business: payload.business,
+          activeOutletId: s.business?.id === payload.business.id ? s.activeOutletId : null,
           status: 'authenticated',
-        }),
+        })),
 
       // Hanya access token yang diperbarui: refresh token tidak dirotasi,
       // sehingga refreshTokenExpiry sengaja TIDAK ikut diperpanjang.

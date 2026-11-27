@@ -78,7 +78,8 @@ export function ImpersonateCallbackHandler() {
         refresh_token: refreshToken || token,
       }
 
-      // Simpan sesi
+      // Simpan sesi (bersihkan cache React Query dari sesi/bisnis sebelumnya)
+      queryClient.clear()
       useSessionStore.getState().setSession(payload)
       // Masa berlaku impersonasi 30 menit
       const impersonateExpiry = Date.now() + 30 * 60 * 1000

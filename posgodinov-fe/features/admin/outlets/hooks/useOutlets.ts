@@ -28,9 +28,11 @@ export function useCreateOutlet() {
     mutationFn: (body: CreateOutletRequest) => createOutlet(body),
     onSuccess: (outlet) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.outlets() })
-      // Outlet pertama langsung menjadi aktif; tanpa ini pengguna mendarat di
-      // Dashboard yang seluruh query-nya `enabled: false`.
-      if (!useSessionStore.getState().activeOutletId) {
+      // Outlet pertama langsung menjadi aktif (termasuk jika activeOutletId masih
+      // menyimpan ID outlet milik akun/sesi sebelumnya).
+      const currentActive = useSessionStore.getState().activeOutletId
+      const known = queryClient.getQueryData<Outlet[]>(queryKeys.outlets()) ?? []
+      if (!currentActive || !known.some((o) => o.id === currentActive)) {
         useSessionStore.getState().setActiveOutlet(outlet.id)
       }
     },
