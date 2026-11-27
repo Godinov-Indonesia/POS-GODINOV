@@ -42,7 +42,7 @@ export function OAuthCallbackHandler() {
         })
         if (!active) return
         if (outlets.length === 0) {
-          router.replace('/admin/outlets/new')
+          router.replace('/admin')
         } else if (outlets.length === 1) {
           useSessionStore.getState().setActiveOutlet(outlets[0].id)
           router.replace('/admin')

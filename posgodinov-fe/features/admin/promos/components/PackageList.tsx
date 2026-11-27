@@ -85,6 +85,7 @@ export function PackageList() {
         action={
           <Button
             variant="primary"
+            data-tour="packages-create-btn"
             disabled={!hasAccess}
             onClick={() => {
               setEditing(null)
@@ -96,9 +97,16 @@ export function PackageList() {
         }
       />
 
-      {!hasAccess ? <PromoPlanGateBanner planName={planName} /> : null}
+      {!hasAccess ? (
+        <div data-tour="packages-plan-banner">
+          <PromoPlanGateBanner planName={planName} />
+        </div>
+      ) : null}
 
-      <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-surface p-3.5 shadow-card sm:grid-cols-3">
+      <div
+        data-tour="packages-filters"
+        className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-surface p-3.5 shadow-card sm:grid-cols-3"
+      >
         <Input
           placeholder="Cari nama paket…"
           value={search}
@@ -144,6 +152,7 @@ export function PackageList() {
         />
       ) : (
         <>
+          <div data-tour="packages-table">
           <Table>
             <THead>
               <TR>
@@ -221,6 +230,7 @@ export function PackageList() {
               ))}
             </TBody>
           </Table>
+          </div>
 
           {total > PAGE_SIZE ? (
             <div className="flex items-center justify-between text-pos-xs text-fg-muted">

@@ -64,7 +64,10 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
   return (
     <div className="flex flex-col gap-4">
       {/* ── Toolbar Filter Reusable ───────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card">
+      <div
+        data-tour="report-shift-toolbar"
+        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card"
+      >
         <div className="flex flex-wrap items-center gap-2">
           {flaggedCount > 0 ? (
             <FilterButton
@@ -121,27 +124,29 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
           }
         />
       ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Kasir / Shift</TH>
-              <TH>Uang Laci</TH>
-              <TH>EDC</TH>
-              <TH>QRIS</TH>
-              <TH>Status</TH>
-              <TH className="text-right">Aksi</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {displayRows.map((row) => (
-              <ReconciliationRow
-                key={row.shiftId}
-                row={row}
-                onSelect={() => setSelectedShiftId(row.shiftId)}
-              />
-            ))}
-          </TBody>
-        </Table>
+        <div data-tour="report-shift-table">
+          <Table>
+            <THead>
+              <TR>
+                <TH>Kasir / Shift</TH>
+                <TH>Uang Laci</TH>
+                <TH>EDC</TH>
+                <TH>QRIS</TH>
+                <TH>Status</TH>
+                <TH className="text-right">Aksi</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {displayRows.map((row) => (
+                <ReconciliationRow
+                  key={row.shiftId}
+                  row={row}
+                  onSelect={() => setSelectedShiftId(row.shiftId)}
+                />
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
 
       {/* ── Drawer Detail Shift ─────────────────────────────────────────── */}

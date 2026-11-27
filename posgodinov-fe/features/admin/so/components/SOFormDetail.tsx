@@ -36,6 +36,7 @@ import {
 } from '@/features/admin/inventory/hooks/useSOForms'
 import { SOStatusBadge } from '@/features/admin/so/components/SOStatusBadge'
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
+import { useSubTour } from '@/features/admin/tour/PageTourController'
 import { toMinor } from '@/lib/money'
 import { formatDateTimeId } from '@/lib/time'
 import type {
@@ -107,6 +108,10 @@ function SOFormDetailInner({
     },
     [rmMap],
   )
+
+  const closedReviewReady = Boolean(!isPending && data && isClosedResponse(data))
+  useSubTour('opname-tab-STAFF', closedReviewReady && reviewTab === 'STAFF')
+  useSubTour('opname-tab-HISTORY', closedReviewReady && reviewTab === 'HISTORY')
 
   if (isPending) return <Skeleton className="h-96 w-full max-w-5xl" />
   if (!data) return <Banner tone="danger">Form SO tidak ditemukan.</Banner>
@@ -223,7 +228,7 @@ function SOFormDetailInner({
         </div>
 
         {/* Action Top Bar */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" data-tour="opname-detail-header-action">
           {status === 'OPEN' ? (
             <Button
               variant="primary"
@@ -275,7 +280,10 @@ function SOFormDetailInner({
                 fisik secara mandiri di lapangan tanpa melihat perkiraan stok sistem.
               </Banner>
 
-              <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface-subtle p-4">
+              <div
+                data-tour="opname-detail-progress"
+                className="flex flex-col gap-2 rounded-xl border border-border bg-surface-subtle p-4"
+              >
                 <div className="flex items-center justify-between text-pos-sm font-semibold">
                   <span>Progres Bahan Terhitung</span>
                   <span>
@@ -321,7 +329,7 @@ function SOFormDetailInner({
       {closedData ? (
         <div className="flex flex-col gap-6">
           {/* Executive KPI Cards */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div data-tour="opname-detail-kpis" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KPICard
               title="Total Bahan Diaudit"
               value={`${totalItems} bahan`}
@@ -379,7 +387,10 @@ function SOFormDetailInner({
           ) : null}
 
           {/* Tab Navigation */}
-          <div className="flex items-center gap-1 border-b border-border pb-1">
+          <div
+            data-tour="opname-detail-tabs"
+            className="flex items-center gap-1 border-b border-border pb-1"
+          >
             <button
               type="button"
               onClick={() => setReviewTab('FINAL')}
@@ -434,7 +445,7 @@ function SOFormDetailInner({
 
           {/* Tab Content: Staff Count Sheets */}
           {reviewTab === 'STAFF' ? (
-            <div className="flex flex-col gap-4">
+            <div data-tour="opname-detail-staff-content" className="flex flex-col gap-4">
               {!closedData.count_sheets.length ? (
                 <EmptyState icon={Users} title="Belum ada lembar hitungan staf" />
               ) : (
@@ -486,7 +497,7 @@ function SOFormDetailInner({
 
           {/* Tab Content: Recount History */}
           {reviewTab === 'HISTORY' && closedData.history?.length ? (
-            <Card>
+            <Card data-tour="opname-detail-history-content">
               <CardHeader>
                 <CardTitle className="text-pos-sm flex items-center gap-2">
                   <History className="size-4 text-brand" />
@@ -539,7 +550,10 @@ function SOFormDetailInner({
 
           {/* Action Bar (Hanya jika CLOSED) */}
           {status === 'CLOSED' ? (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
+            <div
+              data-tour="opname-detail-decision-actions"
+              className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm"
+            >
               <Button
                 variant="neutral"
                 onClick={() => setConfirmRecount(true)}

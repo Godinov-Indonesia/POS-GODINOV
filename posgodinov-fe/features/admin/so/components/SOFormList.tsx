@@ -28,6 +28,7 @@ export function SOFormList() {
         action={
           <Link
             href="/admin/inventory/opname/new"
+            data-tour="opname-create-btn"
             className={buttonVariants({ variant: 'primary' })}
           >
             <Plus className="size-4" aria-hidden="true" />
@@ -71,7 +72,10 @@ function SOFormListInner({ outletId }: { outletId: string }) {
   return (
     <div className="flex flex-col gap-4">
       {/* Tab Filter */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-3">
+      <div
+        data-tour="opname-status-tabs"
+        className="flex flex-wrap items-center gap-1.5 border-b border-border pb-3"
+      >
         <FilterPillButton
           active={tab === 'ALL'}
           onClick={() => setTab('ALL')}
@@ -124,28 +128,31 @@ function SOFormListInner({ outletId }: { outletId: string }) {
           }
         />
       ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>ID / Catatan Form</TH>
-              <TH>Cakupan (Scope)</TH>
-              <TH>Status</TH>
-              <TH>Progres Fisik</TH>
-              <TH>Waktu Dibuat</TH>
-              <TH>Aksi</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {forms.map((form) => (
-              <SOFormRow
-                key={form.id}
-                form={form}
-                onPublish={() => onQuickPublish(form.id)}
-                isPublishing={publishMutation.isPending}
-              />
-            ))}
-          </TBody>
-        </Table>
+        <div data-tour="opname-table">
+          <Table>
+            <THead>
+              <TR>
+                <TH>ID / Catatan Form</TH>
+                <TH>Cakupan (Scope)</TH>
+                <TH>Status</TH>
+                <TH>Progres Fisik</TH>
+                <TH>Waktu Dibuat</TH>
+                <TH>Aksi</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {forms.map((form, idx) => (
+                <SOFormRow
+                  key={form.id}
+                  form={form}
+                  isFirst={idx === 0}
+                  onPublish={() => onQuickPublish(form.id)}
+                  isPublishing={publishMutation.isPending}
+                />
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
     </div>
   )
@@ -154,10 +161,12 @@ function SOFormListInner({ outletId }: { outletId: string }) {
 
 function SOFormRow({
   form,
+  isFirst,
   onPublish,
   isPublishing,
 }: {
   form: SOFormResponse
+  isFirst: boolean
   onPublish: () => void
   isPublishing: boolean
 }) {
@@ -219,6 +228,7 @@ function SOFormRow({
             <Button
               variant="primary"
               size="sm"
+              data-tour={isFirst ? 'opname-row-publish-btn' : undefined}
               disabled={isPublishing}
               onClick={onPublish}
             >
@@ -228,6 +238,7 @@ function SOFormRow({
           ) : form.status === 'CLOSED' ? (
             <Link
               href={`/admin/inventory/opname/${form.id}`}
+              data-tour={isFirst ? 'opname-row-detail-btn' : undefined}
               className={buttonVariants({ variant: 'primary', size: 'sm' })}
             >
               Review Hasil
@@ -235,6 +246,7 @@ function SOFormRow({
           ) : (
             <Link
               href={`/admin/inventory/opname/${form.id}`}
+              data-tour={isFirst ? 'opname-row-detail-btn' : undefined}
               className={buttonVariants({ variant: 'neutral', size: 'sm' })}
             >
               <Eye className="size-3.5 mr-1" aria-hidden="true" />

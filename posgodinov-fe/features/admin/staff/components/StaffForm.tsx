@@ -34,7 +34,15 @@ import {
 } from '@/lib/validation/staff'
 
 /** D-08 — mode tambah. `outlet_id` dikirim di body, bukan di path ([03 §4.1]). */
-export function StaffCreateForm() {
+export function StaffCreateForm({
+  defaultOutletId,
+  onSuccess,
+  embedded = false,
+}: {
+  defaultOutletId?: string
+  onSuccess?: () => void
+  embedded?: boolean
+} = {}) {
   const router = useRouter()
   const { data: outlets } = useOutlets()
   const createStaff = useCreateStaff()
@@ -52,6 +60,7 @@ export function StaffCreateForm() {
   } = useForm<CreateStaffForm>({
     resolver: zodResolver(createStaffSchema),
     defaultValues: {
+      outlet_id: defaultOutletId ?? '',
       role: 'CASHIER',
       permissions: [],
     },
@@ -82,6 +91,10 @@ export function StaffCreateForm() {
         permissions: selectedPermissions,
       })
       toast.success('Staff berhasil didaftarkan')
+      if (onSuccess) {
+        onSuccess()
+        return
+      }
       router.replace('/admin/staff')
     } catch (error) {
       toastApiError(error, 'Gagal mendaftarkan staff')
@@ -89,10 +102,12 @@ export function StaffCreateForm() {
   })
 
   return (
-    <div className="flex max-w-2xl flex-col gap-4">
-      <PageHeader title="Tambah Staff" description="Akun kasir dan staf operasional untuk perangkat POS." />
+    <div className={embedded ? 'flex flex-col gap-4' : 'flex max-w-2xl flex-col gap-4'}>
+      {!embedded ? (
+        <PageHeader title="Tambah Staff" description="Akun kasir dan staf operasional untuk perangkat POS." />
+      ) : null}
 
-      <Banner tone="warning">
+      <Banner tone="warning" data-tour={embedded ? undefined : 'staff-pin-warning'}>
         PIN <strong>tidak dapat diubah</strong> setelah dibuat, dan tidak ada fitur reset PIN.
         Catat PIN ini dan sampaikan langsung kepada staf yang bersangkutan.
       </Banner>
@@ -152,70 +167,72 @@ export function StaffCreateForm() {
               <Input id="email" type="email" invalid={!!errors.email} {...register('email')} />
             </Field>
 
-            {/* Pemilihan Peran (Role) */}
-            <Field
-              label="Peran (Role)"
-              htmlFor="role"
-              required
-              error={errors.role?.message}
-              hint={STAFF_ROLE_LABELS[currentRole]?.description}
-            >
-              <Select
-                id="role"
-                value={currentRole}
-                onChange={(e) => handleRoleChange(e.target.value as StaffRole)}
+            <div data-tour={embedded ? undefined : 'staff-role-permissions'} className="flex flex-col gap-5">
+              {/* Pemilihan Peran (Role) */}
+              <Field
+                label="Peran (Role)"
+                htmlFor="role"
+                required
+                error={errors.role?.message}
+                hint={STAFF_ROLE_LABELS[currentRole]?.description}
               >
-                {STAFF_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {STAFF_ROLE_LABELS[r].label} ({r})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            {/* Granular Permissions Checklist */}
-            <div className="flex flex-col gap-2 pt-1">
-              <div className="flex items-center justify-between">
-                <Label className="font-semibold text-fg">Izin Otorisasi Tambahan (Permissions)</Label>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPermissions(ROLE_DEFAULT_PERMISSIONS[currentRole] ?? [])}
-                  className="text-pos-xs text-accent underline hover:text-accent-hover"
+                <Select
+                  id="role"
+                  value={currentRole}
+                  onChange={(e) => handleRoleChange(e.target.value as StaffRole)}
                 >
-                  Reset ke Rekomendasi Role
-                </button>
-              </div>
-              <p className="text-pos-xs text-fg-muted">
-                Hak akses operasional kasir untuk otorisasi tindakan khusus (Void, Retur, Tutup Paksa Shift).
-              </p>
-              <div className="grid gap-2">
-                {STAFF_PERMISSIONS.map((perm) => {
-                  const isChecked = selectedPermissions.includes(perm)
-                  return (
-                    <label
-                      key={perm}
-                      className={cn(
-                        'flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors',
-                        isChecked ? 'border-brand bg-accent-subtle/20' : 'border-border hover:bg-surface-subtle',
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 size-4 accent-brand cursor-pointer rounded"
-                        checked={isChecked}
-                        onChange={() => togglePermission(perm)}
-                      />
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-pos-sm font-semibold text-fg">
-                          {STAFF_PERMISSION_CONFIG[perm].label}
-                        </span>
-                        <span className="text-pos-xs text-fg-muted">
-                          {STAFF_PERMISSION_CONFIG[perm].description}
-                        </span>
-                      </div>
-                    </label>
-                  )
-                })}
+                  {STAFF_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {STAFF_ROLE_LABELS[r].label} ({r})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              {/* Granular Permissions Checklist */}
+              <div className="flex flex-col gap-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <Label className="font-semibold text-fg">Izin Otorisasi Tambahan (Permissions)</Label>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPermissions(ROLE_DEFAULT_PERMISSIONS[currentRole] ?? [])}
+                    className="text-pos-xs text-accent underline hover:text-accent-hover"
+                  >
+                    Reset ke Rekomendasi Role
+                  </button>
+                </div>
+                <p className="text-pos-xs text-fg-muted">
+                  Hak akses operasional kasir untuk otorisasi tindakan khusus (Void, Retur, Tutup Paksa Shift).
+                </p>
+                <div className="grid gap-2">
+                  {STAFF_PERMISSIONS.map((perm) => {
+                    const isChecked = selectedPermissions.includes(perm)
+                    return (
+                      <label
+                        key={perm}
+                        className={cn(
+                          'flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors',
+                          isChecked ? 'border-brand bg-accent-subtle/20' : 'border-border hover:bg-surface-subtle',
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-4 accent-brand cursor-pointer rounded"
+                          checked={isChecked}
+                          onChange={() => togglePermission(perm)}
+                        />
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-pos-sm font-semibold text-fg">
+                            {STAFF_PERMISSION_CONFIG[perm].label}
+                          </span>
+                          <span className="text-pos-xs text-fg-muted">
+                            {STAFF_PERMISSION_CONFIG[perm].description}
+                          </span>
+                        </div>
+                      </label>
+                    )
+                  })}
+                </div>
               </div>
             </div>
 
@@ -223,9 +240,11 @@ export function StaffCreateForm() {
               <Button type="submit" variant="primary" disabled={createStaff.isPending}>
                 {createStaff.isPending ? 'Menyimpan…' : 'Simpan Staff'}
               </Button>
-              <Button variant="neutral" onClick={() => router.back()}>
-                Batal
-              </Button>
+              {!embedded ? (
+                <Button variant="neutral" onClick={() => router.back()}>
+                  Batal
+                </Button>
+              ) : null}
             </div>
           </form>
         </CardContent>
@@ -342,6 +361,7 @@ export function StaffEditForm({ staffId }: { staffId: string }) {
             type="button"
             variant="neutral"
             size="sm"
+            data-tour="staff-edit-transfer-btn"
             onClick={() => setShowTransferDialog(true)}
           >
             <ArrowRightLeft className="mr-1.5 size-4 text-accent" aria-hidden="true" />
@@ -375,70 +395,72 @@ export function StaffEditForm({ staffId }: { staffId: string }) {
               <Input id="email" type="email" invalid={!!errors.email} {...register('email')} />
             </Field>
 
-            {/* Pemilihan Peran (Role) */}
-            <Field
-              label="Peran (Role)"
-              htmlFor="role"
-              required
-              error={errors.role?.message}
-              hint={STAFF_ROLE_LABELS[currentRole]?.description}
-            >
-              <Select
-                id="role"
-                value={currentRole}
-                onChange={(e) => handleRoleChange(e.target.value as StaffRole)}
+            <div data-tour="staff-role-permissions" className="flex flex-col gap-5">
+              {/* Pemilihan Peran (Role) */}
+              <Field
+                label="Peran (Role)"
+                htmlFor="role"
+                required
+                error={errors.role?.message}
+                hint={STAFF_ROLE_LABELS[currentRole]?.description}
               >
-                {STAFF_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {STAFF_ROLE_LABELS[r].label} ({r})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            {/* Granular Permissions Checklist */}
-            <div className="flex flex-col gap-2 pt-1">
-              <div className="flex items-center justify-between">
-                <Label className="font-semibold text-fg">Izin Otorisasi Tambahan (Permissions)</Label>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPermissions(ROLE_DEFAULT_PERMISSIONS[currentRole] ?? [])}
-                  className="text-pos-xs text-accent underline hover:text-accent-hover"
+                <Select
+                  id="role"
+                  value={currentRole}
+                  onChange={(e) => handleRoleChange(e.target.value as StaffRole)}
                 >
-                  Gunakan Rekomendasi Role
-                </button>
-              </div>
-              <p className="text-pos-xs text-fg-muted">
-                Hak akses operasional kasir untuk otorisasi tindakan khusus (Void, Retur, Tutup Paksa Shift).
-              </p>
-              <div className="grid gap-2">
-                {STAFF_PERMISSIONS.map((perm) => {
-                  const isChecked = selectedPermissions.includes(perm)
-                  return (
-                    <label
-                      key={perm}
-                      className={cn(
-                        'flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors',
-                        isChecked ? 'border-brand bg-accent-subtle/20' : 'border-border hover:bg-surface-subtle',
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 size-4 accent-brand cursor-pointer rounded"
-                        checked={isChecked}
-                        onChange={() => togglePermission(perm)}
-                      />
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-pos-sm font-semibold text-fg">
-                          {STAFF_PERMISSION_CONFIG[perm].label}
-                        </span>
-                        <span className="text-pos-xs text-fg-muted">
-                          {STAFF_PERMISSION_CONFIG[perm].description}
-                        </span>
-                      </div>
-                    </label>
-                  )
-                })}
+                  {STAFF_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {STAFF_ROLE_LABELS[r].label} ({r})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              {/* Granular Permissions Checklist */}
+              <div className="flex flex-col gap-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <Label className="font-semibold text-fg">Izin Otorisasi Tambahan (Permissions)</Label>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPermissions(ROLE_DEFAULT_PERMISSIONS[currentRole] ?? [])}
+                    className="text-pos-xs text-accent underline hover:text-accent-hover"
+                  >
+                    Gunakan Rekomendasi Role
+                  </button>
+                </div>
+                <p className="text-pos-xs text-fg-muted">
+                  Hak akses operasional kasir untuk otorisasi tindakan khusus (Void, Retur, Tutup Paksa Shift).
+                </p>
+                <div className="grid gap-2">
+                  {STAFF_PERMISSIONS.map((perm) => {
+                    const isChecked = selectedPermissions.includes(perm)
+                    return (
+                      <label
+                        key={perm}
+                        className={cn(
+                          'flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors',
+                          isChecked ? 'border-brand bg-accent-subtle/20' : 'border-border hover:bg-surface-subtle',
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-4 accent-brand cursor-pointer rounded"
+                          checked={isChecked}
+                          onChange={() => togglePermission(perm)}
+                        />
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-pos-sm font-semibold text-fg">
+                            {STAFF_PERMISSION_CONFIG[perm].label}
+                          </span>
+                          <span className="text-pos-xs text-fg-muted">
+                            {STAFF_PERMISSION_CONFIG[perm].description}
+                          </span>
+                        </div>
+                      </label>
+                    )
+                  })}
+                </div>
               </div>
             </div>
 

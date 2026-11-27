@@ -1,6 +1,6 @@
 'use client'
 
-import { Rocket, Store } from 'lucide-react'
+import { Store } from 'lucide-react'
 import Link from 'next/link'
 import * as React from 'react'
 
@@ -56,12 +56,6 @@ export function DashboardScreen() {
           activeOutlet
             ? `Ringkasan performa dan kesehatan inventori di outlet ${activeOutlet.name}.`
             : 'Ringkasan performa dan inventori bisnis Anda.'
-        }
-        action={
-          <Link href="/admin/onboarding" className={buttonVariants({ variant: 'neutral', size: 'sm' })}>
-            <Rocket className="size-4" aria-hidden="true" />
-            Panduan Setup
-          </Link>
         }
       />
 
@@ -127,12 +121,14 @@ function DashboardContent({ outletId }: { outletId: string }) {
   return (
     <div className="flex flex-col gap-5">
       {/* ── 1. KPI Metrics Grid ────────────────────────────────────────── */}
-      <DashboardMetrics
-        dashboard={dashboard}
-        rawMaterials={rawMaterials}
-        negativeOpnameCount={negativeOpnameCount}
-        isPending={isDashboardPending || isRMPending}
-      />
+      <div data-tour="dashboard-metrics">
+        <DashboardMetrics
+          dashboard={dashboard}
+          rawMaterials={rawMaterials}
+          negativeOpnameCount={negativeOpnameCount}
+          isPending={isDashboardPending || isRMPending}
+        />
+      </div>
 
       {/* ── 2. Analisis & Visualisasi ─────────────────────────────────── */}
       <div className="flex flex-col gap-3">
@@ -143,7 +139,9 @@ function DashboardContent({ outletId }: { outletId: string }) {
               Grafik metode pembayaran, penjualan per kategori, dan kesehatan stok
             </p>
           </div>
-          <DateRangePicker value={range} onChange={setRange} inlinePresets />
+          <div data-tour="dashboard-date-range">
+            <DateRangePicker value={range} onChange={setRange} inlinePresets />
+          </div>
         </div>
 
 
@@ -152,31 +150,37 @@ function DashboardContent({ outletId }: { outletId: string }) {
             Persempit rentang tanggal untuk memuat data dashboard (maksimal 7 hari).
           </Banner>
         ) : (
-          <DashboardCharts
-            transactions={transactions}
-            rawMaterials={rawMaterials}
-            products={products}
-            categories={categories}
-            isPending={isTxPending || isRMPending}
-          />
+          <div data-tour="dashboard-charts">
+            <DashboardCharts
+              transactions={transactions}
+              rawMaterials={rawMaterials}
+              products={products}
+              categories={categories}
+              isPending={isTxPending || isRMPending}
+            />
+          </div>
         )}
       </div>
 
           {/* ── 3. Top Products & Cashier Minus Detection ───────────────────── */}
           <div className="grid gap-5 lg:grid-cols-2">
-            <DashboardTopProducts
-              products={dashboard?.topProducts ?? []}
-              isPending={isDashboardPending}
-            />
+            <div data-tour="dashboard-top-products">
+              <DashboardTopProducts
+                products={dashboard?.topProducts ?? []}
+                isPending={isDashboardPending}
+              />
+            </div>
 
-            <DashboardCashierDiscrepancy
-              shifts={shiftReconciliations ?? []}
-              isPending={isShiftPending}
-            />
+            <div data-tour="dashboard-cashier-discrepancy">
+              <DashboardCashierDiscrepancy
+                shifts={shiftReconciliations ?? []}
+                isPending={isShiftPending}
+              />
+            </div>
           </div>
 
           {/* ── 4. Critical Items & Negative Discrepancies ─────────────────── */}
-          <div>
+          <div data-tour="dashboard-critical-items">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-pos-md font-semibold text-fg">Pemeriksaan Inventori & Selisih</h2>
               <span className="text-pos-xs text-fg-subtle">

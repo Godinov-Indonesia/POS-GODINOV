@@ -16,6 +16,7 @@ import {
 } from '@/features/admin/inventory/hooks/useRawMaterials'
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
+import { useSubTour } from '@/features/admin/tour/PageTourController'
 import { toMajor, toMinor } from '@/lib/money'
 import type { RawMaterialView } from '@/lib/types/domain'
 import { cn } from '@/lib/utils/cn'
@@ -54,13 +55,31 @@ const parseNumber = (raw: string): number | undefined => {
 }
 
 /** D-14 — mode tambah. */
-export function RawMaterialCreateForm() {
+export function RawMaterialCreateForm({
+  onSuccess,
+  embedded = false,
+}: {
+  onSuccess?: () => void
+  embedded?: boolean
+} = {}) {
   return (
-    <OutletGuard>{(outletId) => <CreateInner outletId={outletId} />}</OutletGuard>
+    <OutletGuard>
+      {(outletId) => (
+        <CreateInner outletId={outletId} onSuccess={onSuccess} embedded={embedded} />
+      )}
+    </OutletGuard>
   )
 }
 
-function CreateInner({ outletId }: { outletId: string }) {
+function CreateInner({
+  outletId,
+  onSuccess,
+  embedded = false,
+}: {
+  outletId: string
+  onSuccess?: () => void
+  embedded?: boolean
+}) {
   const router = useRouter()
   const createRawMaterial = useCreateRawMaterial(outletId)
   const [form, setForm] = React.useState<FormState>(EMPTY)
@@ -106,6 +125,10 @@ function CreateInner({ outletId }: { outletId: string }) {
         cost_per_unit_minor: costMajor === undefined ? undefined : toMinor(costMajor),
       })
       toast.success('Bahan baku ditambahkan')
+      if (onSuccess) {
+        onSuccess()
+        return
+      }
       router.replace('/admin/inventory')
     } catch (err) {
       toastApiError(err, 'Gagal menambahkan bahan baku')
@@ -120,6 +143,7 @@ function CreateInner({ outletId }: { outletId: string }) {
       error={error}
       pending={createRawMaterial.isPending}
       showStock
+      embedded={embedded}
       onSubmit={submit}
       onCancel={() => router.back()}
     />
@@ -220,6 +244,7 @@ function FormShell({
   error,
   pending,
   showStock,
+  embedded = false,
   onSubmit,
   onCancel,
 }: {
@@ -229,9 +254,12 @@ function FormShell({
   error: string | null
   pending: boolean
   showStock: boolean
+  embedded?: boolean
   onSubmit: (e: React.FormEvent) => void
   onCancel: () => void
 }) {
+  useSubTour('rm-stock-tab-unit', !embedded && showStock && form.stock_input_mode === 'unit')
+
   const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [key]: e.target.value }))
 
@@ -265,54 +293,59 @@ function FormShell({
   }
 
   return (
-    <div className="flex max-w-2xl flex-col gap-4">
-      <PageHeader title={title} />
+    <div className={embedded ? 'flex flex-col gap-4' : 'flex max-w-2xl flex-col gap-4'}>
+      {!embedded ? <PageHeader title={title} /> : null}
 
       <Card>
         <CardContent className="pt-4">
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
-            <Field label="Nama" htmlFor="name" required>
-              <Input id="name" value={form.name} onChange={set('name')} autoFocus />
-            </Field>
+            <div data-tour={embedded ? undefined : 'material-basic-info'} className="flex flex-col gap-4">
+              <Field label="Nama" htmlFor="name" required>
+                <Input id="name" value={form.name} onChange={set('name')} autoFocus />
+              </Field>
 
-            <Field label="SKU / Kode Bahan" htmlFor="sku" hint="Opsional.">
-              <Input id="sku" value={form.sku} onChange={set('sku')} placeholder="Contoh: RM-001" />
-            </Field>
-
-            <Field
-              label="Satuan Dasar"
-              htmlFor="unit"
-              required
-              hint="Satuan terkecil yang dipakai stok dan resep, mis. gram, ml, pcs."
-            >
-              <Input id="unit" value={form.unit} onChange={set('unit')} />
-            </Field>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Satuan kemasan"
-                htmlFor="package_unit"
-                hint="Opsional, mis. kotak, kaleng, dus."
-              >
-                <Input id="package_unit" value={form.package_unit} onChange={set('package_unit')} />
+              <Field label="SKU / Kode Bahan" htmlFor="sku" hint="Opsional.">
+                <Input id="sku" value={form.sku} onChange={set('sku')} placeholder="Contoh: RM-001" />
               </Field>
 
               <Field
-                label="Isi per kemasan"
-                htmlFor="quantity_per_package"
-                hint="Wajib bila ingin opname memakai satuan kemasan."
+                label="Satuan Dasar"
+                htmlFor="unit"
+                required
+                hint="Satuan terkecil yang dipakai stok dan resep, mis. gram, ml, pcs."
               >
-                <NumericInput
-                  id="quantity_per_package"
-                  inputMode="decimal"
-                  value={form.quantity_per_package}
-                  onChange={set('quantity_per_package')}
-                />
+                <Input id="unit" value={form.unit} onChange={set('unit')} />
               </Field>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Satuan kemasan"
+                  htmlFor="package_unit"
+                  hint="Opsional, mis. kotak, kaleng, dus."
+                >
+                  <Input id="package_unit" value={form.package_unit} onChange={set('package_unit')} />
+                </Field>
+
+                <Field
+                  label="Isi per kemasan"
+                  htmlFor="quantity_per_package"
+                  hint="Wajib bila ingin opname memakai satuan kemasan."
+                >
+                  <NumericInput
+                    id="quantity_per_package"
+                    inputMode="decimal"
+                    value={form.quantity_per_package}
+                    onChange={set('quantity_per_package')}
+                  />
+                </Field>
+              </div>
             </div>
 
             {showStock ? (
-              <div className="flex flex-col gap-3 rounded-card border border-border bg-surface-subtle p-3.5">
+              <div
+                data-tour={embedded ? undefined : 'material-stock-tabs'}
+                className="flex flex-col gap-3 rounded-card border border-border bg-surface-subtle p-3.5"
+              >
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <p className="text-pos-xs font-semibold uppercase tracking-wider text-fg-muted">
@@ -477,9 +510,11 @@ function FormShell({
               <Button type="submit" variant="primary" disabled={pending}>
                 {pending ? 'Menyimpan…' : 'Simpan'}
               </Button>
-              <Button variant="neutral" onClick={onCancel}>
-                Batal
-              </Button>
+              {!embedded ? (
+                <Button variant="neutral" onClick={onCancel}>
+                  Batal
+                </Button>
+              ) : null}
             </div>
           </form>
         </CardContent>

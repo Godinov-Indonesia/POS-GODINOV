@@ -53,7 +53,7 @@ function RestockTable({ outletId }: { outletId: string }) {
   if (isPending) return <SkeletonTable />
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" data-tour="report-restock-table">
       {!data?.length ? (
         <EmptyState icon={FileBarChart} title="Belum ada riwayat restock" />
       ) : (
@@ -121,7 +121,7 @@ function WasteTable({ outletId }: { outletId: string }) {
   if (isPending) return <SkeletonTable />
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" data-tour="report-waste-table">
       {!data?.length ? (
         <EmptyState icon={Trash2} title="Belum ada riwayat waste bahan baku" />
       ) : (
@@ -194,7 +194,7 @@ function OpnameTable({ outletId }: { outletId: string }) {
       ) : null}
 
       {data?.length ? (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" data-tour="report-opname-filter">
           <FilterButton
             active={onlyFlagged}
             icon={ShieldAlert}
@@ -212,64 +212,66 @@ function OpnameTable({ outletId }: { outletId: string }) {
           title={onlyFlagged ? 'Tidak ada opname yang ditandai' : 'Belum ada riwayat opname'}
         />
       ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Waktu</TH>
-              <TH>Bahan baku</TH>
-              <TH numeric>Stok sistem</TH>
-              <TH numeric>Hitung fisik</TH>
-              <TH numeric>Selisih</TH>
-              <TH numeric>Nilai selisih</TH>
-              <TH>Status</TH>
-              <TH>Catatan</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {rows.map((log) => {
-              const material = names.get(log.raw_material_id)
-              const shortage = log.difference < 0
+        <div data-tour="report-opname-table">
+          <Table>
+            <THead>
+              <TR>
+                <TH>Waktu</TH>
+                <TH>Bahan baku</TH>
+                <TH numeric>Stok sistem</TH>
+                <TH numeric>Hitung fisik</TH>
+                <TH numeric>Selisih</TH>
+                <TH numeric>Nilai selisih</TH>
+                <TH>Status</TH>
+                <TH>Catatan</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {rows.map((log) => {
+                const material = names.get(log.raw_material_id)
+                const shortage = log.difference < 0
 
-              return (
-                <TR key={log.id} className={cn(log.fraud_flag && 'bg-danger-subtle')}>
-                  <TD className="text-fg-muted">{formatDateTimeId(log.created_at)}</TD>
-                  <TD className="font-medium">{material?.name ?? '(bahan baku terhapus)'}</TD>
-                  <TD numeric>
-                    <Num>{formatQuantity(log.system_stock)}</Num>
-                  </TD>
-                  <TD numeric>
-                    <Num>{formatQuantity(log.actual_stock)}</Num>
-                  </TD>
-                  <TD numeric>
-                    <Num className={cn('font-semibold', shortage ? 'text-danger' : 'text-success-text')}>
-                      {log.difference > 0 ? '+' : ''}
-                      {formatQuantity(log.difference)}
-                    </Num>
-                  </TD>
-                  <TD numeric>
-                    <Money
-                      minor={log.difference_value_minor}
-                      size="sm"
-                      signed
-                      tone={shortage ? 'danger' : 'success'}
-                    />
-                  </TD>
-                  <TD>
-                    {/* Warna + ikon + teks — penanda kedua wajib ([06 §1.5]). */}
-                    {log.fraud_flag ? (
-                      <Badge tone="danger" icon={AlertTriangle}>
-                        Ditandai
-                      </Badge>
-                    ) : (
-                      <Badge tone="neutral">Wajar</Badge>
-                    )}
-                  </TD>
-                  <TD className="text-fg-muted">{log.notes || '—'}</TD>
-                </TR>
-              )
-            })}
-          </TBody>
-        </Table>
+                return (
+                  <TR key={log.id} className={cn(log.fraud_flag && 'bg-danger-subtle')}>
+                    <TD className="text-fg-muted">{formatDateTimeId(log.created_at)}</TD>
+                    <TD className="font-medium">{material?.name ?? '(bahan baku terhapus)'}</TD>
+                    <TD numeric>
+                      <Num>{formatQuantity(log.system_stock)}</Num>
+                    </TD>
+                    <TD numeric>
+                      <Num>{formatQuantity(log.actual_stock)}</Num>
+                    </TD>
+                    <TD numeric>
+                      <Num className={cn('font-semibold', shortage ? 'text-danger' : 'text-success-text')}>
+                        {log.difference > 0 ? '+' : ''}
+                        {formatQuantity(log.difference)}
+                      </Num>
+                    </TD>
+                    <TD numeric>
+                      <Money
+                        minor={log.difference_value_minor}
+                        size="sm"
+                        signed
+                        tone={shortage ? 'danger' : 'success'}
+                      />
+                    </TD>
+                    <TD>
+                      {/* Warna + ikon + teks — penanda kedua wajib ([06 §1.5]). */}
+                      {log.fraud_flag ? (
+                        <Badge tone="danger" icon={AlertTriangle}>
+                          Ditandai
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral">Wajar</Badge>
+                      )}
+                    </TD>
+                    <TD className="text-fg-muted">{log.notes || '—'}</TD>
+                  </TR>
+                )
+              })}
+            </TBody>
+          </Table>
+        </div>
       )}
     </div>
   )

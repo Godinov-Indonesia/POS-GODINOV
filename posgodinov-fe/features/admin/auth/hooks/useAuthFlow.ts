@@ -60,7 +60,7 @@ export function useAuthFlow() {
       const destination = await resolveDestination()
 
       if (destination.kind === 'needs-outlet') {
-        router.replace('/admin/outlets/new')
+        router.replace('/admin')
         return
       }
       if (destination.kind === 'ready') {

@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 
 import { Button } from '@/components/ui/button'
 
@@ -30,6 +31,7 @@ export function SpotlightTour({
   onStepChange,
   onClose,
   onPrepareStep,
+  secondaryAction,
 }: {
   open: boolean
   steps: TourStep[]
@@ -37,6 +39,7 @@ export function SpotlightTour({
   onStepChange: (nextIndex: number) => void
   onClose: () => void
   onPrepareStep?: (step: TourStep) => void
+  secondaryAction?: { label: string; onClick: () => void }
 }) {
   const [rect, setRect] = React.useState<HighlightRect | null>(null)
   const [viewport, setViewport] = React.useState({ w: 1280, h: 800 })
@@ -52,7 +55,11 @@ export function SpotlightTour({
       setRect(null)
       return
     }
-    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+    el.scrollIntoView({
+      behavior: activeStep.area === 'sidebar' ? 'auto' : 'smooth',
+      block: 'center',
+      inline: 'nearest',
+    })
     const r = el.getBoundingClientRect()
     if (r.width === 0 || r.height === 0) {
       setRect(null)
@@ -70,15 +77,17 @@ export function SpotlightTour({
     if (!open || !activeStep) return
     onPrepareStep?.(activeStep)
 
-    // Tunggu animasi sidebar / scroll sebentar lalu ukur ulang
+    // Tunggu animasi sidebar / scroll selesai lalu ukur ulang agar kotak tepat sasaran
     const raf = window.requestAnimationFrame(measureTarget)
-    const timer = window.setTimeout(measureTarget, 240)
+    const timer1 = window.setTimeout(measureTarget, 160)
+    const timer2 = window.setTimeout(measureTarget, 320)
 
     window.addEventListener('resize', measureTarget)
     window.addEventListener('scroll', measureTarget, true)
     return () => {
       window.cancelAnimationFrame(raf)
-      window.clearTimeout(timer)
+      window.clearTimeout(timer1)
+      window.clearTimeout(timer2)
       window.removeEventListener('resize', measureTarget)
       window.removeEventListener('scroll', measureTarget, true)
     }
@@ -99,15 +108,15 @@ export function SpotlightTour({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, stepIndex, steps.length, onStepChange, onClose])
 
-  if (!open || !activeStep) return null
+  if (!open || !activeStep || typeof document === 'undefined') return null
 
   const cardWidth = Math.min(CARD_WIDTH, viewport.w - 24)
   const cardPos = computeCardPosition(rect, viewport.w, viewport.h, cardWidth)
   const isLast = stepIndex === steps.length - 1
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50"
+      className="fixed inset-0 z-[90]"
       role="dialog"
       aria-modal="true"
       aria-label={`Panduan tour: ${activeStep.title}`}
@@ -115,7 +124,7 @@ export function SpotlightTour({
       {/* Lapisan penangkap klik agar pengguna tidak menekan menu di belakang tour */}
       <div className="fixed inset-0 bg-transparent" onClick={onClose} aria-hidden="true" />
 
-      {/* Spotlight meluncur ke koordinat target aktif */}
+      {/* Spotlight meluncur ke koordinat target aktif (portal di atas sidebar & header) */}
       {rect ? (
         <div
           aria-hidden="true"
@@ -124,14 +133,15 @@ export function SpotlightTour({
             left: rect.left,
             width: rect.width,
             height: rect.height,
-            boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.65)',
+            boxShadow:
+              '0 0 0 9999px rgba(15, 23, 42, 0.72), 0 0 0 4px rgba(59, 130, 246, 0.9), 0 0 22px 2px rgba(255, 255, 255, 0.45)',
           }}
-          className="pointer-events-none fixed rounded-xl ring-2 ring-accent transition-[top,left,width,height] duration-300 ease-out"
+          className="pointer-events-none fixed z-[91] rounded-xl border-2 border-white/95 transition-[top,left,width,height] duration-300 ease-out"
         />
       ) : (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 bg-slate-900/65 transition-opacity duration-200"
+          className="pointer-events-none fixed inset-0 z-[91] bg-slate-900/70 transition-opacity duration-200"
         />
       )}
 
@@ -142,7 +152,7 @@ export function SpotlightTour({
           left: cardPos.left,
           width: cardWidth,
         }}
-        className="fixed z-10 flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-fg shadow-overlay transition-[top,left] duration-300 ease-out"
+        className="fixed z-[95] flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-fg shadow-overlay transition-[top,left] duration-300 ease-out"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col gap-0.5">
@@ -177,10 +187,17 @@ export function SpotlightTour({
           ))}
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <Button type="button" size="sm" variant="ghost" onClick={onClose}>
-            Lewati
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-1">
+            <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+              Lewati
+            </Button>
+            {secondaryAction ? (
+              <Button type="button" size="sm" variant="ghost" onClick={secondaryAction.onClick}>
+                {secondaryAction.label}
+              </Button>
+            ) : null}
+          </div>
           <div className="flex items-center gap-1.5">
             {stepIndex > 0 ? (
               <Button
@@ -205,7 +222,8 @@ export function SpotlightTour({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

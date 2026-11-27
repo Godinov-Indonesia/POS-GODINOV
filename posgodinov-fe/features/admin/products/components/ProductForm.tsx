@@ -38,17 +38,55 @@ type Values = {
 }
 
 /** D-11 — mode tambah. */
-export function ProductCreateForm() {
-  return <OutletGuard>{(outletId) => <CreateInner outletId={outletId} />}</OutletGuard>
+export function ProductCreateForm({
+  defaultCategoryId,
+  onSuccess,
+  embedded = false,
+}: {
+  defaultCategoryId?: string
+  onSuccess?: () => void
+  embedded?: boolean
+} = {}) {
+  return (
+    <OutletGuard>
+      {(outletId) => (
+        <CreateInner
+          outletId={outletId}
+          defaultCategoryId={defaultCategoryId}
+          onSuccess={onSuccess}
+          embedded={embedded}
+        />
+      )}
+    </OutletGuard>
+  )
 }
 
-function CreateInner({ outletId }: { outletId: string }) {
+function CreateInner({
+  outletId,
+  defaultCategoryId,
+  onSuccess,
+  embedded = false,
+}: {
+  outletId: string
+  defaultCategoryId?: string
+  onSuccess?: () => void
+  embedded?: boolean
+}) {
   const createProduct = useCreateProduct(outletId)
   return (
     <ProductFormShell
       outletId={outletId}
       title="Tambah Produk"
-      initial={{ name: '', sku: '', price: '', image_url: '', category_id: '', rows: [newBomRow()] }}
+      embedded={embedded}
+      onSuccess={onSuccess}
+      initial={{
+        name: '',
+        sku: '',
+        price: '',
+        image_url: '',
+        category_id: defaultCategoryId ?? '',
+        rows: [newBomRow()],
+      }}
       pending={createProduct.isPending}
       onSubmit={(input) => createProduct.mutateAsync(input)}
     />
@@ -105,13 +143,16 @@ function ProductFormShell({
   title,
   initial,
   editing,
+  embedded = false,
   pending,
   onSubmit,
+  onSuccess,
 }: {
   outletId: string
   title: string
   initial: Values
   editing?: boolean
+  embedded?: boolean
   pending: boolean
   onSubmit: (input: {
     name: string
@@ -121,6 +162,7 @@ function ProductFormShell({
     category_id: string | null
     recipes: { raw_material_id: string; quantity: number }[]
   }) => Promise<unknown>
+  onSuccess?: () => void
 }) {
   const router = useRouter()
   const { data: categories } = useCategories(outletId)
@@ -211,6 +253,10 @@ function ProductFormShell({
         })),
       })
       toast.success(editing ? 'Produk diperbarui' : 'Produk ditambahkan')
+      if (onSuccess) {
+        onSuccess()
+        return
+      }
       router.replace('/admin/products')
     } catch (err) {
       toastApiError(err, 'Gagal menyimpan produk')
@@ -218,10 +264,10 @@ function ProductFormShell({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 pb-4">
-      <PageHeader title={title} />
+    <form onSubmit={submit} className={embedded ? 'flex flex-col gap-4' : 'flex flex-col gap-4 pb-4'}>
+      {!embedded ? <PageHeader title={title} /> : null}
 
-      <Card>
+      <Card data-tour={embedded ? undefined : 'product-info-card'}>
         <CardHeader>
           <CardTitle>Informasi Produk</CardTitle>
         </CardHeader>
@@ -292,7 +338,9 @@ function ProductFormShell({
         rawMaterials={materials}
       />
 
-      <HppSummary lines={hppLines} priceMinor={priceMinor} />
+      <div data-tour={embedded ? undefined : 'product-hpp-summary'}>
+        <HppSummary lines={hppLines} priceMinor={priceMinor} />
+      </div>
 
       {error ? (
         <p role="alert" className="flex items-center gap-1.5 text-pos-sm text-danger">
@@ -301,10 +349,12 @@ function ProductFormShell({
         </p>
       ) : null}
 
-      <div className="flex items-center justify-between gap-2">
-        <Button variant="neutral" onClick={() => router.back()} disabled={isUploadingImage}>
-          Batal
-        </Button>
+      <div className={embedded ? 'flex items-center justify-end gap-2' : 'flex items-center justify-between gap-2'}>
+        {!embedded ? (
+          <Button variant="neutral" onClick={() => router.back()} disabled={isUploadingImage}>
+            Batal
+          </Button>
+        ) : null}
         <Button type="submit" variant="primary" size="lg" disabled={pending || isUploadingImage}>
           {isUploadingImage ? 'Mengunggah gambar…' : pending ? 'Menyimpan…' : 'Simpan Produk'}
         </Button>

@@ -83,7 +83,7 @@ function ImportInner({ outletId }: { outletId: string }) {
         stok bahan dapat terpotong otomatis saat penjualan.
       </Banner>
 
-      <Card>
+      <Card data-tour="import-csv-card">
         <CardHeader>
           <CardTitle>Data CSV</CardTitle>
         </CardHeader>
@@ -103,7 +103,13 @@ function ImportInner({ outletId }: { outletId: string }) {
             />
           </Field>
 
-          <Button variant="ghost" size="sm" className="self-start" onClick={() => setRaw(TEMPLATE)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            data-tour="import-example-btn"
+            className="self-start"
+            onClick={() => setRaw(TEMPLATE)}
+          >
             Isi dengan contoh
           </Button>
         </CardContent>

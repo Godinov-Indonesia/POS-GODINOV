@@ -151,7 +151,7 @@ function SOCreateFormInner({ outletId }: { outletId: string }) {
             />
           </Field>
 
-          <div>
+          <div data-tour="opname-new-scope-cards">
             <label className="block text-pos-sm font-semibold text-fg mb-2">
               Pilih Cakupan Audit (Scope)
             </label>
@@ -214,7 +214,7 @@ function SOCreateFormInner({ outletId }: { outletId: string }) {
       </Card>
 
       {/* Tabel Pemilihan Bahan Baku */}
-      <Card>
+      <Card data-tour="opname-new-checklist">
         <CardContent className="pt-6 flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -297,7 +297,7 @@ function SOCreateFormInner({ outletId }: { outletId: string }) {
         <Button variant="neutral" onClick={() => router.back()} disabled={isSubmitting}>
           Batal
         </Button>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3" data-tour="opname-new-actions">
           <Button
             variant="neutral"
             size="lg"

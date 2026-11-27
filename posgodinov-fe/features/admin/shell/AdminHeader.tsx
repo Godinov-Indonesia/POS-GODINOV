@@ -8,6 +8,7 @@ import * as React from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/button'
 import { OutletSwitcher } from '@/features/admin/outlets/components/OutletSwitcher'
+import { useTour } from '@/features/admin/tour/PageTourController'
 import { getSubscription } from '@/lib/api/endpoints/subscription'
 import { hardLogout } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
@@ -31,6 +32,7 @@ export function AdminHeader({
   onStartTour?: () => void
 }) {
   const business = useSessionStore((s) => s.business)
+  const { startActiveTour } = useTour()
 
   const { data: subData } = useQuery({
     queryKey: ['subscription-info'],
@@ -90,9 +92,10 @@ export function AdminHeader({
             type="button"
             variant="ghost"
             size="icon"
+            data-tour="header-tour"
             aria-label="Mulai panduan tour"
-            title="Panduan tour dashboard"
-            onClick={onStartTour}
+            title="Panduan tour halaman & navigasi"
+            onClick={startActiveTour}
           >
             <Compass className="size-5 text-fg-muted" aria-hidden="true" />
           </Button>
@@ -142,6 +145,7 @@ export function AdminHeader({
         <Button
           variant="ghost"
           size="icon"
+          data-tour="header-logout"
           aria-label="Keluar"
           title="Keluar dari akun"
           onClick={() => hardLogout('logout')}

@@ -47,7 +47,10 @@ function ReportContent({ outletId }: { outletId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card">
+      <div
+        data-tour="report-tx-date-picker"
+        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card"
+      >
         <span className="text-pos-xs text-fg-muted font-medium">
           {data ? `Total ${data.length} transaksi pada periode terpilih` : 'Memuat data transaksi…'}
         </span>
@@ -66,8 +69,9 @@ function ReportContent({ outletId }: { outletId: string }) {
           description="Tidak ada data transaksi yang tercatat pada rentang tanggal yang dipilih."
         />
       ) : (
-        <Table>
-          <THead>
+        <div data-tour="report-tx-table">
+          <Table>
+            <THead>
             <TR>
               <TH>No. Transaksi</TH>
               <TH>Waktu kasir</TH>
@@ -191,6 +195,7 @@ function ReportContent({ outletId }: { outletId: string }) {
             ))}
           </TBody>
         </Table>
+        </div>
       )}
     </div>
   )

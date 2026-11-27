@@ -85,6 +85,7 @@ function StaffListInner({
           <div className="flex items-center gap-2">
             <Button
               variant="neutral"
+              data-tour="staff-archived-btn"
               onClick={() => setIsArchiveOpen(true)}
               className="relative"
             >
@@ -97,7 +98,11 @@ function StaffListInner({
               ) : null}
             </Button>
 
-            <Link href="/admin/staff/new" className={buttonVariants({ variant: 'primary' })}>
+            <Link
+              href="/admin/staff/new"
+              data-tour="staff-add-btn"
+              className={buttonVariants({ variant: 'primary' })}
+            >
               <Plus className="size-4" aria-hidden="true" />
               Tambah Staff
             </Link>
@@ -131,20 +136,21 @@ function StaffListInner({
           }
         />
       ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Nama</TH>
-              <TH>ID Kasir</TH>
-              <TH>Peran (Role)</TH>
-              <TH>Izin Otorisasi</TH>
+        <div data-tour="staff-table">
+          <Table>
+            <THead>
+              <TR>
+                <TH>Nama</TH>
+                <TH>ID Kasir</TH>
+                <TH>Peran (Role)</TH>
+                <TH>Izin Otorisasi</TH>
               <TH>Outlet</TH>
               <TH>Status Aktif</TH>
               <TH className="text-right">Aksi</TH>
             </TR>
           </THead>
           <TBody>
-            {activeStaff.map((staff) => {
+            {activeStaff.map((staff, idx) => {
               const roleCfg = STAFF_ROLE_LABELS[staff.role] ?? {
                 label: staff.role ?? 'Kasir',
                 tone: 'neutral' as const,
@@ -179,7 +185,10 @@ function StaffListInner({
                   </TD>
                   <TD className="font-medium text-fg">{outletName}</TD>
                   <TD>
-                    <div className="flex items-center gap-2">
+                    <div
+                      className="flex items-center gap-2"
+                      data-tour={idx === 0 ? 'staff-row-status-switch' : undefined}
+                    >
                       <Switch
                         checked={staff.is_active}
                         disabled={updateStaff.isPending}
@@ -196,6 +205,7 @@ function StaffListInner({
                       <Button
                         variant="ghost"
                         size="sm"
+                        data-tour={idx === 0 ? 'staff-row-transfer-btn' : undefined}
                         onClick={() => setTransferTarget(staff)}
                         title="Pindahkan staf ini ke outlet lain"
                         className="text-accent hover:text-accent-hover"
@@ -205,6 +215,7 @@ function StaffListInner({
                       </Button>
                       <Link
                         href={`/admin/staff/${staff.id}/edit`}
+                        data-tour={idx === 0 ? 'staff-row-edit-btn' : undefined}
                         className="font-medium text-accent underline text-pos-sm hover:text-accent-hover"
                       >
                         Ubah
@@ -216,6 +227,7 @@ function StaffListInner({
             })}
           </TBody>
         </Table>
+        </div>
       )}
 
       {/* Dialog Arsip Staff Non-Aktif */}

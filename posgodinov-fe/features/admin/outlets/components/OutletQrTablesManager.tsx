@@ -193,7 +193,7 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
           title={`QR Meja & Self-Order — ${outlet.name}`}
           description={`Serial outlet ${outlet.serial_outlet || outlet.serial_tenant}. Pelanggan scan QR di meja untuk langsung memesan & membayar.`}
           action={
-            <Button variant="neutral" onClick={() => window.print()}>
+            <Button variant="neutral" data-tour="tables-print-all-btn" onClick={() => window.print()}>
               <Printer className="size-4" aria-hidden="true" />
               Cetak Semua Kartu QR
             </Button>
@@ -202,7 +202,9 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
       </div>
 
       <div className="print:hidden flex flex-col gap-4">
-        <MenuSubdomainBanner outletId={outletId} />
+        <div data-tour="tables-subdomain-banner">
+          <MenuSubdomainBanner outletId={outletId} />
+        </div>
 
         {!menuSubdomain && (
           <Banner tone="warning">
@@ -227,8 +229,9 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
                   Order tetap masuk ke antrean kasir Android dengan badge antrean belum dibayar.
                 </p>
               </div>
-              <Switch
-                checked={outlet.menu_pay_at_counter_enabled ?? true}
+              <div data-tour="tables-pay-cashier-switch">
+                <Switch
+                  checked={outlet.menu_pay_at_counter_enabled ?? true}
                 disabled={settingsMut.isPending}
                 aria-label="Izinkan Bayar di Kasir"
                 onCheckedChange={(checked) => {
@@ -237,10 +240,11 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
                       toast.success(
                         checked ? 'Bayar di Kasir diaktifkan' : 'Bayar di Kasir dinonaktifkan',
                       ),
-                    onError: (err) => toastApiError(err, 'Gagal mengubah pengaturan'),
+                  onError: (err) => toastApiError(err, 'Gagal mengubah pengaturan'),
                   })
                 }}
-              />
+                />
+              </div>
             </CardContent>
           </Card>
 
@@ -253,7 +257,11 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              <form onSubmit={handleBulkCreate} className="flex flex-wrap items-end gap-2">
+              <form
+                onSubmit={handleBulkCreate}
+                data-tour="tables-bulk-generator"
+                className="flex flex-wrap items-end gap-2"
+              >
                 <div className="w-20">
                   <label className="mb-1 block text-pos-xs text-fg-muted">Prefiks</label>
                   <Input
@@ -291,6 +299,7 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
 
               <form
                 onSubmit={handleSingleCreate}
+                data-tour="tables-single-form"
                 className="flex flex-wrap items-end gap-2 border-t border-border pt-3"
               >
                 <div className="w-28">
@@ -326,7 +335,7 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
 
       {/* Kartu Takeaway + Daftar Meja */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card className="border-dashed border-accent/60 break-inside-avoid">
+        <Card data-tour="tables-takeaway-qr" className="border-dashed border-accent/60 break-inside-avoid">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between gap-2">
               <Badge tone="info">TAKEAWAY</Badge>
@@ -365,8 +374,12 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
           </CardContent>
         </Card>
 
-        {tableList.map((tbl) => (
-          <Card key={tbl.id} className="break-inside-avoid">
+        {tableList.map((tbl, idx) => (
+          <Card
+            key={tbl.id}
+            data-tour={idx === 0 ? 'tables-grid-card' : undefined}
+            className="break-inside-avoid"
+          >
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between gap-2">
                 <Badge tone={tbl.is_active ? 'success' : 'neutral'}>{tbl.table_code}</Badge>

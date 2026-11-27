@@ -33,14 +33,20 @@ export function OutletList() {
         title="Outlet"
         description="Cabang yang terdaftar pada bisnis Anda."
         action={
-          <Link href="/admin/outlets/new" className={buttonVariants({ variant: 'primary' })}>
+          <Link
+            href="/admin/outlets/new"
+            data-tour="outlets-add-btn"
+            className={buttonVariants({ variant: 'primary' })}
+          >
             <Plus className="size-4" aria-hidden="true" />
             Tambah Outlet
           </Link>
         }
       />
 
-      <MenuSubdomainBanner />
+      <div data-tour="outlets-subdomain-banner">
+        <MenuSubdomainBanner />
+      </div>
 
       {isPending ? (
         <SkeletonTable />
@@ -56,46 +62,50 @@ export function OutletList() {
           }
         />
       ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Nama</TH>
-              <TH>ID Outlet</TH>
-              <TH>Serial Tenant</TH>
-              <TH>Alamat</TH>
-              <TH>Dibuat</TH>
-              <TH>Aksi</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {data.map((outlet) => (
-              <TR key={outlet.id}>
-                <TD className="font-medium">{outlet.name}</TD>
-                <TD className="font-mono">{outlet.id}</TD>
-                <TD className="font-mono">{outlet.serial_tenant || outlet.serial_outlet || '—'}</TD>
-                <TD className="text-fg-muted">{outlet.address || '—'}</TD>
-                <TD className="text-fg-muted">{formatDateTimeId(outlet.created_at)}</TD>
-                <TD>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Link
-                      href={`/admin/outlets/${outlet.id}/tables`}
-                      className="inline-flex items-center gap-1 font-medium text-accent underline"
-                    >
-                      <QrCode className="size-3.5" aria-hidden="true" />
-                      QR Meja
-                    </Link>
-                    <Link
-                      href={`/admin/outlets/${outlet.id}/provisioning`}
-                      className="font-medium text-fg-muted underline hover:text-fg"
-                    >
-                      Info pemasangan
-                    </Link>
-                  </div>
-                </TD>
+        <div data-tour="outlets-table">
+          <Table>
+            <THead>
+              <TR>
+                <TH>Nama</TH>
+                <TH>ID Outlet</TH>
+                <TH>Serial Tenant</TH>
+                <TH>Alamat</TH>
+                <TH>Dibuat</TH>
+                <TH>Aksi</TH>
               </TR>
-            ))}
-          </TBody>
-        </Table>
+            </THead>
+            <TBody>
+              {data.map((outlet, idx) => (
+                <TR key={outlet.id}>
+                  <TD className="font-medium">{outlet.name}</TD>
+                  <TD className="font-mono">{outlet.id}</TD>
+                  <TD className="font-mono">{outlet.serial_tenant || outlet.serial_outlet || '—'}</TD>
+                  <TD className="text-fg-muted">{outlet.address || '—'}</TD>
+                  <TD className="text-fg-muted">{formatDateTimeId(outlet.created_at)}</TD>
+                  <TD>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Link
+                        href={`/admin/outlets/${outlet.id}/tables`}
+                        data-tour={idx === 0 ? 'outlet-row-tables-btn' : undefined}
+                        className="inline-flex items-center gap-1 font-medium text-accent underline"
+                      >
+                        <QrCode className="size-3.5" aria-hidden="true" />
+                        QR Meja
+                      </Link>
+                      <Link
+                        href={`/admin/outlets/${outlet.id}/provisioning`}
+                        data-tour={idx === 0 ? 'outlet-row-provisioning-btn' : undefined}
+                        className="font-medium text-fg-muted underline hover:text-fg"
+                      >
+                        Info pemasangan
+                      </Link>
+                    </div>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </div>
       )}
     </div>
   )

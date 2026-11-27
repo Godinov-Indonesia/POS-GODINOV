@@ -13,6 +13,7 @@ import { Input, Select } from '@/components/ui/input'
 import { toast, toastApiError } from '@/components/ui/toaster'
 import { useOutlets } from '@/features/admin/outlets/hooks/useOutlets'
 import { useTransferStaff } from '@/features/admin/staff/hooks/useStaff'
+import { useSubTour } from '@/features/admin/tour/PageTourController'
 import type { Staff } from '@/lib/types/api'
 import { transferStaffSchema, type TransferStaffForm } from '@/lib/validation/staff'
 
@@ -57,6 +58,8 @@ export function TransferStaffDialog({
     }
   }, [staff, open, reset])
 
+  useSubTour('staff-transfer-dialog', Boolean(open && staff))
+
   if (!staff) return null
 
   const onSubmit = handleSubmit(async (values) => {
@@ -97,7 +100,11 @@ export function TransferStaffDialog({
         </div>
       }
     >
-      <form onSubmit={onSubmit} className="flex flex-col gap-4 pt-1">
+      <form
+        onSubmit={onSubmit}
+        data-tour="staff-transfer-dialog-body"
+        className="flex flex-col gap-4 pt-1"
+      >
         <Banner tone="warning">
           <strong>Perhatian:</strong> Staf <strong>tidak boleh sedang membuka shift aktif</strong> di outlet
           asal. Jika shift masih terbuka di POS, tutup shift terlebih dahulu sebelum memindahkan staf.

@@ -3,69 +3,13 @@
 import * as React from 'react'
 
 import { SpotlightTour, type TourStep } from '@/components/ui/spotlight-tour'
+import { ADMIN_SHELL_TOUR_STEPS } from '@/features/admin/tour/tour-registry'
 import { completeBusinessTour, getBusinessMe } from '@/lib/api/endpoints/auth'
 import { useSessionStore } from '@/lib/auth/session-store'
 
 const TOUR_CACHE_PREFIX = 'godinov.admin.tour-done.'
 
-export const ADMIN_TOUR_STEPS: TourStep[] = [
-  {
-    id: 'outlet-switcher',
-    target: 'outlet-switcher',
-    area: 'header',
-    title: 'Pemilih Outlet Aktif',
-    description:
-      'Gunakan dropdown ini untuk berpindah cabang outlet. Seluruh data produk, staf, stok, dan laporan mengikuti outlet yang dipilih.',
-  },
-  {
-    id: 'nav-outlets',
-    target: 'nav-outlets',
-    area: 'sidebar',
-    title: 'Outlet & Info Pemasangan',
-    description:
-      'Kelola cabang bisnis Anda di sini. Buka "Info pemasangan" pada tiap outlet untuk mengunduh APK Android dan menyalin kredensial penautan perangkat.',
-  },
-  {
-    id: 'nav-staff',
-    target: 'nav-staff',
-    area: 'sidebar',
-    title: 'Daftarkan Staff & PIN Kasir',
-    description:
-      'Tambahkan kasir, supervisor, atau admin gudang beserta PIN 4–6 digit yang dipakai saat login di perangkat Android POS.',
-  },
-  {
-    id: 'nav-products',
-    target: 'nav-products',
-    area: 'sidebar',
-    title: 'Katalog Produk & Resep',
-    description:
-      'Atur kategori, produk jual, bahan baku, serta resep (BOM) agar stok gudang otomatis terpotong setiap transaksi kasir.',
-  },
-  {
-    id: 'nav-promos',
-    target: 'nav-promos',
-    area: 'sidebar',
-    title: 'Promo & Paket Bundling',
-    description:
-      'Buat kode voucher, diskon otomatis per produk/kategori, promo beli X gratis Y, dan paket bundling (tersedia di paket Pro & Enterprise).',
-  },
-  {
-    id: 'nav-reports',
-    target: 'nav-reports',
-    area: 'sidebar',
-    title: 'Laporan & Rekonsiliasi Shift',
-    description:
-      'Pantau riwayat transaksi penjualan, diskon promo yang terpakai, serta selisih kas laci dari penutupan shift kasir.',
-  },
-  {
-    id: 'header-subscription',
-    target: 'header-subscription',
-    area: 'header',
-    title: 'Status Paket Langganan',
-    description:
-      'Cek kuota outlet, fitur aktif, atau lakukan upgrade ke Pro/Enterprise kapan saja dari tombol ini. Anda dapat mengulang tour dari ikon kompas di sebelahnya.',
-  },
-]
+export { ADMIN_SHELL_TOUR_STEPS as ADMIN_TOUR_STEPS }
 
 function isCachedDone(businessId: string): boolean {
   if (typeof window === 'undefined') return false
@@ -81,10 +25,12 @@ export function AdminTour({
   manualOpen,
   onManualClose,
   onSetMobileSidebar,
+  onOpenStateChange,
 }: {
   manualOpen: boolean
   onManualClose: () => void
   onSetMobileSidebar: (open: boolean) => void
+  onOpenStateChange?: (open: boolean) => void
 }) {
   const business = useSessionStore((s) => s.business)
   const status = useSessionStore((s) => s.status)
@@ -135,6 +81,10 @@ export function AdminTour({
 
   const isOpen = manualOpen || autoOpen
 
+  React.useEffect(() => {
+    onOpenStateChange?.(isOpen)
+  }, [isOpen, onOpenStateChange])
+
   // Reset indeks ke langkah pertama setiap kali tour dibuka ulang secara manual
   React.useEffect(() => {
     if (manualOpen) {
@@ -177,7 +127,7 @@ export function AdminTour({
   return (
     <SpotlightTour
       open={isOpen}
-      steps={ADMIN_TOUR_STEPS}
+      steps={ADMIN_SHELL_TOUR_STEPS}
       stepIndex={stepIndex}
       onStepChange={setStepIndex}
       onClose={handleClose}

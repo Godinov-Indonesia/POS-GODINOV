@@ -293,7 +293,10 @@ export function SubscriptionOfferingScreen() {
       />
 
       {/* Ringkasan Paket & Kuota Saat Ini */}
-      <section className="rounded-2xl border border-border bg-surface p-5 shadow-xs sm:p-6">
+      <section
+        data-tour="sub-current-summary"
+        className="rounded-2xl border border-border bg-surface p-5 shadow-xs sm:p-6"
+      >
         <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 md:flex-row md:items-center">
           <div className="flex items-start gap-3.5">
             <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent-subtle text-accent">
@@ -362,7 +365,10 @@ export function SubscriptionOfferingScreen() {
 
       {/* Toggle Siklus Tagihan Bulanan vs Tahunan */}
       <div className="flex flex-col items-center justify-center gap-2">
-        <div className="inline-flex items-center gap-1 rounded-full border border-border bg-surface p-1 shadow-xs">
+        <div
+          data-tour="sub-billing-cycle-toggle"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-surface p-1 shadow-xs"
+        >
           <button
             type="button"
             onClick={() => setBillingCycle('MONTHLY')}
@@ -392,7 +398,7 @@ export function SubscriptionOfferingScreen() {
       </div>
 
       {/* Grid Offering Paket Langganan */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <section data-tour="sub-plan-cards" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {plans.map((plan) => {
           const isPro = plan.code.toUpperCase() === 'PRO'
           const isCurrent =

@@ -29,6 +29,7 @@ import { Money } from '@/components/ui/money'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
 import { toast, toastApiError } from '@/components/ui/toaster'
 import { useReviewShiftEvent, useShiftDetail } from '@/features/admin/reports/hooks/useReports'
+import { useSubTour } from '@/features/admin/tour/PageTourController'
 import { formatDateTimeId } from '@/lib/time'
 import { cn } from '@/lib/utils/cn'
 
@@ -53,6 +54,8 @@ export function ShiftDetailDrawer({
 
   const { data: detail, isLoading, error } = useShiftDetail(outletId, shiftId)
   const reviewMutation = useReviewShiftEvent(outletId, shiftId)
+
+  useSubTour('shift-drawer', Boolean(shiftId && detail))
 
   const activeTab: TabKey =
     tabOverride?.shiftId === shiftId
@@ -255,7 +258,10 @@ export function ShiftDetailDrawer({
             </div>
 
             {/* ── Navigasi Tab Rincian ───────────────────────────────────── */}
-            <div className="flex border-b border-border bg-surface px-4 gap-2 overflow-x-auto">
+            <div
+              data-tour="shift-drawer-tabs"
+              className="flex border-b border-border bg-surface px-4 gap-2 overflow-x-auto"
+            >
               <TabButton
                 active={activeTab === 'review'}
                 onClick={() => setActiveTab('review')}

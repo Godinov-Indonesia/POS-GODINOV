@@ -134,6 +134,7 @@ export function CustomerServiceWidget() {
       {/* Tombol Utama Mengambang */}
       <button
         type="button"
+        data-tour="cs-widget"
         onClick={handleClick}
         className="pointer-events-auto group relative flex size-12 sm:size-13 items-center justify-center rounded-full bg-accent text-fg-inverse shadow-raised transition-all duration-200 ease-out-pos hover:scale-108 hover:bg-accent-hover hover:shadow-overlay active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
         aria-label="Hubungi Customer Service via Email"

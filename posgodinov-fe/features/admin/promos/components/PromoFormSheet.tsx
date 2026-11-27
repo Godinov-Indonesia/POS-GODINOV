@@ -23,6 +23,7 @@ import {
   toDatetimeLocalValue,
 } from '@/features/admin/promos/lib/promo-helpers'
 import { toMajor, toMinor } from '@/lib/money'
+import { useSubTour } from '@/features/admin/tour/PageTourController'
 import type {
   PromoDiscountType,
   PromoProductInputDto,
@@ -70,6 +71,8 @@ function PromoFormInner({
   const activeOutletId = useActiveOutletId()
   const createPromo = useCreatePromo()
   const updatePromo = useUpdatePromo()
+
+  useSubTour('promo-sheet', open)
 
   const initCodeRule = editing?.type === 'CODE' ? (editing.rule as PromoRuleCodeDto) : null
   const initMinQtyRule = editing?.type === 'MIN_QTY' ? (editing.rule as PromoRuleMinQtyDto) : null
@@ -263,6 +266,7 @@ function PromoFormInner({
     >
       <form
         id="promo-form"
+        data-tour="promo-sheet-body"
         onSubmit={handleSubmit}
         className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto pr-1"
       >

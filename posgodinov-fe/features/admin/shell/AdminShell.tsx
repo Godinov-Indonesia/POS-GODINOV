@@ -7,10 +7,13 @@ import { useHasHydrated } from '@/components/hydration-guard'
 import { Skeleton } from '@/components/ui/feedback'
 import { CampaignBanner } from '@/features/admin/campaigns/CampaignBanner'
 import { CampaignPopup } from '@/features/admin/campaigns/CampaignPopup'
+import { OnboardingGate } from '@/features/admin/onboarding/components/OnboardingGate'
+import { useOnboardingReadiness } from '@/features/admin/onboarding/hooks/useOnboardingReadiness'
 import { AdminHeader } from '@/features/admin/shell/AdminHeader'
 import { AdminSidebar } from '@/features/admin/shell/AdminSidebar'
 import { AdminTour } from '@/features/admin/shell/AdminTour'
 import { CustomerServiceWidget } from '@/features/admin/shell/CustomerServiceWidget'
+import { PageTourController } from '@/features/admin/tour/PageTourController'
 import { useSessionStore } from '@/lib/auth/session-store'
 
 /**
@@ -73,37 +76,85 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-bg">
-      {/* 1. Carousel promo/pengumuman diletakkan di atas navbar, lebar penuh */}
-      <CampaignBanner />
+    <AuthenticatedAdminShell
+      isMobileOpen={isMobileOpen}
+      isDesktopCollapsed={isDesktopCollapsed}
+      tourOpen={tourOpen}
+      setIsMobileOpen={setIsMobileOpen}
+      setTourOpen={setTourOpen}
+      toggleMobileSidebar={toggleMobileSidebar}
+      toggleDesktopSidebar={toggleDesktopSidebar}
+    >
+      {children}
+    </AuthenticatedAdminShell>
+  )
+}
 
-      {/* 2. Navbar membentang penuh hingga ujung kiri paling awal */}
-      <AdminHeader
-        isMobileOpen={isMobileOpen}
-        onToggleMobile={toggleMobileSidebar}
-        onStartTour={() => setTourOpen(true)}
-      />
+function AuthenticatedAdminShell({
+  children,
+  isMobileOpen,
+  isDesktopCollapsed,
+  tourOpen,
+  setIsMobileOpen,
+  setTourOpen,
+  toggleMobileSidebar,
+  toggleDesktopSidebar,
+}: {
+  children: React.ReactNode
+  isMobileOpen: boolean
+  isDesktopCollapsed: boolean
+  tourOpen: boolean
+  setIsMobileOpen: (open: boolean) => void
+  setTourOpen: (open: boolean) => void
+  toggleMobileSidebar: () => void
+  toggleDesktopSidebar: () => void
+}) {
+  const readiness = useOnboardingReadiness()
+  const [shellTourRunning, setShellTourRunning] = React.useState(false)
 
-      {/* 3. Sidebar dan area konten berada tepat di bawah navbar */}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <AdminSidebar
+  // Gerbang wajib: sebelum 5 langkah awal selesai, pengguna hanya melihat OnboardingGate.
+  if (!readiness.isComplete) {
+    return <OnboardingGate readiness={readiness} />
+  }
+
+  return (
+    <PageTourController
+      isShellTourOpen={shellTourRunning || tourOpen}
+      onStartShellTour={() => setTourOpen(true)}
+    >
+      <div className="flex h-dvh flex-col overflow-hidden bg-bg">
+        {/* 1. Carousel promo/pengumuman diletakkan di atas navbar, lebar penuh */}
+        <CampaignBanner />
+
+        {/* 2. Navbar membentang penuh hingga ujung kiri paling awal */}
+        <AdminHeader
           isMobileOpen={isMobileOpen}
-          isCollapsed={isDesktopCollapsed}
-          onCloseMobile={() => setIsMobileOpen(false)}
-          onToggleCollapse={toggleDesktopSidebar}
+          onToggleMobile={toggleMobileSidebar}
+          onStartTour={() => setTourOpen(true)}
         />
-        <main className="min-w-0 flex-1 overflow-y-auto">
-          <div className="p-4 lg:p-6">{children}</div>
-        </main>
-        <CampaignPopup />
-        <CustomerServiceWidget />
-      </div>
 
-      <AdminTour
-        manualOpen={tourOpen}
-        onManualClose={() => setTourOpen(false)}
-        onSetMobileSidebar={setIsMobileOpen}
-      />
-    </div>
+        {/* 3. Sidebar dan area konten berada tepat di bawah navbar */}
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          <AdminSidebar
+            isMobileOpen={isMobileOpen}
+            isCollapsed={isDesktopCollapsed}
+            onCloseMobile={() => setIsMobileOpen(false)}
+            onToggleCollapse={toggleDesktopSidebar}
+          />
+          <main className="min-w-0 flex-1 overflow-y-auto">
+            <div className="p-4 lg:p-6">{children}</div>
+          </main>
+          <CampaignPopup />
+          <CustomerServiceWidget />
+        </div>
+
+        <AdminTour
+          manualOpen={tourOpen}
+          onManualClose={() => setTourOpen(false)}
+          onSetMobileSidebar={setIsMobileOpen}
+          onOpenStateChange={setShellTourRunning}
+        />
+      </div>
+    </PageTourController>
   )
 }

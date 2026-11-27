@@ -124,10 +124,15 @@ function RestockInner({ outletId }: { outletId: string }) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <Card>
+      <Card data-tour="restock-rows-area">
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle>Daftar pembelian</CardTitle>
-          <Button variant="neutral" size="sm" onClick={() => setRows((p) => [...p, newRow()])}>
+          <Button
+            variant="neutral"
+            size="sm"
+            data-tour="restock-add-row-btn"
+            onClick={() => setRows((p) => [...p, newRow()])}
+          >
             <Plus className="size-4" aria-hidden="true" />
             Tambah Baris
           </Button>
@@ -327,7 +332,13 @@ function RestockInner({ outletId }: { outletId: string }) {
         <Button variant="neutral" onClick={() => router.back()}>
           Batal
         </Button>
-        <Button type="submit" variant="primary" size="lg" disabled={createRestock.isPending}>
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          data-tour="restock-submit-btn"
+          disabled={createRestock.isPending}
+        >
           {createRestock.isPending ? 'Menyimpan…' : 'Catat Restock'}
         </Button>
       </div>

@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
+import { useSubTour } from '@/features/admin/tour/PageTourController'
 import { STAFF_ROLE_LABELS } from '@/lib/constants/staff'
 import type { Outlet, Staff } from '@/lib/types/api'
 
@@ -25,6 +26,8 @@ export function ArchivedStaffDialog({
   onToggleActive: (staff: Staff, nextActive: boolean) => void
   isUpdating?: boolean
 }) {
+  useSubTour('staff-archived-dialog', open)
+
   return (
     <Dialog
       open={open}
@@ -40,7 +43,7 @@ export function ArchivedStaffDialog({
         </div>
       }
     >
-      <div className="flex flex-col gap-3 py-2">
+      <div data-tour="staff-archived-dialog-body" className="flex flex-col gap-3 py-2">
         {archivedStaff.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-fg-muted">
             <Archive className="size-8 text-fg-subtle" aria-hidden="true" />

@@ -91,6 +91,7 @@ export function PromoList() {
         action={
           <Button
             variant="primary"
+            data-tour="promos-create-btn"
             disabled={!hasAccess}
             onClick={() => {
               setEditing(null)
@@ -102,9 +103,16 @@ export function PromoList() {
         }
       />
 
-      {!hasAccess ? <PromoPlanGateBanner planName={planName} /> : null}
+      {!hasAccess ? (
+        <div data-tour="promos-plan-banner">
+          <PromoPlanGateBanner planName={planName} />
+        </div>
+      ) : null}
 
-      <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-surface p-3.5 shadow-card sm:grid-cols-4">
+      <div
+        data-tour="promos-filters"
+        className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-surface p-3.5 shadow-card sm:grid-cols-4"
+      >
         <Input
           placeholder="Cari nama atau kode promo…"
           value={search}
@@ -165,6 +173,7 @@ export function PromoList() {
         />
       ) : (
         <>
+          <div data-tour="promos-table">
           <Table>
             <THead>
               <TR>
@@ -178,7 +187,7 @@ export function PromoList() {
               </TR>
             </THead>
             <TBody>
-              {promos.map((p) => (
+              {promos.map((p, idx) => (
                 <TR key={p.id}>
                   <TD>
                     <div className="flex flex-col gap-0.5">
@@ -231,6 +240,7 @@ export function PromoList() {
                       <Button
                         size="sm"
                         variant="ghost"
+                        data-tour={idx === 0 ? 'promo-row-revisions-btn' : undefined}
                         onClick={() => setRevisionId(p.id)}
                         title="Riwayat Revisi"
                       >
@@ -263,6 +273,7 @@ export function PromoList() {
               ))}
             </TBody>
           </Table>
+          </div>
 
           {total > PAGE_SIZE ? (
             <div className="flex items-center justify-between text-pos-xs text-fg-muted">

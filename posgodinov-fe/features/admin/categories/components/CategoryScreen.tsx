@@ -41,7 +41,7 @@ function CategoryContent({ outletId }: { outletId: string }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
-      <div className="min-w-0">
+      <div className="min-w-0" data-tour="categories-list-area">
         {isPending ? (
           <SkeletonTable />
         ) : !data?.length ? (
@@ -71,14 +71,24 @@ function CategoryContent({ outletId }: { outletId: string }) {
       </div>
 
       <div className="flex flex-col gap-4">
-        <SingleCategoryForm outletId={outletId} />
-        <BulkCategoryForm outletId={outletId} />
+        <div data-tour="categories-single-form">
+          <SingleCategoryForm outletId={outletId} />
+        </div>
+        <div data-tour="categories-bulk-form">
+          <BulkCategoryForm outletId={outletId} />
+        </div>
       </div>
     </div>
   )
 }
 
-function SingleCategoryForm({ outletId }: { outletId: string }) {
+export function SingleCategoryForm({
+  outletId,
+  onSuccess,
+}: {
+  outletId: string
+  onSuccess?: () => void
+}) {
   const createCategory = useCreateCategory(outletId)
   const [name, setName] = React.useState('')
   const [description, setDescription] = React.useState('')
@@ -91,6 +101,7 @@ function SingleCategoryForm({ outletId }: { outletId: string }) {
       toast.success('Kategori ditambahkan')
       setName('')
       setDescription('')
+      onSuccess?.()
     } catch (error) {
       toastApiError(error, 'Gagal menambahkan kategori')
     }

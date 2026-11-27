@@ -67,10 +67,15 @@ export function BomBuilder({
   const remove = (key: string) => onChange(rows.filter((row) => row.key !== key))
 
   return (
-    <Card>
+    <Card data-tour="product-bom-builder">
       <CardHeader className="flex-row items-center justify-between">
         <CardTitle>Penyusun Resep Produk</CardTitle>
-        <Button variant="neutral" size="sm" onClick={() => onChange([...rows, newBomRow()])}>
+        <Button
+          variant="neutral"
+          size="sm"
+          data-tour="product-bom-add-btn"
+          onClick={() => onChange([...rows, newBomRow()])}
+        >
           <Plus className="size-4" aria-hidden="true" />
           Tambah Bahan
         </Button>

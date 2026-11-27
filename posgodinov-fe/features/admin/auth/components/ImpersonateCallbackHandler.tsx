@@ -32,14 +32,15 @@ export function ImpersonateCallbackHandler() {
     const refreshToken = searchParams.get('refresh_token') || token
     const businessRaw = searchParams.get('business')
 
-    if (!token) {
-      setError('Token impersonasi tidak ditemukan.')
-      return
-    }
-
     let isMounted = true
 
     const loginAndRedirect = async () => {
+      await Promise.resolve()
+      if (!isMounted) return
+      if (!token) {
+        setError('Token impersonasi tidak ditemukan.')
+        return
+      }
       let business: Business | null = null
 
       if (businessRaw) {
@@ -91,7 +92,7 @@ export function ImpersonateCallbackHandler() {
           queryFn: listOutlets,
         })
         if (outlets.length === 0) {
-          router.replace('/admin/outlets/new')
+          router.replace('/admin')
         } else if (outlets.length === 1) {
           useSessionStore.getState().setActiveOutlet(outlets[0].id)
           router.replace('/admin')

@@ -23,6 +23,7 @@ import {
   toDatetimeLocalValue,
 } from '@/features/admin/promos/lib/promo-helpers'
 import { toMajor, toMinor } from '@/lib/money'
+import { useSubTour } from '@/features/admin/tour/PageTourController'
 import type { PromoPackageView } from '@/lib/types/domain'
 
 type ItemRow = { product_id: string; qty: number }
@@ -53,6 +54,8 @@ function PackageFormInner({
   const activeOutletId = useActiveOutletId()
   const createPackage = useCreatePackage()
   const updatePackage = useUpdatePackage()
+
+  useSubTour('package-sheet', open)
 
   const [name, setName] = React.useState(editing?.name ?? '')
   const [price, setPrice] = React.useState(editing ? String(toMajor(editing.price_minor)) : '')
@@ -152,6 +155,7 @@ function PackageFormInner({
     >
       <form
         id="package-form"
+        data-tour="package-sheet-body"
         onSubmit={handleSubmit}
         className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto pr-1"
       >

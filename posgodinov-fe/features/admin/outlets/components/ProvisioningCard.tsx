@@ -101,7 +101,7 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
       </div>
 
       {/* Ringkasan Kredensial Cepat — hanya 2 serial yang disalin ke form Tautkan Perangkat */}
-      <Card className="border-accent/30 bg-accent-subtle/30">
+      <Card data-tour="provisioning-credentials" className="border-accent/30 bg-accent-subtle/30">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
@@ -136,7 +136,7 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
           title="Unduh & Instal Aplikasi Android"
           description="Pilih aplikasi sesuai peran terminal (Android 7.0 / API 24 ke atas)."
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div data-tour="provisioning-apk-downloads" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <ApkAppCard
               icon={MonitorSmartphone}
               iconWrapClass="bg-accent-subtle text-accent"

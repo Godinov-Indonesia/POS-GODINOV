@@ -40,7 +40,7 @@ type NavGroup = { title?: string; items: NavItem[] }
 const NAV: NavGroup[] = [
   {
     items: [
-      { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+      { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, tourId: 'nav-dashboard' },
       { href: '/admin/outlets', label: 'Outlet', icon: Store, tourId: 'nav-outlets' },
       { href: '/admin/staff', label: 'Staff', icon: Users, tourId: 'nav-staff' },
     ],
@@ -48,25 +48,25 @@ const NAV: NavGroup[] = [
   {
     title: 'Produk',
     items: [
-      { href: '/admin/categories', label: 'Kategori', icon: Tags },
+      { href: '/admin/categories', label: 'Kategori', icon: Tags, tourId: 'nav-categories' },
       { href: '/admin/products', label: 'Produk', icon: Package, tourId: 'nav-products' },
-      { href: '/admin/products/import', label: 'Impor Massal', icon: Upload },
+      { href: '/admin/products/import', label: 'Impor Massal', icon: Upload, tourId: 'nav-products-import' },
     ],
   },
   {
     title: 'Promosi',
     items: [
       { href: '/admin/promos', label: 'Promo & Kupon', icon: Tag, tourId: 'nav-promos' },
-      { href: '/admin/promo-packages', label: 'Paket Bundling', icon: Layers },
+      { href: '/admin/promo-packages', label: 'Paket Bundling', icon: Layers, tourId: 'nav-promo-packages' },
     ],
   },
   {
     title: 'Inventaris',
     items: [
-      { href: '/admin/inventory', label: 'Bahan Baku', icon: Boxes },
-      { href: '/admin/inventory/restock', label: 'Restock', icon: Plus },
-      { href: '/admin/inventory/waste', label: 'Waste', icon: Minus },
-      { href: '/admin/inventory/opname', label: 'Opname', icon: ClipboardCheck },
+      { href: '/admin/inventory', label: 'Bahan Baku', icon: Boxes, tourId: 'nav-inventory' },
+      { href: '/admin/inventory/restock', label: 'Restock', icon: Plus, tourId: 'nav-restock' },
+      { href: '/admin/inventory/waste', label: 'Waste', icon: Minus, tourId: 'nav-waste' },
+      { href: '/admin/inventory/opname', label: 'Opname', icon: ClipboardCheck, tourId: 'nav-opname' },
     ],
   },
   {
@@ -78,9 +78,14 @@ const NAV: NavGroup[] = [
         icon: Receipt,
         tourId: 'nav-reports',
       },
-      { href: '/admin/reports/shift-reconciliation', label: 'Rekonsiliasi Shift', icon: Wallet },
-      { href: '/admin/reports/restock', label: 'Restock', icon: FileBarChart },
-      { href: '/admin/reports/waste', label: 'Waste', icon: Trash2 },
+      {
+        href: '/admin/reports/shift-reconciliation',
+        label: 'Rekonsiliasi Shift',
+        icon: Wallet,
+        tourId: 'nav-reports-shift',
+      },
+      { href: '/admin/reports/restock', label: 'Restock', icon: FileBarChart, tourId: 'nav-reports-restock' },
+      { href: '/admin/reports/waste', label: 'Waste', icon: Trash2, tourId: 'nav-reports-waste' },
     ],
   },
 ]
@@ -153,6 +158,7 @@ export function AdminSidebar({
         <div className="hidden border-b border-border-inverse p-3 lg:block">
           <button
             type="button"
+            data-tour="sidebar-collapse"
             onClick={onToggleCollapse}
             aria-label={isCollapsed ? 'Perluas sidebar' : 'Perkecil sidebar'}
             title={isCollapsed ? 'Perluas sidebar' : 'Perkecil sidebar'}

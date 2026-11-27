@@ -28,10 +28,18 @@ export function ProductList() {
         description="Kelola daftar menu dan produk beserta resep bahan bakunya."
         action={
           <div className="flex items-center gap-2">
-            <Link href="/admin/products/import" className={buttonVariants({ variant: 'neutral' })}>
+            <Link
+              href="/admin/products/import"
+              data-tour="products-import-btn"
+              className={buttonVariants({ variant: 'neutral' })}
+            >
               Impor Massal
             </Link>
-            <Link href="/admin/products/new" className={buttonVariants({ variant: 'primary' })}>
+            <Link
+              href="/admin/products/new"
+              data-tour="products-add-btn"
+              className={buttonVariants({ variant: 'primary' })}
+            >
               <Plus className="size-4" aria-hidden="true" />
               Tambah Produk
             </Link>
@@ -100,82 +108,86 @@ function ProductTable({ outletId }: { outletId: string }) {
 
   return (
     <>
-      <Table>
-        <THead>
-          <TR>
-            <TH>Nama</TH>
-            <TH>Kategori</TH>
-            <TH numeric>Harga jual</TH>
-            <TH numeric>HPP</TH>
-            <TH numeric>Resep</TH>
-            <TH>Aksi</TH>
-          </TR>
-        </THead>
-        <TBody>
-          {data.map((product) => {
-            const hppMinor = calculateHpp(product.recipes)
-            const belowCost = product.price_minor < hppMinor && product.recipes.length > 0
+      <div data-tour="products-table">
+        <Table>
+          <THead>
+            <TR>
+              <TH>Nama</TH>
+              <TH>Kategori</TH>
+              <TH numeric>Harga jual</TH>
+              <TH numeric>HPP</TH>
+              <TH numeric>Resep</TH>
+              <TH>Aksi</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {data.map((product, idx) => {
+              const hppMinor = calculateHpp(product.recipes)
+              const belowCost = product.price_minor < hppMinor && product.recipes.length > 0
 
-            return (
-              <TR key={product.id}>
-                <TD className="font-medium">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 shrink-0 overflow-hidden rounded-md border border-border bg-bg-subtle">
-                      <CachedImage
-                        src={product.image_url}
-                        alt={product.name}
-                        className="size-full object-cover"
-                      />
+              return (
+                <TR key={product.id}>
+                  <TD className="font-medium">
+                    <div className="flex items-center gap-3">
+                      <div className="size-10 shrink-0 overflow-hidden rounded-md border border-border bg-bg-subtle">
+                        <CachedImage
+                          src={product.image_url}
+                          alt={product.name}
+                          className="size-full object-cover"
+                        />
+                      </div>
+                      <div>
+                        <div>{product.name}</div>
+                        {product.sku ? (
+                          <div className="font-mono text-xs font-normal text-fg-muted">{product.sku}</div>
+                        ) : null}
+                      </div>
                     </div>
-                    <div>
-                      <div>{product.name}</div>
-                      {product.sku ? (
-                        <div className="font-mono text-xs font-normal text-fg-muted">{product.sku}</div>
-                      ) : null}
+                  </TD>
+                  <TD className="text-fg-muted">{product.category?.name ?? '—'}</TD>
+                  <TD numeric>
+                    <Money minor={product.price_minor} size="sm" tone={belowCost ? 'danger' : 'default'} />
+                  </TD>
+                  <TD numeric>
+                    {product.recipes.length ? (
+                      <Money minor={hppMinor} size="sm" tone="muted" />
+                    ) : (
+                      <span className="text-fg-subtle">—</span>
+                    )}
+                  </TD>
+                  <TD numeric>
+                    {product.recipes.length === 0 ? (
+                      <Badge tone="neutral">Tanpa resep</Badge>
+                    ) : (
+                      <Num>{product.recipes.length}</Num>
+                    )}
+                  </TD>
+                  <TD>
+                    <div className="flex items-center gap-4">
+                      <Link
+                        href={`/admin/products/${product.id}/edit`}
+                        data-tour={idx === 0 ? 'product-row-edit-btn' : undefined}
+                        className="font-medium text-accent underline"
+                      >
+                        Ubah
+                      </Link>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        data-tour={idx === 0 ? 'product-row-delete-btn' : undefined}
+                        className="text-danger"
+                        onClick={() => setPendingDelete(product)}
+                      >
+                        Hapus
+                      </Button>
                     </div>
-                  </div>
-                </TD>
-                <TD className="text-fg-muted">{product.category?.name ?? '—'}</TD>
-                <TD numeric>
-                  <Money minor={product.price_minor} size="sm" tone={belowCost ? 'danger' : 'default'} />
-                </TD>
-                <TD numeric>
-                  {product.recipes.length ? (
-                    <Money minor={hppMinor} size="sm" tone="muted" />
-                  ) : (
-                    <span className="text-fg-subtle">—</span>
-                  )}
-                </TD>
-                <TD numeric>
-                  {product.recipes.length === 0 ? (
-                    <Badge tone="neutral">Tanpa resep</Badge>
-                  ) : (
-                    <Num>{product.recipes.length}</Num>
-                  )}
-                </TD>
-                <TD>
-                  <div className="flex items-center gap-4">
-                    <Link
-                      href={`/admin/products/${product.id}/edit`}
-                      className="font-medium text-accent underline"
-                    >
-                      Ubah
-                    </Link>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-danger"
-                      onClick={() => setPendingDelete(product)}
-                    >
-                      Hapus
-                    </Button>
-                  </div>
-                </TD>
-              </TR>
-            )
-          })}
-        </TBody>
-      </Table>
+                  </TD>
+                </TR>
+              )
+            })}
+          </TBody>
+        </Table>
+      </div>
 
       <ConfirmDialog
         open={!!pendingDelete}

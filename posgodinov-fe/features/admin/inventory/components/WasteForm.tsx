@@ -142,10 +142,15 @@ function WasteInner({ outletId }: { outletId: string }) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <Card>
+      <Card data-tour="waste-rows-area">
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle>Daftar waste</CardTitle>
-          <Button variant="neutral" size="sm" onClick={() => setRows((p) => [...p, newRow()])}>
+          <Button
+            variant="neutral"
+            size="sm"
+            data-tour="waste-add-row-btn"
+            onClick={() => setRows((p) => [...p, newRow()])}
+          >
             <Plus className="size-4" aria-hidden="true" />
             Tambah Baris
           </Button>
@@ -326,7 +331,13 @@ function WasteInner({ outletId }: { outletId: string }) {
         <Button variant="neutral" onClick={() => router.back()}>
           Batal
         </Button>
-        <Button type="submit" variant="danger" size="lg" disabled={createWaste.isPending}>
+        <Button
+          type="submit"
+          variant="danger"
+          size="lg"
+          data-tour="waste-submit-btn"
+          disabled={createWaste.isPending}
+        >
           {createWaste.isPending ? 'Menyimpan…' : 'Catat Waste'}
         </Button>
       </div>
