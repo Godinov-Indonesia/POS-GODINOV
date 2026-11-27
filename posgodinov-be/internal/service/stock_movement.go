@@ -128,7 +128,10 @@ func (a bomStockAdjuster) applyTransaction(
 	sign float64,
 ) error {
 	for _, item := range trx.Items {
-		if err := a.applyToProduct(ctx, item.ProductID, item.Quantity, sign, trx.OutletID, trx.BusinessID); err != nil {
+		if item.ProductID == nil || *item.ProductID == "" {
+			continue // Lewati header paket tanpa product_id
+		}
+		if err := a.applyToProduct(ctx, *item.ProductID, item.Quantity, sign, trx.OutletID, trx.BusinessID); err != nil {
 			return err
 		}
 	}

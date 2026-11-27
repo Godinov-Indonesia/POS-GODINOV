@@ -150,7 +150,7 @@ func (r *returnRepository) SnapshotForReturn(ctx context.Context, transactionID 
 
 	type itemRow struct {
 		ID        string
-		ProductID string
+		ProductID *string
 		Quantity  int
 		UnitPrice float64
 	}
@@ -181,10 +181,11 @@ func (r *returnRepository) SnapshotForReturn(ctx context.Context, transactionID 
 	}
 	var sums []sumRow
 	if err := db.WithContext(ctx).
-		Table("return_items").
-		Select("transaction_item_id, COALESCE(SUM(quantity), 0) AS total").
-		Where("transaction_item_id IN ?", ids).
-		Group("transaction_item_id").
+		Table("return_items ri").
+		Select("ri.transaction_item_id, COALESCE(SUM(ri.quantity), 0) AS total").
+		Joins("JOIN returns ret ON ret.id = ri.return_id").
+		Where("ri.transaction_item_id IN ? AND COALESCE(ret.review_status, 'NONE') <> 'REJECTED'", ids).
+		Group("ri.transaction_item_id").
 		Scan(&sums).Error; err != nil {
 		return nil, err
 	}
@@ -205,9 +206,13 @@ func (r *returnRepository) SnapshotForReturn(ctx context.Context, transactionID 
 			// diam-diam salah arah.
 			remaining = 0
 		}
+		prodID := ""
+		if item.ProductID != nil {
+			prodID = *item.ProductID
+		}
 		out = append(out, &domain.ReturnableItem{
 			TransactionItemID: item.ID,
-			ProductID:         item.ProductID,
+			ProductID:         prodID,
 			OriginalQuantity:  item.Quantity,
 			AlreadyReturned:   already,
 			Returnable:        remaining,

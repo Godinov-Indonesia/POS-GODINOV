@@ -104,6 +104,12 @@ func main() {
 	// Repositori v2 — Fase M16.3 ([11 §4.7])
 	opnameSessionRepo := repository.NewOpnameSessionRepository(db)
 
+	// Repositori Promo Engine (M20)
+	promoRepo := repository.NewPromoRepository(db)
+	promoPkgRepo := repository.NewPromoPackageRepository(db)
+	promoRevRepo := repository.NewPromoRevisionRepository(db)
+	txPromoRepo := repository.NewTransactionPromoRepository(db)
+
 	// Repositori SaaS & Landlord Platform
 	landlordRepo := repository.NewLandlordRepository(db)
 	saasRepo := repository.NewSaaSRepository(db)
@@ -168,7 +174,10 @@ func main() {
 		service.WithPOSPolicyEngine(policyEngine),
 		service.WithPOSBusinessRepository(businessRepo),
 		service.WithPOSOutletRepository(outletRepo),
+		service.WithPOSPromoEngine(promoRepo, promoPkgRepo, promoRevRepo, txPromoRepo),
 	)
+	promoSvc := service.NewPromoService(promoRepo, promoRevRepo, outletRepo, productRepo, categoryRepo, txManager, masterVersionRepo, policyEngine)
+	promoPkgSvc := service.NewPromoPackageService(promoPkgRepo, promoRevRepo, outletRepo, productRepo, categoryRepo, txManager, masterVersionRepo, policyEngine)
 	reportSvc := service.NewReportService(
 		reportRepo,
 		service.WithReportPolicyEngine(policyEngine),
@@ -224,6 +233,7 @@ func main() {
 	posMobileCredRepo := repository.NewPOSMobileCredentialRepository(db)
 	posMobileCredSvc := service.NewPOSMobileCredentialService(posMobileCredRepo, landlordRepo)
 	posMobileCredHandler := handler.NewPOSMobileCredentialHandler(posMobileCredSvc)
+	promoHandler := handler.NewPromoHandler(promoSvc, promoPkgSvc)
 	dunningSvc := service.NewDunningService(
 		saasRepo,
 		policyEngine,
@@ -252,6 +262,7 @@ func main() {
 		auditRepo,
 		businessManager,
 		posMobileCredHandler,
+		promoHandler,
 		policyEngine,
 	)
 

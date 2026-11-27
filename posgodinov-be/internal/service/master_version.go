@@ -48,27 +48,34 @@ func (b masterVersionBumper) run(ctx context.Context, outletID string, mutate fu
 }
 
 // runMulti menjalankan mutasi lalu menaikkan versi beberapa outlet dalam satu transaksi.
-// Dipakai misalnya saat memindahkan staff dari satu outlet ke outlet lain.
-func (b masterVersionBumper) runMulti(ctx context.Context, outletIDs []string, mutate func(ctx context.Context) error) error {
+// Mengembalikan peta outlet_id ke nomor versi baru yang dihasilkan.
+// Dipakai misalnya saat memindahkan staff dari satu outlet ke outlet lain atau mutasi promo/paket.
+func (b masterVersionBumper) runMulti(ctx context.Context, outletIDs []string, mutate func(ctx context.Context) error) (map[string]int64, error) {
 	if b.repo == nil || b.txManager == nil || len(outletIDs) == 0 {
-		return mutate(ctx)
+		return nil, mutate(ctx)
 	}
 
-	return b.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
+	versions := make(map[string]int64, len(outletIDs))
+	err := b.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
 		if err := mutate(txCtx); err != nil {
 			return err
 		}
 		for _, oid := range outletIDs {
 			if oid != "" {
-				if _, err := b.repo.Bump(txCtx, oid); err != nil {
+				v, err := b.repo.Bump(txCtx, oid)
+				if err != nil {
 					return err
 				}
+				versions[oid] = v
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return versions, nil
 }
-
 
 // bump menaikkan versi tanpa mutasi pendamping.
 //

@@ -192,7 +192,6 @@ func (m *MockStaffRepoForSync) HasActiveShift(ctx context.Context, staffID strin
 	return false, nil
 }
 
-
 type MockProductCategoryRepoForSync struct{}
 
 func (m *MockProductCategoryRepoForSync) Create(ctx context.Context, category *domain.ProductCategory) error {
@@ -249,12 +248,13 @@ func TestPOSSyncHandler(t *testing.T) {
 	})
 
 	t.Run("Sync Up", func(t *testing.T) {
+		prodID := "prod-1"
 		reqBody := &domain.SyncUpRequestV2{SyncUpRequest: domain.SyncUpRequest{
 			Transactions: []*domain.Transaction{
 				{
 					ID:     "trx-100",
 					Status: "COMPLETED",
-					Items:  []*domain.TransactionItem{{ProductID: "prod-1", Quantity: 2}},
+					Items:  []*domain.TransactionItem{{ProductID: &prodID, Quantity: 2}},
 				},
 			},
 		}}

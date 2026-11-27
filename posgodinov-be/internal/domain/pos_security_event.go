@@ -31,7 +31,39 @@ const (
 	EventVoidAfterPrintAttempted  = "VOID_AFTER_PRINT_ATTEMPTED"
 	EventPINFailedThreshold       = "PIN_FAILED_THRESHOLD"
 	EventClockSkewDetected        = "CLOCK_SKEW_DETECTED"
+
+	// ── Promo & Package (M20) ────────────────────────────────────────────────
+	EventPromoMismatch       = "PROMO_MISMATCH"
+	EventPromoQuotaExceeded  = "PROMO_QUOTA_EXCEEDED"
+	EventPromoVersionInvalid = "PROMO_VERSION_INVALID"
+
+	// ── Review Asinkron & Antrean Pending (M21) ─────────────────────────────
+	EventSelfOverrideReview   = "SELF_OVERRIDE_REVIEW_QUEUED"
+	EventPendingExpiredRecall = "PENDING_EXPIRED_AUTO_RECALLED"
+
+	ReviewStatusNone          = "NONE"
+	ReviewStatusApprovedLocal = "APPROVED_LOCAL"
+	ReviewStatusNeedsReview   = "NEEDS_REVIEW"
+	ReviewStatusApproved      = "APPROVED"
+	ReviewStatusRejected      = "REJECTED"
 )
+
+func NormalizeReviewStatus(raw string, hasAuthorizedBy bool) string {
+	switch raw {
+	case ReviewStatusNeedsReview, ReviewStatusApprovedLocal, ReviewStatusApproved, ReviewStatusRejected:
+		return raw
+	case ReviewStatusNone, "":
+		if hasAuthorizedBy {
+			return ReviewStatusApprovedLocal
+		}
+		return ReviewStatusNone
+	default:
+		if hasAuthorizedBy {
+			return ReviewStatusApprovedLocal
+		}
+		return ReviewStatusNone
+	}
+}
 
 var validSeverities = map[string]struct{}{
 	SeverityInfo: {}, SeverityWarn: {}, SeverityCritical: {},
@@ -58,6 +90,11 @@ type SecurityEvent struct {
 
 	// ⛔ Aturan R8: tidak boleh memuat PIN, hash PIN, atau data kartu.
 	Details JSONB `json:"details,omitempty" gorm:"column:details;type:jsonb"`
+
+	ReviewStatus string     `json:"review_status" gorm:"column:review_status;default:'NONE'"`
+	ReviewedBy   *string    `json:"reviewed_by,omitempty" gorm:"column:reviewed_by"`
+	ReviewedAt   *time.Time `json:"reviewed_at,omitempty" gorm:"column:reviewed_at"`
+	ReviewNotes  string     `json:"review_notes,omitempty" gorm:"column:review_notes;default:''"`
 
 	ClientCreatedAt time.Time `json:"client_created_at,omitzero" gorm:"column:client_created_at"`
 	CreatedAt       time.Time `json:"created_at,omitzero" gorm:"column:created_at"`

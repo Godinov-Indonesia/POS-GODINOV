@@ -43,6 +43,9 @@ type ShiftReconcileRepository interface {
 
 	// GetShiftDetail membaca rincian lengkap transaksi, struk, void, waste, dan audit satu shift.
 	GetShiftDetail(ctx context.Context, businessID, outletID, shiftID string) (*ShiftDetailResponse, error)
+
+	// ApplyShiftEventReview memperbarui status review asinkron pada void_logs, returns, atau pos_security_events.
+	ApplyShiftEventReview(ctx context.Context, businessID, outletID, shiftID, reviewerID string, req *ReviewShiftEventRequest) (bool, error)
 }
 
 // ShiftReconciliation adalah hasil hitung server untuk satu shift.
@@ -96,6 +99,16 @@ type ShiftReconcileService interface {
 
 	// GetDetail mengambil rincian mendalam satu shift untuk audit pemilik.
 	GetDetail(ctx context.Context, businessID, outletID, shiftID string) (*ShiftDetailResponse, error)
+
+	// ReviewEvent menyetujui atau menolak peristiwa NEEDS_REVIEW secara asinkron dan menghitung ulang kas bila diperlukan.
+	ReviewEvent(ctx context.Context, businessID, outletID, shiftID, reviewerID string, req *ReviewShiftEventRequest) (*ShiftDetailResponse, error)
+}
+
+type ReviewShiftEventRequest struct {
+	EntityType string `json:"entity_type"` // VOID_LOG | RETURN | SECURITY_EVENT
+	EntityID   string `json:"entity_id"`
+	Decision   string `json:"decision"` // APPROVED | REJECTED
+	Notes      string `json:"notes"`
 }
 
 // ShiftReconciliationRow adalah satu baris pada layar Rekonsiliasi Shift milik
@@ -136,8 +149,9 @@ type ShiftReconciliationRow struct {
 
 	// Penanda selisih melebihi ambang — dihitung server supaya ketiga klien
 	// tidak masing-masing menafsirkan ambangnya sendiri.
-	Flagged           bool    `json:"flagged"`
-	VarianceThreshold float64 `json:"variance_threshold"`
+	Flagged            bool    `json:"flagged"`
+	VarianceThreshold  float64 `json:"variance_threshold"`
+	PendingReviewCount int     `json:"pending_review_count"`
 
 	ClientOpenedAt time.Time  `json:"client_opened_at"`
 	ClientClosedAt *time.Time `json:"client_closed_at"`
@@ -178,9 +192,10 @@ type ShiftSummary struct {
 	OpeningBalance    float64               `json:"opening_balance"`
 	Cash              ShiftVarianceDetail   `json:"cash"`
 	EDC               ShiftVarianceDetail   `json:"edc"`
-	QRIS              ShiftVarianceDetail   `json:"qris"`
-	Flagged           bool                  `json:"flagged"`
-	VarianceThreshold float64               `json:"variance_threshold"`
+	QRIS               ShiftVarianceDetail `json:"qris"`
+	Flagged            bool                `json:"flagged"`
+	VarianceThreshold  float64             `json:"variance_threshold"`
+	PendingReviewCount int                 `json:"pending_review_count"`
 }
 
 type ShiftVarianceDetail struct {
@@ -252,8 +267,11 @@ type ShiftVoidItem struct {
 	ReasonCode       string    `json:"reason_code"`
 	ReasonNotes      string    `json:"reason_notes"`
 	StaffName        string    `json:"staff_name"`
-	AuthorizedByName string    `json:"authorized_by_name"`
-	CreatedAt        time.Time `json:"created_at"`
+	AuthorizedByName string     `json:"authorized_by_name"`
+	ReviewStatus     string     `json:"review_status"`
+	ReviewNotes      string     `json:"review_notes,omitempty"`
+	ReviewedAt       *time.Time `json:"reviewed_at,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
 }
 
 type ShiftWastesMetric struct {
@@ -281,18 +299,24 @@ type ShiftReturnsMetric struct {
 }
 
 type ShiftReturnItem struct {
-	ID            string    `json:"id"`
-	TransactionID string    `json:"transaction_id"`
-	RefundAmount  float64   `json:"refund_amount"`
-	RefundMethod  string    `json:"refund_method"`
-	Reason        string    `json:"reason"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID            string     `json:"id"`
+	TransactionID string     `json:"transaction_id"`
+	RefundAmount  float64    `json:"refund_amount"`
+	RefundMethod  string     `json:"refund_method"`
+	Reason        string     `json:"reason"`
+	ReviewStatus  string     `json:"review_status"`
+	ReviewNotes   string     `json:"review_notes,omitempty"`
+	ReviewedAt    *time.Time `json:"reviewed_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 type ShiftSecurityEventRecord struct {
-	ID        string    `json:"id"`
-	EventType string    `json:"event_type"`
-	Severity  string    `json:"severity"`
-	Details   JSONB     `json:"details,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	ID           string     `json:"id"`
+	EventType    string     `json:"event_type"`
+	Severity     string     `json:"severity"`
+	Details      JSONB      `json:"details,omitempty"`
+	ReviewStatus string     `json:"review_status"`
+	ReviewNotes  string     `json:"review_notes,omitempty"`
+	ReviewedAt   *time.Time `json:"reviewed_at,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
 }

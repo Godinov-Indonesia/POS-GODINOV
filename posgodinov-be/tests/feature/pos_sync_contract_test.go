@@ -384,11 +384,12 @@ func TestSyncContractV1Compat(t *testing.T) {
 // alasan yang sedang diuji.
 func (h *contractHarness) seedPrintedTransaction(id string, items map[string]int) {
 	printed := time.Date(2026, 8, 20, 10, 14, 22, 0, time.UTC)
+	prodID := "prod-1"
 
 	trxItems := make([]*domain.TransactionItem, 0, len(items))
 	for itemID, qty := range items {
 		trxItems = append(trxItems, &domain.TransactionItem{
-			ID: itemID, ProductID: "prod-1", Quantity: qty,
+			ID: itemID, ProductID: &prodID, Quantity: qty,
 		})
 		h.returns.original[itemID] = qty
 		h.returns.productOf[itemID] = "prod-1"

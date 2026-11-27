@@ -64,6 +64,11 @@ type Return struct {
 	ReceiptPrintedAt *time.Time `json:"receipt_printed_at,omitempty" gorm:"column:receipt_printed_at"`
 	ShortCode        *string    `json:"short_code" gorm:"column:short_code"`
 
+	ReviewStatus string     `json:"review_status" gorm:"column:review_status;default:'NONE'"`
+	ReviewedBy   *string    `json:"reviewed_by,omitempty" gorm:"column:reviewed_by"`
+	ReviewedAt   *time.Time `json:"reviewed_at,omitempty" gorm:"column:reviewed_at"`
+	ReviewNotes  string     `json:"review_notes,omitempty" gorm:"column:review_notes;default:''"`
+
 	ClientCreatedAt time.Time `json:"client_created_at,omitzero" gorm:"column:client_created_at"`
 	CreatedAt       time.Time `json:"created_at,omitzero" gorm:"column:created_at"`
 

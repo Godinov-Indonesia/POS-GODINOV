@@ -89,6 +89,7 @@ func WithReturnPolicyEngine(pe domain.PolicyEngine) ReturnServiceOption {
 func (s *returnService) Create(ctx context.Context, businessID, outletID string, ret *domain.Return) error {
 	ret.BusinessID = businessID
 	ret.OutletID = outletID
+	ret.ReviewStatus = domain.NormalizeReviewStatus(ret.ReviewStatus, ret.AuthorizedBy != nil && *ret.AuthorizedBy != "")
 
 	if err := ret.Validate(); err != nil {
 		return err

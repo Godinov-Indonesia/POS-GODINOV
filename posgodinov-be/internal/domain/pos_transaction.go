@@ -22,18 +22,18 @@ const (
 const LegacyDeviceID = "legacy"
 
 type Shift struct {
-	ID             string    `json:"id" gorm:"primaryKey;column:id"`
-	OutletID       string    `json:"outlet_id" gorm:"column:outlet_id"`
-	BusinessID     string    `json:"business_id" gorm:"column:business_id"`
-	StaffID        string    `json:"staff_id" gorm:"column:staff_id"`
-	OpeningBalance float64   `json:"opening_balance" gorm:"column:opening_balance"`
-	ClosingBalance float64   `json:"closing_balance" gorm:"column:closing_balance"`
-	ExpectedBalance float64  `json:"expected_balance" gorm:"column:expected_balance"`
-	Discrepancy    float64   `json:"discrepancy" gorm:"column:discrepancy"`
-	Status         string    `json:"status" gorm:"column:status"` // OPEN, CLOSED
-	ClientOpenedAt time.Time  `json:"client_opened_at,omitzero" gorm:"column:client_opened_at"`
-	ClientClosedAt *time.Time `json:"client_closed_at,omitempty" gorm:"column:client_closed_at"`
-	CreatedAt      time.Time  `json:"created_at,omitzero" gorm:"column:created_at"`
+	ID              string     `json:"id" gorm:"primaryKey;column:id"`
+	OutletID        string     `json:"outlet_id" gorm:"column:outlet_id"`
+	BusinessID      string     `json:"business_id" gorm:"column:business_id"`
+	StaffID         string     `json:"staff_id" gorm:"column:staff_id"`
+	OpeningBalance  float64    `json:"opening_balance" gorm:"column:opening_balance"`
+	ClosingBalance  float64    `json:"closing_balance" gorm:"column:closing_balance"`
+	ExpectedBalance float64    `json:"expected_balance" gorm:"column:expected_balance"`
+	Discrepancy     float64    `json:"discrepancy" gorm:"column:discrepancy"`
+	Status          string     `json:"status" gorm:"column:status"` // OPEN, CLOSED
+	ClientOpenedAt  time.Time  `json:"client_opened_at,omitzero" gorm:"column:client_opened_at"`
+	ClientClosedAt  *time.Time `json:"client_closed_at,omitempty" gorm:"column:client_closed_at"`
+	CreatedAt       time.Time  `json:"created_at,omitzero" gorm:"column:created_at"`
 
 	// ── v2 · Blind Closing (butir 9) ────────────────────────────────────────
 	//
@@ -117,6 +117,13 @@ type Transaction struct {
 	VoidedAt       *time.Time `json:"voided_at" gorm:"column:voided_at"`
 	VoidedBy       *string    `json:"voided_by" gorm:"column:voided_by"`
 	VoidReasonCode *string    `json:"void_reason_code" gorm:"column:void_reason_code"`
+
+	// ── Promo Engine & Package (M20) ─────────────────────────────────────────
+	SubtotalAmount    float64             `json:"subtotal_amount" gorm:"column:subtotal_amount"`
+	DiscountAmount    float64             `json:"discount_amount" gorm:"column:discount_amount"`
+	PromoCode         *string             `json:"promo_code" gorm:"column:promo_code"`
+	MasterDataVersion *int64              `json:"master_data_version" gorm:"column:master_data_version"`
+	Promos            []*TransactionPromo `json:"promos,omitempty" gorm:"foreignKey:TransactionID"`
 }
 
 // Status transaksi. `CANCELLED` adalah nilai WARISAN v1 yang sengaja tetap
@@ -186,9 +193,23 @@ func (t *Transaction) ResolvePayments() (payments []*TransactionPayment, synthes
 type TransactionItem struct {
 	ID            string  `json:"id" gorm:"primaryKey;column:id"`
 	TransactionID string  `json:"transaction_id" gorm:"column:transaction_id"`
-	ProductID     string  `json:"product_id" gorm:"column:product_id"`
+	ProductID     *string `json:"product_id" gorm:"column:product_id"`
 	Quantity      int     `json:"quantity" gorm:"column:quantity"`
 	UnitPrice     float64 `json:"unit_price" gorm:"column:unit_price"`
+
+	// ── Promo & Package (M20) ────────────────────────────────────────────────
+	DiscountAmount float64 `json:"discount_amount" gorm:"column:discount_amount"`
+	PromoID        *string `json:"promo_id" gorm:"column:promo_id"`
+	PackageID      *string `json:"package_id" gorm:"column:package_id"`
+	ParentItemID   *string `json:"parent_item_id" gorm:"column:parent_item_id"`
+}
+
+// GetProductID mengembalikan ID produk atau string kosong jika bernilai nil (misal baris header paket).
+func (ti *TransactionItem) GetProductID() string {
+	if ti.ProductID == nil {
+		return ""
+	}
+	return *ti.ProductID
 }
 
 type ProductWaste struct {
@@ -224,7 +245,7 @@ type ProductWaste struct {
 type POSRepository interface {
 	SaveShift(ctx context.Context, shift *Shift) error
 	GetShiftByID(ctx context.Context, id string) (*Shift, error)
-	
+
 	SaveTransaction(ctx context.Context, trx *Transaction) error
 	GetTransactionByID(ctx context.Context, id string) (*Transaction, error)
 
@@ -238,7 +259,7 @@ type POSRepository interface {
 	LookupTransaction(ctx context.Context, outletID, code string) (*Transaction, error)
 	GetTransactions(ctx context.Context, outletID string, limit, offset int) ([]*Transaction, error)
 	UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) error
-	
+
 	SaveProductWaste(ctx context.Context, waste *ProductWaste) error
 	GetProductWasteByID(ctx context.Context, id string) (*ProductWaste, error)
 }

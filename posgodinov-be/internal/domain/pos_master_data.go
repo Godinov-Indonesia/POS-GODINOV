@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // POSMasterStaff adalah Data Transfer Object (DTO) khusus untuk Klien POS
 // agar data yang dikirim lebih ramping dan tidak mengekspos field yang tidak perlu.
 type POSMasterStaff struct {
@@ -43,7 +45,12 @@ type POSMasterProduct struct {
 // nilai bawaan hard-coded untuk perangkat yang belum pernah menarik master v2.
 type POSConfig struct {
 	// Penurunan kuantitas melebihi angka ini wajib lewat alur Void (butir 5).
-	VoidThresholdQty int `json:"void_threshold_qty"`
+	VoidThresholdQty         int `json:"void_threshold_qty"`
+	MaxQtyDecreaseBeforeVoid int `json:"max_qty_decrease_before_void"`
+
+	HeldOrderMaxCount        int  `json:"held_order_max_count"`
+	HeldOrderTTLMinutes      int  `json:"held_order_ttl_minutes"`
+	AllowReviewQueueFallback bool `json:"allow_review_queue_fallback"`
 
 	RequireSupervisorForVoid   bool `json:"require_supervisor_for_void"`
 	RequireSupervisorForReturn bool `json:"require_supervisor_for_return"`
@@ -66,6 +73,10 @@ type POSConfig struct {
 func DefaultPOSConfig() POSConfig {
 	return POSConfig{
 		VoidThresholdQty:           5,
+		MaxQtyDecreaseBeforeVoid:   3,
+		HeldOrderMaxCount:          3,
+		HeldOrderTTLMinutes:        5,
+		AllowReviewQueueFallback:   true,
 		RequireSupervisorForVoid:   true,
 		RequireSupervisorForReturn: true,
 		BlindCloseEnabled:          true,
@@ -105,6 +116,58 @@ type SyncMasterDataResponse struct {
 	Staffs     []*POSMasterStaff    `json:"staffs"`
 	Categories []*POSMasterCategory `json:"categories"`
 	Products   []*POSMasterProduct  `json:"products"`
+	Promos     []*POSMasterPromo    `json:"promos,omitempty"`
+	Packages   []*POSMasterPackage  `json:"packages,omitempty"`
 
 	Config POSConfig `json:"config"`
+}
+
+// POSMasterPromoProduct merepresentasikan target produk/kategori promo untuk POS offline.
+type POSMasterPromoProduct struct {
+	ProductID  *string `json:"product_id,omitempty"`
+	CategoryID *string `json:"category_id,omitempty"`
+	Role       string  `json:"role"`
+	Qty        int     `json:"qty"`
+}
+
+// POSMasterPromo merepresentasikan aturan promo aktif untuk kalkulasi di klien POS offline.
+type POSMasterPromo struct {
+	ID              string                   `json:"id"`
+	Name            string                   `json:"name"`
+	Type            string                   `json:"type"`
+	Code            *string                  `json:"code,omitempty"`
+	Rule            JSONB                    `json:"rule"`
+	Priority        int                      `json:"priority"`
+	MaxApplications *int                     `json:"max_applications,omitempty"`
+	Quota           *int                     `json:"quota,omitempty"`
+	UsedCount       int                      `json:"used_count"`
+	StartAt         time.Time                `json:"start_at"`
+	EndAt           *time.Time               `json:"end_at,omitempty"`
+	ActiveDays      int16                    `json:"active_days"`
+	StartTime       *string                  `json:"start_time,omitempty"`
+	EndTime         *string                  `json:"end_time,omitempty"`
+	CurrentRevision int                      `json:"current_revision"`
+	Products        []*POSMasterPromoProduct `json:"products,omitempty"`
+}
+
+// POSMasterPackageItem merepresentasikan item penyusun paket bundling untuk POS offline.
+type POSMasterPackageItem struct {
+	ProductID string `json:"product_id"`
+	Qty       int    `json:"qty"`
+}
+
+// POSMasterPackage merepresentasikan menu paket bundling aktif untuk POS offline.
+type POSMasterPackage struct {
+	ID              string                  `json:"id"`
+	Name            string                  `json:"name"`
+	Price           float64                 `json:"price"`
+	ImageURL        *string                 `json:"image_url,omitempty"`
+	CategoryID      *string                 `json:"category_id,omitempty"`
+	StartAt         time.Time               `json:"start_at"`
+	EndAt           *time.Time              `json:"end_at,omitempty"`
+	ActiveDays      int16                   `json:"active_days"`
+	StartTime       *string                 `json:"start_time,omitempty"`
+	EndTime         *string                 `json:"end_time,omitempty"`
+	CurrentRevision int                     `json:"current_revision"`
+	Items           []*POSMasterPackageItem `json:"items,omitempty"`
 }

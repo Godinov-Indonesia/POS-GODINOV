@@ -17,6 +17,7 @@ type MockShiftReconcileRepository struct {
 	ListErr      error
 	Detail       *domain.ShiftDetailResponse
 	DetailErr    error
+	LastUpdated  *domain.ShiftReconciliation
 }
 
 func (m *MockShiftReconcileRepository) TenderTotalsOfShift(ctx context.Context, shiftID string) (*domain.ShiftTenderTotals, error) {
@@ -27,6 +28,7 @@ func (m *MockShiftReconcileRepository) TenderTotalsOfShift(ctx context.Context, 
 }
 
 func (m *MockShiftReconcileRepository) UpdateShiftReconciliation(ctx context.Context, r *domain.ShiftReconciliation) error {
+	m.LastUpdated = r
 	return m.ReconcileErr
 }
 
@@ -42,6 +44,10 @@ func (m *MockShiftReconcileRepository) GetShiftDetail(ctx context.Context, busin
 		return nil, m.DetailErr
 	}
 	return m.Detail, nil
+}
+
+func (m *MockShiftReconcileRepository) ApplyShiftEventReview(ctx context.Context, businessID, outletID, shiftID, reviewerID string, req *domain.ReviewShiftEventRequest) (bool, error) {
+	return req.EntityType == "RETURN", nil
 }
 
 type MockPOSRepositoryForShift struct {
@@ -161,6 +167,42 @@ func TestShiftReconcileService_GetDetail(t *testing.T) {
 		}
 		if res.TransactionsMetric.Transactions[0].Items[0].SKU != "COF-01" {
 			t.Errorf("expected SKU COF-01, got %s", res.TransactionsMetric.Transactions[0].Items[0].SKU)
+		}
+	})
+
+	t.Run("ReviewEvent reject return requires notes and recalculates negative variance", func(t *testing.T) {
+		posRepo.Shift = &domain.Shift{
+			ID:             "shf_rev",
+			OpeningBalance: 200000,
+			DeclaredCash:   650000,
+		}
+		reconcileRepo.TenderTotals = &domain.ShiftTenderTotals{
+			CashIn:     500000,
+			CashRefund: 0, // retur 50rb ditolak -> tidak lagi mengurangi kas sah
+		}
+		reconcileRepo.Detail = &domain.ShiftDetailResponse{
+			ShiftSummary: domain.ShiftSummary{ShiftID: "shf_rev", OutletID: "out_01"},
+		}
+
+		if _, err := svc.ReviewEvent(ctx, "biz_01", "out_01", "shf_rev", "usr_owner", &domain.ReviewShiftEventRequest{
+			EntityType: "RETURN",
+			EntityID:   "ret_1",
+			Decision:   "REJECTED",
+			Notes:      "",
+		}); err == nil {
+			t.Fatal("expected error when rejection notes empty")
+		}
+
+		if _, err := svc.ReviewEvent(ctx, "biz_01", "out_01", "shf_rev", "usr_owner", &domain.ReviewShiftEventRequest{
+			EntityType: "RETURN",
+			EntityID:   "ret_1",
+			Decision:   "REJECTED",
+			Notes:      "Tidak sesuai bukti CCTV",
+		}); err != nil {
+			t.Fatalf("unexpected review error: %v", err)
+		}
+		if reconcileRepo.LastUpdated == nil || reconcileRepo.LastUpdated.CashVariance != -50000 {
+			t.Fatalf("expected CashVariance -50000 after rejected return, got %+v", reconcileRepo.LastUpdated)
 		}
 	})
 }

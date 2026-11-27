@@ -14,9 +14,10 @@ type Business struct {
 	Name             string    `json:"name" gorm:"column:name"`
 	OwnerName        string    `json:"owner_name" gorm:"column:owner_name"`
 	Status           string    `json:"status,omitempty" gorm:"-"`
-	StorageUsedBytes int64     `json:"storage_used_bytes" gorm:"column:storage_used_bytes;default:0"`
-	IsDeleted        bool      `json:"-" gorm:"column:is_deleted;default:false"`
-	CreatedAt        time.Time `json:"created_at,omitzero" gorm:"column:created_at"`
+	StorageUsedBytes int64      `json:"storage_used_bytes" gorm:"column:storage_used_bytes;default:0"`
+	TourCompletedAt  *time.Time `json:"tour_completed_at" gorm:"column:tour_completed_at"`
+	IsDeleted        bool       `json:"-" gorm:"column:is_deleted;default:false"`
+	CreatedAt        time.Time  `json:"created_at,omitzero" gorm:"column:created_at"`
 }
 
 
@@ -65,6 +66,7 @@ type BusinessRepository interface {
 	GetResetToken(ctx context.Context, token string) (*PasswordResetToken, error)
 	MarkResetTokenUsed(ctx context.Context, id int) error
 	UpdatePassword(ctx context.Context, businessID, hashedPassword string) error
+	MarkTourCompleted(ctx context.Context, businessID string) error
 }
 
 type BusinessService interface {
@@ -76,6 +78,7 @@ type BusinessService interface {
 	ForgotPassword(ctx context.Context, req *ForgotPasswordRequest) error
 	ResetPassword(ctx context.Context, req *ResetPasswordRequest) error
 	GetMe(ctx context.Context, businessID string) (*Business, error)
+	CompleteTour(ctx context.Context, businessID string) (*Business, error)
 }
 
 // PasswordResetToken is a single-use token for password reset.

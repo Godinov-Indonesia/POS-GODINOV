@@ -30,6 +30,7 @@ func SetupRouter(
 	auditRepo domain.AuditRepository,
 	tenantManager *database.BusinessDBManager,
 	posMobileCredHandler *POSMobileCredentialHandler,
+	promoHandler *PromoHandler,
 	policyEngines ...domain.PolicyEngine,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -78,6 +79,7 @@ func SetupRouter(
 	mux.HandleFunc("POST /v1/auth/business/forgot-password", middleware.RateLimitRegistration(businessHandler.ForgotPassword))
 	mux.HandleFunc("POST /v1/auth/business/reset-password", middleware.RateLimitRegistration(businessHandler.ResetPassword))
 	mux.HandleFunc("GET /v1/auth/business/me", authMiddleware(businessHandler.GetMe))
+	mux.HandleFunc("POST /v1/auth/business/tour-complete", authMiddleware(businessHandler.CompleteTour))
 
 	// Landlord Public & Auth Routes
 	mux.HandleFunc("GET /v1/public/landing-page", landlordHandler.GetPublicLandingPage)
@@ -196,6 +198,7 @@ func SetupRouter(
 	// seluruh Blind Closing dengan satu baris.
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/shift-reconciliation", chain(shiftReconcileHandler.List))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/shift-reconciliation/{shift_id}", chain(shiftReconcileHandler.GetDetail))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/reports/shift-reconciliation/{shift_id}/review", chain(shiftReconcileHandler.ReviewEvent))
 
 	// ── Modul SO — ADMIN (token bisnis) ─────────────────────────────────────
 	//
@@ -257,6 +260,25 @@ func SetupRouter(
 	
 	// Upload Routes (Cloudinary Signed Upload)
 	mux.HandleFunc("POST /v1/business/uploads/signature", chain(uploadHandler.GetUploadSignature))
+
+	// Promo & Package Routes (Pro & Enterprise)
+	if promoHandler != nil {
+		mux.HandleFunc("POST /v1/business/promos", chain(promoHandler.CreatePromo))
+		mux.HandleFunc("GET /v1/business/promos", chain(promoHandler.ListPromos))
+		mux.HandleFunc("GET /v1/business/promos/{id}", chain(promoHandler.GetPromo))
+		mux.HandleFunc("PUT /v1/business/promos/{id}", chain(promoHandler.UpdatePromo))
+		mux.HandleFunc("DELETE /v1/business/promos/{id}", chain(promoHandler.DeletePromo))
+		mux.HandleFunc("PATCH /v1/business/promos/{id}/status", chain(promoHandler.UpdatePromoStatus))
+		mux.HandleFunc("GET /v1/business/promos/{id}/revisions", chain(promoHandler.ListPromoRevisions))
+
+		mux.HandleFunc("POST /v1/business/promo-packages", chain(promoHandler.CreatePackage))
+		mux.HandleFunc("GET /v1/business/promo-packages", chain(promoHandler.ListPackages))
+		mux.HandleFunc("GET /v1/business/promo-packages/{id}", chain(promoHandler.GetPackage))
+		mux.HandleFunc("PUT /v1/business/promo-packages/{id}", chain(promoHandler.UpdatePackage))
+		mux.HandleFunc("DELETE /v1/business/promo-packages/{id}", chain(promoHandler.DeletePackage))
+		mux.HandleFunc("PATCH /v1/business/promo-packages/{id}/status", chain(promoHandler.UpdatePackageStatus))
+		mux.HandleFunc("GET /v1/business/promo-packages/{id}/revisions", chain(promoHandler.ListPackageRevisions))
+	}
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

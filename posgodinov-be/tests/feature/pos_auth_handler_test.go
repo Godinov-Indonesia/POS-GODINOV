@@ -57,6 +57,10 @@ func (m *MockBusinessRepositoryForAuth) UpdatePassword(_ context.Context, _, _ s
 	return nil
 }
 
+func (m *MockBusinessRepositoryForAuth) MarkTourCompleted(_ context.Context, _ string) error {
+	return nil
+}
+
 type MockOutletRepositoryForAuth struct {
 	outlets []*domain.Outlet
 }

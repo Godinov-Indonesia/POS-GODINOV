@@ -37,6 +37,10 @@ func (m *MockFeatureShiftReconcileRepo) GetShiftDetail(ctx context.Context, busi
 	return m.Detail, nil
 }
 
+func (m *MockFeatureShiftReconcileRepo) ApplyShiftEventReview(ctx context.Context, businessID, outletID, shiftID, reviewerID string, req *domain.ReviewShiftEventRequest) (bool, error) {
+	return req.EntityType == "RETURN", nil
+}
+
 type MockFeaturePOSRepo struct{}
 
 func (m *MockFeaturePOSRepo) SaveShift(ctx context.Context, shift *domain.Shift) error { return nil }

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"posgodinov-backend/internal/domain"
@@ -158,6 +159,43 @@ func (s *shiftReconcileService) GetDetail(ctx context.Context, businessID, outle
 		exceeds(detail.ShiftSummary.QRIS.Variance)
 
 	return detail, nil
+}
+
+// ReviewEvent menyetujui atau menolak peristiwa NEEDS_REVIEW secara asinkron dan menghitung ulang ekspektasi kas.
+func (s *shiftReconcileService) ReviewEvent(
+	ctx context.Context,
+	businessID, outletID, shiftID, reviewerID string,
+	req *domain.ReviewShiftEventRequest,
+) (*domain.ShiftDetailResponse, error) {
+	if businessID == "" || outletID == "" || shiftID == "" || req == nil || req.EntityID == "" {
+		return nil, errors.New("parameter review shift tidak lengkap")
+	}
+	decision := strings.TrimSpace(strings.ToUpper(req.Decision))
+	if decision != domain.ReviewStatusApproved && decision != domain.ReviewStatusRejected {
+		return nil, errors.New("keputusan review harus APPROVED atau REJECTED")
+	}
+	notes := strings.TrimSpace(req.Notes)
+	if decision == domain.ReviewStatusRejected && notes == "" {
+		return nil, errors.New("alasan penolakan wajib diisi")
+	}
+
+	cleanReq := &domain.ReviewShiftEventRequest{
+		EntityType: strings.TrimSpace(strings.ToUpper(req.EntityType)),
+		EntityID:   strings.TrimSpace(req.EntityID),
+		Decision:   decision,
+		Notes:      notes,
+	}
+
+	needReconcile, err := s.reconcileRepo.ApplyShiftEventReview(ctx, businessID, outletID, shiftID, reviewerID, cleanReq)
+	if err != nil {
+		return nil, err
+	}
+	if needReconcile {
+		if _, rErr := s.Reconcile(ctx, shiftID); rErr != nil {
+			return nil, rErr
+		}
+	}
+	return s.GetDetail(ctx, businessID, outletID, shiftID)
 }
 
 // exceeds menilai satu selisih terhadap ambang.

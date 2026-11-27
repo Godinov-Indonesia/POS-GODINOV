@@ -246,3 +246,19 @@ func (h *BusinessHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 
 	response.Success(w, http.StatusOK, "Profil bisnis berhasil diambil", business)
 }
+
+func (h *BusinessHandler) CompleteTour(w http.ResponseWriter, r *http.Request) {
+	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "Token tidak valid", nil)
+		return
+	}
+
+	business, err := h.svc.CompleteTour(r.Context(), payload.ID)
+	if err != nil {
+		response.Error(w, http.StatusNotFound, "Bisnis tidak ditemukan", nil)
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Tour onboarding ditandai selesai", business)
+}

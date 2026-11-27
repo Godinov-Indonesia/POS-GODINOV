@@ -58,6 +58,11 @@ type VoidLog struct {
 	// hilang selamanya dan audit hanya melihat nominal tanpa penjelasan.
 	ItemsSnapshot JSONB `json:"items_snapshot,omitempty" gorm:"column:items_snapshot;type:jsonb"`
 
+	ReviewStatus string     `json:"review_status" gorm:"column:review_status;default:'NONE'"`
+	ReviewedBy   *string    `json:"reviewed_by,omitempty" gorm:"column:reviewed_by"`
+	ReviewedAt   *time.Time `json:"reviewed_at,omitempty" gorm:"column:reviewed_at"`
+	ReviewNotes  string     `json:"review_notes,omitempty" gorm:"column:review_notes;default:''"`
+
 	ClientCreatedAt time.Time `json:"client_created_at,omitzero" gorm:"column:client_created_at"`
 	CreatedAt       time.Time `json:"created_at,omitzero" gorm:"column:created_at"`
 }

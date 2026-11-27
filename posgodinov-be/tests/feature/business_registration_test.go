@@ -83,6 +83,10 @@ func (m *MockBusinessRepository) UpdatePassword(_ context.Context, _, _ string) 
 	return nil
 }
 
+func (m *MockBusinessRepository) MarkTourCompleted(_ context.Context, _ string) error {
+	return nil
+}
+
 func TestFeatureBusinessRegistration(t *testing.T) {
 	repo := &MockBusinessRepository{}
 	tokenMaker, _ := token.NewPasetoMaker("01234567890123456789012345678901")

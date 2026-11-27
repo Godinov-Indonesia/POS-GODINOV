@@ -109,3 +109,12 @@ func (r *postgresBusinessRepository) UpdatePassword(ctx context.Context, busines
 	db := database.GetDB(ctx, r.db)
 	return db.WithContext(ctx).Model(&domain.Business{}).Where("id = ?", businessID).Update("password", hashedPassword).Error
 }
+
+func (r *postgresBusinessRepository) MarkTourCompleted(ctx context.Context, businessID string) error {
+	db := database.GetDB(ctx, r.db)
+	now := time.Now()
+	return db.WithContext(ctx).
+		Model(&domain.Business{}).
+		Where("id = ? AND is_deleted = ? AND tour_completed_at IS NULL", businessID, false).
+		Update("tour_completed_at", now).Error
+}

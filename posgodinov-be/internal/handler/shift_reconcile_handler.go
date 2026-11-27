@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -83,4 +84,42 @@ func (h *ShiftReconcileHandler) GetDetail(w http.ResponseWriter, r *http.Request
 	}
 
 	response.Success(w, http.StatusOK, "Berhasil memuat rincian shift", detail)
+}
+
+// ReviewEvent menyetujui atau menolak peristiwa NEEDS_REVIEW di sebuah shift secara asinkron.
+func (h *ShiftReconcileHandler) ReviewEvent(w http.ResponseWriter, r *http.Request) {
+	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "Token tidak valid", nil)
+		return
+	}
+
+	outletID := r.PathValue("outlet_id")
+	shiftID := r.PathValue("shift_id")
+	if outletID == "" || shiftID == "" {
+		response.Error(w, http.StatusBadRequest, "Parameter outlet_id atau shift_id tidak boleh kosong", nil)
+		return
+	}
+
+	var req domain.ReviewShiftEventRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "Format JSON review tidak valid", nil)
+		return
+	}
+
+	reviewer := payload.Email
+	if reviewer == "" {
+		reviewer = payload.ID
+	}
+	detail, err := h.service.ReviewEvent(r.Context(), payload.ID, outletID, shiftID, reviewer, &req)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			response.Error(w, http.StatusNotFound, "Shift atau item review tidak ditemukan", nil)
+			return
+		}
+		response.Error(w, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Review kejadian shift tersimpan", detail)
 }

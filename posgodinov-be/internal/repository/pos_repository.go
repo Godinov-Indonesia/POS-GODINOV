@@ -79,7 +79,7 @@ func (r *posRepository) SaveTransaction(ctx context.Context, trx *domain.Transac
 func (r *posRepository) GetTransactionByID(ctx context.Context, id string) (*domain.Transaction, error) {
 	db := database.GetDB(ctx, r.db)
 	var t domain.Transaction
-	if err := db.WithContext(ctx).Preload("Items").Where("id = ?", id).First(&t).Error; err != nil {
+	if err := db.WithContext(ctx).Preload("Items").Preload("Promos").Where("id = ?", id).First(&t).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("transaction not found")
 		}
@@ -95,6 +95,7 @@ func (r *posRepository) GetTransactions(ctx context.Context, outletID string, li
 	err := db.WithContext(ctx).
 		Where("outlet_id = ?", outletID).
 		Preload("Items").
+		Preload("Promos").
 		Order("created_at DESC").
 		Limit(limit).
 		Offset(offset).
@@ -161,6 +162,7 @@ func (r *posRepository) LookupTransaction(ctx context.Context, outletID, code st
 	err := db.WithContext(ctx).
 		Preload("Items").
 		Preload("Payments").
+		Preload("Promos").
 		Where("outlet_id = ?", outletID).
 		// `short_code` diterbitkan huruf besar; kasir mengetiknya dari kertas
 		// tanpa memperhatikan kapitalisasi. UUID dicocokkan apa adanya.

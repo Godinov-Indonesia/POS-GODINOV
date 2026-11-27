@@ -221,6 +221,13 @@ func (s *businessService) GetMe(ctx context.Context, businessID string) (*domain
 	return s.repo.GetByID(ctx, businessID)
 }
 
+func (s *businessService) CompleteTour(ctx context.Context, businessID string) (*domain.Business, error) {
+	if err := s.repo.MarkTourCompleted(ctx, businessID); err != nil {
+		return nil, err
+	}
+	return s.repo.GetByID(ctx, businessID)
+}
+
 func (s *businessService) GoogleOAuthCallback(ctx context.Context, code, _ string) (*domain.LoginBusinessResponse, error) {
 	oauthToken, err := s.oauthCfg.Exchange(ctx, code)
 	if err != nil {

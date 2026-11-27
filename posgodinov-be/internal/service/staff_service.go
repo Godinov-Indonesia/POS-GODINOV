@@ -286,7 +286,7 @@ func (s *staffService) TransferStaff(ctx context.Context, businessID, staffID st
 	staff.StaffIdentifier = targetIdentifier
 
 	// 6. Mutasi dan naikkan versi master data KEDUA outlet dalam satu transaksi atomik
-	err = s.versions.runMulti(ctx, []string{oldOutletID, targetOutlet.ID}, func(txCtx context.Context) error {
+	_, err = s.versions.runMulti(ctx, []string{oldOutletID, targetOutlet.ID}, func(txCtx context.Context) error {
 		if err := s.staffRepo.Update(txCtx, staff); err != nil {
 			return errors.New("gagal memindahkan staff ke outlet tujuan")
 		}
@@ -298,4 +298,3 @@ func (s *staffService) TransferStaff(ctx context.Context, businessID, staffID st
 
 	return staff, nil
 }
-

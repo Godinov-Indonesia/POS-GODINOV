@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POS Godinov API - API Documentation</title>
+    <style>
+        body { margin: 0; padding: 0; }
+        #opencollection-container { width: 100vw; height: 100vh; }
+    </style>
+    <link rel="stylesheet" href="https://cdn.usebruno.com/api-docs/api-docs.css">
+    <script src="https://cdn.usebruno.com/api-docs/api-docs.js"></script>
+</head>
+<body>
+    <div id="opencollection-container"></div>
+    <script>
+        const collectionData = "opencollection: 1.0.0\ninfo:\n  name: POS Godinov API\nitems:\n  - info:\n      name: health\n      type: folder\n    items:\n      - info:\n          name: Check Health Services\n          type: http\n          seq: 1\n        http:\n          method: GET\n          url: '{{baseUrl}}/api/v1/health'\n        runtime:\n          assertions:\n            - expression: res.status\n              operator: eq\n              value: '200'\n            - expression: res.body.data\n              operator: isArray\n              value: ''\n        settings:\n          encodeUrl: true\n          timeout: 0\n          followRedirects: true\n          maxRedirects: 5\n          forwardAuthorizationHeader: true\n        docs: '   Endpoint ini untuk pengecekan health'\nbundled: true\nextensions:\n  bruno:\n    ignore:\n      - node_modules\n      - .git\n    exportedAt: '2026-11-10T18:02:52.130Z'\n    exportedUsing: usebruno-cli/4.3.0\n";
+        new window.OpenCollection({
+            target: document.getElementById('opencollection-container'),
+            opencollection: collectionData,
+            gitCollectionUrl: "git@github.com:Godinov-Indonesia/POS-GODINOV.git",
+            theme: 'light'
+        });
+    </script>
+</body>
+</html>

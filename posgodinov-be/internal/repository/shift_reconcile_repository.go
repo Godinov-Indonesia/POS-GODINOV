@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
@@ -94,7 +95,7 @@ func (r *shiftReconcileRepository) TenderTotalsOfShift(ctx context.Context, shif
 			  COALESCE(SUM(r.refund_amount) FILTER (WHERE r.refund_method = ?), 0) AS edc,
 			  COALESCE(SUM(r.refund_amount) FILTER (WHERE r.refund_method = ?), 0) AS qris
 			FROM returns r
-			WHERE r.shift_id = ?
+			WHERE r.shift_id = ? AND COALESCE(r.review_status, 'NONE') <> 'REJECTED'
 		`,
 			domain.RefundCash,
 			domain.RefundCardReversal,
@@ -185,7 +186,12 @@ func (r *shiftReconcileRepository) ListReconciliation(ctx context.Context, f dom
 			s.qris_variance         AS qris_variance,
 			s.client_opened_at      AS client_opened_at,
 			s.client_closed_at      AS client_closed_at,
-			s.reconciled_at         AS reconciled_at
+			s.reconciled_at         AS reconciled_at,
+			(
+			  COALESCE((SELECT COUNT(*) FROM void_logs vl WHERE vl.shift_id = s.id AND vl.review_status = 'NEEDS_REVIEW'), 0) +
+			  COALESCE((SELECT COUNT(*) FROM returns ret WHERE ret.shift_id = s.id AND ret.review_status = 'NEEDS_REVIEW'), 0) +
+			  COALESCE((SELECT COUNT(*) FROM pos_security_events se WHERE se.shift_id = s.id AND se.review_status = 'NEEDS_REVIEW'), 0)
+			) AS pending_review_count
 		`).
 		Joins("LEFT JOIN users u ON u.id = s.staff_id").
 		Where("s.business_id = ?", f.BusinessID)
@@ -388,7 +394,7 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 			Select(`
 				ti.id,
 				ti.transaction_id,
-				ti.product_id,
+				COALESCE(ti.product_id::text, '') AS product_id,
 				COALESCE(p.name, '') AS product_name,
 				COALESCE(p.sku, '')  AS sku,
 				ti.quantity,
@@ -480,6 +486,9 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 		ReasonNotes      string
 		StaffName        string
 		AuthorizedByName string
+		ReviewStatus     string
+		ReviewNotes      string
+		ReviewedAt       *time.Time
 		CreatedAt        time.Time
 	}
 
@@ -497,6 +506,9 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 			v.reason_notes,
 			COALESCE(u.name, '') AS staff_name,
 			COALESCE(auth.name, '') AS authorized_by_name,
+			COALESCE(v.review_status, 'NONE') AS review_status,
+			COALESCE(v.review_notes, '') AS review_notes,
+			v.reviewed_at,
 			v.created_at
 		`).
 		Joins("LEFT JOIN products p ON p.id = v.product_id").
@@ -510,8 +522,12 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 
 	voidList := make([]domain.ShiftVoidItem, 0, len(voidRows))
 	var totalVoidValue float64
+	pendingReviews := 0
 	for _, vr := range voidRows {
 		totalVoidValue += vr.ValueAmount
+		if vr.ReviewStatus == domain.ReviewStatusNeedsReview {
+			pendingReviews++
+		}
 		voidList = append(voidList, domain.ShiftVoidItem{
 			ID:               vr.ID,
 			Scope:            vr.Scope,
@@ -524,6 +540,9 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 			ReasonNotes:      vr.ReasonNotes,
 			StaffName:        vr.StaffName,
 			AuthorizedByName: vr.AuthorizedByName,
+			ReviewStatus:     vr.ReviewStatus,
+			ReviewNotes:      vr.ReviewNotes,
+			ReviewedAt:       vr.ReviewedAt,
 			CreatedAt:        vr.CreatedAt,
 		})
 	}
@@ -644,6 +663,9 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 		RefundAmount          float64
 		RefundMethod          string
 		ReasonCode            string
+		ReviewStatus          string
+		ReviewNotes           string
+		ReviewedAt            *time.Time
 		CreatedAt             time.Time
 	}
 
@@ -655,6 +677,9 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 			r.refund_amount,
 			r.refund_method,
 			r.reason_code,
+			COALESCE(r.review_status, 'NONE') AS review_status,
+			COALESCE(r.review_notes, '') AS review_notes,
+			r.reviewed_at,
 			r.created_at
 		`).
 		Where("r.shift_id = ?", shiftID).
@@ -666,13 +691,21 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 	retList := make([]domain.ShiftReturnItem, 0, len(retRows))
 	var totalRefund float64
 	for _, rr := range retRows {
-		totalRefund += rr.RefundAmount
+		if rr.ReviewStatus != domain.ReviewStatusRejected {
+			totalRefund += rr.RefundAmount
+		}
+		if rr.ReviewStatus == domain.ReviewStatusNeedsReview {
+			pendingReviews++
+		}
 		retList = append(retList, domain.ShiftReturnItem{
 			ID:            rr.ID,
 			TransactionID: rr.OriginalTransactionID,
 			RefundAmount:  rr.RefundAmount,
 			RefundMethod:  rr.RefundMethod,
 			Reason:        rr.ReasonCode,
+			ReviewStatus:  rr.ReviewStatus,
+			ReviewNotes:   rr.ReviewNotes,
+			ReviewedAt:    rr.ReviewedAt,
 			CreatedAt:     rr.CreatedAt,
 		})
 	}
@@ -685,30 +718,41 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 
 	// ── 7. Security Events ──────────────────────────────────────────────────
 	var secRows []struct {
-		ID        string
-		EventType string
-		Severity  string
-		Details   domain.JSONB
-		CreatedAt time.Time
+		ID           string
+		EventType    string
+		Severity     string
+		Details      domain.JSONB
+		ReviewStatus string
+		ReviewNotes  string
+		ReviewedAt   *time.Time
+		CreatedAt    time.Time
 	}
 
 	secEvents := make([]domain.ShiftSecurityEventRecord, 0)
 	if err := db.WithContext(ctx).
 		Table("pos_security_events").
-		Select("id, event_type, severity, details, created_at").
+		Select("id, event_type, severity, details, COALESCE(review_status, 'NONE') AS review_status, COALESCE(review_notes, '') AS review_notes, reviewed_at, created_at").
 		Where("shift_id = ?", shiftID).
 		Order("created_at DESC").
 		Scan(&secRows).Error; err == nil {
 		for _, sr := range secRows {
+			if sr.ReviewStatus == domain.ReviewStatusNeedsReview {
+				pendingReviews++
+			}
 			secEvents = append(secEvents, domain.ShiftSecurityEventRecord{
-				ID:        sr.ID,
-				EventType: sr.EventType,
-				Severity:  sr.Severity,
-				Details:   sr.Details,
-				CreatedAt: sr.CreatedAt,
+				ID:           sr.ID,
+				EventType:    sr.EventType,
+				Severity:     sr.Severity,
+				Details:      sr.Details,
+				ReviewStatus: sr.ReviewStatus,
+				ReviewNotes:  sr.ReviewNotes,
+				ReviewedAt:   sr.ReviewedAt,
+				CreatedAt:    sr.CreatedAt,
 			})
 		}
 	}
+
+	summary.PendingReviewCount = pendingReviews
 
 	return &domain.ShiftDetailResponse{
 		ShiftSummary:        summary,
@@ -719,4 +763,59 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 		ReturnsMetric:       returnsMetric,
 		SecurityEvents:      secEvents,
 	}, nil
+}
+
+// ApplyShiftEventReview memperbarui status review asinkron dan mengembalikan needReconcile=true bila RETURN diubah.
+func (r *shiftReconcileRepository) ApplyShiftEventReview(
+	ctx context.Context,
+	businessID, outletID, shiftID, reviewerID string,
+	req *domain.ReviewShiftEventRequest,
+) (bool, error) {
+	db := database.GetDB(ctx, r.db)
+
+	var shiftExists int64
+	if err := db.WithContext(ctx).
+		Table("shifts").
+		Where("id = ? AND business_id = ? AND outlet_id = ?", shiftID, businessID, outletID).
+		Count(&shiftExists).Error; err != nil {
+		return false, err
+	}
+	if shiftExists == 0 {
+		return false, gorm.ErrRecordNotFound
+	}
+
+	table := ""
+	switch req.EntityType {
+	case "VOID_LOG":
+		table = "void_logs"
+	case "RETURN":
+		table = "returns"
+	case "SECURITY_EVENT":
+		table = "pos_security_events"
+	default:
+		return false, errors.New("entity_type tidak didukung untuk review")
+	}
+
+	var reviewedByPtr any
+	if reviewerID != "" {
+		reviewedByPtr = reviewerID
+	}
+
+	res := db.WithContext(ctx).
+		Table(table).
+		Where("id = ? AND shift_id = ?", req.EntityID, shiftID).
+		Updates(map[string]any{
+			"review_status": req.Decision,
+			"reviewed_by":   reviewedByPtr,
+			"reviewed_at":   time.Now().UTC(),
+			"review_notes":  req.Notes,
+		})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return false, gorm.ErrRecordNotFound
+	}
+
+	return req.EntityType == "RETURN", nil
 }

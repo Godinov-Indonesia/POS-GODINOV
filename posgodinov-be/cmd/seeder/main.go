@@ -83,12 +83,14 @@ var wib = time.FixedZone("WIB", 7*60*60)
 // golang-migrate menjalankan ulang seluruh migrasi pada startup berikutnya.
 var tenantDataTables = []string{
 	"return_items", "returns",
-	"transaction_payments", "transaction_items",
+	"transaction_payments", "transaction_items", "transaction_promos",
 	"void_logs", "pos_security_events", "product_wastes",
 	"transactions", "shifts",
 	"opname_session_items", "opname_sessions",
 	"stock_opnames", "waste_logs", "restock_logs",
 	"product_recipes", "products", "product_categories", "raw_materials",
+	"promo_revisions", "promo_package_items", "promo_package_outlets", "promo_packages",
+	"promo_products", "promo_outlets", "promos",
 	"outlet_master_versions", "users", "outlets",
 }
 
@@ -872,7 +874,7 @@ func (s *seeder) buildTransaction(od *outletData, sh *domain.Shift, cashier, spv
 		qty := 1 + s.rng.Intn(3)
 		items = append(items, &domain.TransactionItem{
 			ID: utils.NewUUID(), TransactionID: txID,
-			ProductID: p.ID, Quantity: qty, UnitPrice: p.Price,
+			ProductID: &p.ID, Quantity: qty, UnitPrice: p.Price,
 		})
 		total += float64(qty) * p.Price
 	}
@@ -881,6 +883,8 @@ func (s *seeder) buildTransaction(od *outletData, sh *domain.Shift, cashier, spv
 	tx := &domain.Transaction{
 		ID: txID, ShiftID: sh.ID, OutletID: od.bp.ID, BusinessID: businessID,
 		CustomerName:    customerNames[s.rng.Intn(len(customerNames))],
+		SubtotalAmount:  total,
+		DiscountAmount:  0,
 		TotalAmount:     total,
 		Status:          domain.TxStatusCompleted,
 		ClientCreatedAt: at,
@@ -925,7 +929,7 @@ func (s *seeder) buildTransaction(od *outletData, sh *domain.Shift, cashier, spv
 		}
 		// Hanya penjualan yang benar-benar selesai yang memakan bahan baku.
 		for _, it := range items {
-			for rmID, qty := range od.recipes[it.ProductID] {
+			for rmID, qty := range od.recipes[it.GetProductID()] {
 				s.consumed[rmID] += qty * float64(it.Quantity)
 			}
 		}
@@ -1037,12 +1041,12 @@ func (s *seeder) buildReturn(od *outletData, sh *domain.Shift, bt *builtTx, cash
 		restock := s.rng.Float64() < 0.7
 		ri := &domain.ReturnItem{
 			ID: utils.NewUUID(), ReturnID: retID, TransactionItemID: it.ID,
-			ProductID: it.ProductID, Quantity: qty, UnitPrice: it.UnitPrice,
+			ProductID: it.GetProductID(), Quantity: qty, UnitPrice: it.UnitPrice,
 			Restock: restock,
 		}
 		if restock {
 			// Barang yang kembali ke rak mengembalikan bahan bakunya juga.
-			for rmID, q := range od.recipes[it.ProductID] {
+			for rmID, q := range od.recipes[it.GetProductID()] {
 				s.consumed[rmID] -= q * float64(qty)
 			}
 		} else {
@@ -1578,6 +1582,7 @@ func (s *seeder) seedSaaS() error {
 		{"custom_branding", "Custom Branding", "Logo dan warna merek pada struk dan tampilan", "CORE", "BOOLEAN_FLAG", nil, 11},
 		{"api_webhook_access", "API & Webhook", "Akses REST API dan webhook integrasi pihak ketiga", "INTEGRATION", "BOOLEAN_FLAG", nil, 12},
 		{"no_ads", "Bebas Iklan", "Tidak menampilkan iklan promosi di dashboard", "CORE", "BOOLEAN_FLAG", nil, 13},
+		{"promo_engine", "Promo Engine", "Mesin promo & paket diskon otomatis", "CORE", "BOOLEAN_FLAG", nil, 14},
 	}
 	for _, f := range features {
 		row := domain.SaaSFeature{
@@ -1596,22 +1601,22 @@ func (s *seeder) seedSaaS() error {
 	plans := []domain.Plan{
 		{
 			ID: "plan_free", Code: "FREE", Name: "Gratis",
-			Description:  "Cocok untuk bisnis baru yang ingin mencoba sistem POS.",
-			PriceMinor:   0, BillingCycle: "LIFETIME",
+			Description: "Cocok untuk bisnis baru yang ingin mencoba sistem POS.",
+			PriceMinor:  0, BillingCycle: "LIFETIME",
 			IsPublic: true, IsActive: true, SortOrder: 1,
 			CreatedAt: now, UpdatedAt: now,
 		},
 		{
 			ID: "plan_pro_monthly", Code: "PRO", Name: "Pro Bulanan",
-			Description:  "Ideal untuk bisnis yang sudah berkembang dengan kebutuhan multi-outlet.",
-			PriceMinor:   29900000, BillingCycle: "MONTHLY", // Rp 299.000/bln
+			Description: "Ideal untuk bisnis yang sudah berkembang dengan kebutuhan multi-outlet.",
+			PriceMinor:  29900000, BillingCycle: "MONTHLY", // Rp 299.000/bln
 			IsPublic: true, IsActive: true, SortOrder: 2,
 			CreatedAt: now, UpdatedAt: now,
 		},
 		{
 			ID: "plan_enterprise", Code: "ENTERPRISE", Name: "Enterprise",
-			Description:  "Solusi lengkap tanpa batas untuk jaringan bisnis besar.",
-			PriceMinor:   99900000, BillingCycle: "MONTHLY", // Rp 999.000/bln
+			Description: "Solusi lengkap tanpa batas untuk jaringan bisnis besar.",
+			PriceMinor:  99900000, BillingCycle: "MONTHLY", // Rp 999.000/bln
 			IsPublic: true, IsActive: true, SortOrder: 3,
 			CreatedAt: now, UpdatedAt: now,
 		},
@@ -1631,49 +1636,52 @@ func (s *seeder) seedSaaS() error {
 	}
 	matrix := map[string]map[string]pf{
 		"plan_free": {
-			"max_outlets":                 {true, 1},
-			"max_products":                {true, 50},
-			"max_raw_materials":           {true, 30},
-			"max_staff_per_outlet":        {true, 3},
-			"history_days_limit":          {true, 30},
-			"cloud_storage_mb":            {true, 100},
-			"staff_transfer":              {false, 0},
-			"export_reports":              {false, 0},
-			"stock_opname_collaborative":  {false, 0},
-			"dual_stock_auto_unpack":      {false, 0},
-			"custom_branding":             {false, 0},
-			"api_webhook_access":          {false, 0},
-			"no_ads":                      {false, 0},
+			"max_outlets":                {true, 1},
+			"max_products":               {true, 50},
+			"max_raw_materials":          {true, 30},
+			"max_staff_per_outlet":       {true, 3},
+			"history_days_limit":         {true, 30},
+			"cloud_storage_mb":           {true, 100},
+			"staff_transfer":             {false, 0},
+			"export_reports":             {false, 0},
+			"stock_opname_collaborative": {false, 0},
+			"dual_stock_auto_unpack":     {false, 0},
+			"custom_branding":            {false, 0},
+			"api_webhook_access":         {false, 0},
+			"no_ads":                     {false, 0},
+			"promo_engine":               {false, 0},
 		},
 		"plan_pro_monthly": {
-			"max_outlets":                 {true, 5},
-			"max_products":                {true, 500},
-			"max_raw_materials":           {true, 200},
-			"max_staff_per_outlet":        {true, 20},
-			"history_days_limit":          {true, 365},
-			"cloud_storage_mb":            {true, 2048},
-			"staff_transfer":              {true, 0},
-			"export_reports":              {true, 0},
-			"stock_opname_collaborative":  {true, 0},
-			"dual_stock_auto_unpack":      {true, 0},
-			"custom_branding":             {false, 0},
-			"api_webhook_access":          {false, 0},
-			"no_ads":                      {true, 0},
+			"max_outlets":                {true, 5},
+			"max_products":               {true, 500},
+			"max_raw_materials":          {true, 200},
+			"max_staff_per_outlet":       {true, 20},
+			"history_days_limit":         {true, 365},
+			"cloud_storage_mb":           {true, 2048},
+			"staff_transfer":             {true, 0},
+			"export_reports":             {true, 0},
+			"stock_opname_collaborative": {true, 0},
+			"dual_stock_auto_unpack":     {true, 0},
+			"custom_branding":            {false, 0},
+			"api_webhook_access":         {false, 0},
+			"no_ads":                     {true, 0},
+			"promo_engine":               {true, 0},
 		},
 		"plan_enterprise": {
-			"max_outlets":                 {true, -1},
-			"max_products":                {true, -1},
-			"max_raw_materials":           {true, -1},
-			"max_staff_per_outlet":        {true, -1},
-			"history_days_limit":          {true, -1},
-			"cloud_storage_mb":            {true, 20480},
-			"staff_transfer":              {true, 0},
-			"export_reports":              {true, 0},
-			"stock_opname_collaborative":  {true, 0},
-			"dual_stock_auto_unpack":      {true, 0},
-			"custom_branding":             {true, 0},
-			"api_webhook_access":          {true, 0},
-			"no_ads":                      {true, 0},
+			"max_outlets":                {true, -1},
+			"max_products":               {true, -1},
+			"max_raw_materials":          {true, -1},
+			"max_staff_per_outlet":       {true, -1},
+			"history_days_limit":         {true, -1},
+			"cloud_storage_mb":           {true, 20480},
+			"staff_transfer":             {true, 0},
+			"export_reports":             {true, 0},
+			"stock_opname_collaborative": {true, 0},
+			"dual_stock_auto_unpack":     {true, 0},
+			"custom_branding":            {true, 0},
+			"api_webhook_access":         {true, 0},
+			"no_ads":                     {true, 0},
+			"promo_engine":               {true, 0},
 		},
 	}
 	pfCount := 0

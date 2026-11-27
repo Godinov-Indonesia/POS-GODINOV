@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/domain"
@@ -42,6 +43,12 @@ type posSyncService struct {
 
 	businessRepo domain.BusinessRepository
 	outletRepo   domain.OutletRepository
+
+	// Promo Engine (M20)
+	promoRepo    domain.PromoRepository
+	pkgRepo      domain.PromoPackageRepository
+	promoRevRepo domain.PromoRevisionRepository
+	txPromoRepo  domain.TransactionPromoRepository
 }
 
 func NewPOSSyncService(
@@ -110,6 +117,20 @@ func WithPOSBusinessRepository(r domain.BusinessRepository) POSSyncOption {
 
 func WithPOSOutletRepository(r domain.OutletRepository) POSSyncOption {
 	return func(s *posSyncService) { s.outletRepo = r }
+}
+
+func WithPOSPromoEngine(
+	promoRepo domain.PromoRepository,
+	pkgRepo domain.PromoPackageRepository,
+	revRepo domain.PromoRevisionRepository,
+	txPromoRepo domain.TransactionPromoRepository,
+) POSSyncOption {
+	return func(s *posSyncService) {
+		s.promoRepo = promoRepo
+		s.pkgRepo = pkgRepo
+		s.promoRevRepo = revRepo
+		s.txPromoRepo = txPromoRepo
+	}
 }
 
 func (s *posSyncService) GetMasterData(ctx context.Context, businessID, outletID string) (*domain.SyncMasterDataResponse, error) {
@@ -206,6 +227,8 @@ func (s *posSyncService) GetMasterData(ctx context.Context, businessID, outletID
 		}
 	}
 
+	posPromos, posPackages := s.loadActiveMasterPromos(ctx, businessID, outletID)
+
 	return &domain.SyncMasterDataResponse{
 		Version:      version,
 		BusinessName: businessName,
@@ -213,10 +236,93 @@ func (s *posSyncService) GetMasterData(ctx context.Context, businessID, outletID
 		Staffs:       posStaffs,
 		Categories:   posCategories,
 		Products:     posProducts,
+		Promos:       posPromos,
+		Packages:     posPackages,
 		// ⚠️ Payload ini SENGAJA tidak memuat stok apa pun. Butir 3 gugur
 		// seketika bila stok sistem hadir di perangkat kasir atau opname.
 		Config: cfg,
 	}, nil
+}
+
+func (s *posSyncService) loadActiveMasterPromos(ctx context.Context, businessID, outletID string) ([]*domain.POSMasterPromo, []*domain.POSMasterPackage) {
+	if s.promoRepo == nil && s.pkgRepo == nil {
+		return nil, nil
+	}
+	if s.stock.policyEngine != nil {
+		// context.Background(): policyEngine query landlord DB.
+		if err := s.stock.policyEngine.AssertFeature(context.Background(), businessID, domain.FeaturePromoEngine); err != nil {
+			return nil, nil
+		}
+	}
+
+	now := time.Now()
+	var posPromos []*domain.POSMasterPromo
+	if s.promoRepo != nil {
+		if promos, err := s.promoRepo.GetActiveForOutlet(ctx, businessID, outletID, now); err == nil {
+			posPromos = make([]*domain.POSMasterPromo, 0, len(promos))
+			for _, p := range promos {
+				targets := make([]*domain.POSMasterPromoProduct, 0, len(p.Products))
+				for _, pp := range p.Products {
+					targets = append(targets, &domain.POSMasterPromoProduct{
+						ProductID:  pp.ProductID,
+						CategoryID: pp.CategoryID,
+						Role:       pp.Role,
+						Qty:        pp.Qty,
+					})
+				}
+				posPromos = append(posPromos, &domain.POSMasterPromo{
+					ID:              p.ID,
+					Name:            p.Name,
+					Type:            p.Type,
+					Code:            p.Code,
+					Rule:            p.Rule,
+					Priority:        p.Priority,
+					MaxApplications: p.MaxApplications,
+					Quota:           p.Quota,
+					UsedCount:       p.UsedCount,
+					StartAt:         p.StartAt,
+					EndAt:           p.EndAt,
+					ActiveDays:      p.ActiveDays,
+					StartTime:       p.StartTime,
+					EndTime:         p.EndTime,
+					CurrentRevision: p.CurrentRevision,
+					Products:        targets,
+				})
+			}
+		}
+	}
+
+	var posPackages []*domain.POSMasterPackage
+	if s.pkgRepo != nil {
+		if pkgs, err := s.pkgRepo.GetActiveForOutlet(ctx, businessID, outletID, now); err == nil {
+			posPackages = make([]*domain.POSMasterPackage, 0, len(pkgs))
+			for _, pkg := range pkgs {
+				items := make([]*domain.POSMasterPackageItem, 0, len(pkg.Items))
+				for _, it := range pkg.Items {
+					items = append(items, &domain.POSMasterPackageItem{
+						ProductID: it.ProductID,
+						Qty:       it.Qty,
+					})
+				}
+				posPackages = append(posPackages, &domain.POSMasterPackage{
+					ID:              pkg.ID,
+					Name:            pkg.Name,
+					Price:           pkg.Price,
+					ImageURL:        pkg.ImageURL,
+					CategoryID:      pkg.CategoryID,
+					StartAt:         pkg.StartAt,
+					EndAt:           pkg.EndAt,
+					ActiveDays:      pkg.ActiveDays,
+					StartTime:       pkg.StartTime,
+					EndTime:         pkg.EndTime,
+					CurrentRevision: pkg.CurrentRevision,
+					Items:           items,
+				})
+			}
+		}
+	}
+
+	return posPromos, posPackages
 }
 
 // SyncUp memproses satu batch sinkronisasi ([11 §4.2]).
@@ -378,16 +484,28 @@ func (s *posSyncService) syncTransactions(ctx context.Context, businessID, outle
 		// kiriman klien hanya cache tampilan dan tidak boleh dipercaya.
 		trx.ReturnState = domain.ReturnStateNone
 
+		if trx.SubtotalAmount < 0 || trx.DiscountAmount < 0 {
+			resp.AddError(domain.EntityTransaction, trx.ID, domain.ErrCodeInvalidPayload,
+				"subtotal dan diskon transaksi tidak boleh negatif", false)
+			continue
+		}
+		if trx.SubtotalAmount == 0 && trx.TotalAmount > 0 && trx.DiscountAmount == 0 {
+			trx.SubtotalAmount = trx.TotalAmount
+		}
+		if trx.MasterDataVersion == nil && req.MasterDataVersion != nil {
+			trx.MasterDataVersion = req.MasterDataVersion
+		}
+
 		hasInvalidItem := false
 		for _, item := range trx.Items {
-			if item.Quantity <= 0 || item.UnitPrice < 0 {
+			if item.Quantity <= 0 || item.UnitPrice < 0 || item.DiscountAmount < 0 {
 				hasInvalidItem = true
 				break
 			}
 		}
 		if hasInvalidItem {
 			resp.AddError(domain.EntityTransaction, trx.ID, domain.ErrCodeInvalidPayload,
-				"kuantitas item transaksi harus > 0 dan harga >= 0", false)
+				"kuantitas item transaksi harus > 0 serta harga dan diskon >= 0", false)
 			continue
 		}
 
@@ -418,11 +536,38 @@ func (s *posSyncService) syncTransactions(ctx context.Context, businessID, outle
 				return nil // duplikat — idempotensi
 			}
 
+			var verifiedPromos []*domain.TransactionPromo
+			var promoEvents []*domain.SecurityEvent
+			if s.promoRepo != nil {
+				verifier := NewPromoVerifier(s.promoRepo, s.pkgRepo, s.promoRevRepo, s.productRepo)
+				var vErr error
+				verifiedPromos, promoEvents, vErr = verifier.VerifyTransaction(txCtx, businessID, outletID, trx)
+				if vErr != nil {
+					return vErr
+				}
+			}
+			// Hindari GORM menyisipkan klaim klien mentah; gunakan verifiedPromos via txPromoRepo.
+			clientPromos := trx.Promos
+			trx.Promos = nil
+
 			if err := s.posRepo.SaveTransaction(txCtx, trx); err != nil {
+				trx.Promos = clientPromos
 				return err
 			}
 			if err := s.persistTenders(txCtx, trx, payments); err != nil {
 				return err
+			}
+			if s.txPromoRepo != nil && len(verifiedPromos) > 0 {
+				if err := s.txPromoRepo.SaveBatch(txCtx, verifiedPromos); err != nil {
+					return err
+				}
+			}
+			if s.securityEventRepo != nil && len(promoEvents) > 0 {
+				for _, ev := range promoEvents {
+					if err := s.securityEventRepo.Save(txCtx, ev); err != nil {
+						return err
+					}
+				}
 			}
 
 			if trx.Status == domain.TxStatusCompleted {
@@ -637,6 +782,7 @@ func (s *posSyncService) syncVoidLogs(ctx context.Context, businessID, outletID 
 				}
 			}
 		}
+		log.ReviewStatus = domain.NormalizeReviewStatus(log.ReviewStatus, log.AuthorizedBy != nil && *log.AuthorizedBy != "")
 		err := s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
 			return s.voidLogRepo.Save(txCtx, log)
 		})
@@ -707,6 +853,7 @@ func (s *posSyncService) syncSecurityEvents(ctx context.Context, businessID, out
 			resp.AddError(domain.EntitySecurityEvent, event.ID, domain.ErrCodeInvalidPayload, err.Error(), false)
 			continue
 		}
+		event.ReviewStatus = domain.NormalizeReviewStatus(event.ReviewStatus, false)
 		err := s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
 			return s.securityEventRepo.Save(txCtx, event)
 		})

@@ -92,6 +92,16 @@ func (m *MockBusinessLoginRepository) UpdatePassword(_ context.Context, _, _ str
 	return nil
 }
 
+func (m *MockBusinessLoginRepository) MarkTourCompleted(_ context.Context, id string) error {
+	for _, b := range m.businesses {
+		if b.ID == id && b.TourCompletedAt == nil {
+			now := time.Now()
+			b.TourCompletedAt = &now
+		}
+	}
+	return nil
+}
+
 func newLoginTestSvc(repo domain.BusinessRepository) (domain.BusinessService, *handler.BusinessHandler, *http.ServeMux, token.TokenMaker) {
 	tokenMaker, _ := token.NewPasetoMaker("01234567890123456789012345678901")
 	txManager := database.NewMockTransactionManager()
@@ -102,6 +112,7 @@ func newLoginTestSvc(repo domain.BusinessRepository) (domain.BusinessService, *h
 	mux.HandleFunc("GET /v1/auth/business/oauth/google", h.GoogleOAuthRedirect)
 	mux.HandleFunc("GET /v1/auth/business/oauth/google/callback", h.GoogleOAuthCallback)
 	mux.HandleFunc("GET /v1/auth/business/me", middleware.AuthMiddleware(tokenMaker)(h.GetMe))
+	mux.HandleFunc("POST /v1/auth/business/tour-complete", middleware.AuthMiddleware(tokenMaker)(h.CompleteTour))
 	return svc, h, mux, tokenMaker
 }
 
@@ -307,4 +318,39 @@ func TestFeatureBusinessGetMe(t *testing.T) {
 			t.Fatalf("expected 401, got %d", rr.Code)
 		}
 	})
+}
+
+func TestFeatureBusinessCompleteTour(t *testing.T) {
+	repo := &MockBusinessLoginRepository{}
+	_, _, mux, tokenMaker := newLoginTestSvc(repo)
+
+	repo.businesses = append(repo.businesses, &domain.Business{
+		ID:        "b-123",
+		Email:     "owner@example.com",
+		Name:      "Warung Kopi",
+		OwnerName: "Budi",
+	})
+
+	tok, _ := tokenMaker.CreateToken(token.Payload{
+		ID:    "b-123",
+		Email: "owner@example.com",
+		Type:  "access",
+	}, time.Hour)
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/auth/business/tour-complete", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	var resp struct {
+		Data domain.Business `json:"data"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &resp)
+	if resp.Data.TourCompletedAt == nil {
+		t.Fatal("expected tour_completed_at to be populated")
+	}
 }
