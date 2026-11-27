@@ -39,7 +39,7 @@ export default function BackupsPage() {
   const [targetType, setTargetType] = useState<"ALL" | "LANDLORD" | "TENANT">("ALL");
   const [tenantId, setTenantId] = useState("");
   const [backupMode, setBackupMode] = useState<"FULL" | "TABLES" | "FULL_AND_TABLES">("FULL_AND_TABLES");
-  const [storageProvider, setStorageProvider] = useState<"LOCAL" | "GDRIVE" | "BOTH">("BOTH");
+  const [storageProvider, setStorageProvider] = useState<"LOCAL" | "GDRIVE" | "BOTH">("LOCAL");
 
   // Query: Backup Jobs
   const {
@@ -301,7 +301,7 @@ export default function BackupsPage() {
                   <TD>
                     {getStatusBadge(job.status)}
                     {job.error_message && (
-                      <p className="text-[10px] text-danger max-w-xs truncate mt-1" title={job.error_message}>
+                      <p className="text-[10px] text-danger max-w-md whitespace-normal break-words mt-1">
                         {job.error_message}
                       </p>
                     )}
@@ -475,7 +475,7 @@ export default function BackupsPage() {
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setTargetType(t.id as any)}
+                      onClick={() => setTargetType(t.id as "ALL" | "LANDLORD" | "TENANT")}
                       className={cn(
                         "py-2 px-3 rounded-lg text-xs font-medium border text-center transition cursor-pointer",
                         targetType === t.id
@@ -493,12 +493,12 @@ export default function BackupsPage() {
               {targetType === "TENANT" && (
                 <div>
                   <label className="block text-xs font-semibold text-fg mb-1.5">
-                    Tenant Business ID (UUID)
+                    Business ID / Serial Bisnis
                   </label>
                   <Input
                     type="text"
                     required
-                    placeholder="Contoh: c1234567-89ab-cdef-0123-456789abcdef"
+                    placeholder="Contoh: K7M2P9X4 atau BIZ-001"
                     value={tenantId}
                     onChange={(e) => setTenantId(e.target.value)}
                     className="font-mono"
@@ -523,7 +523,7 @@ export default function BackupsPage() {
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => setBackupMode(m.id as any)}
+                      onClick={() => setBackupMode(m.id as "FULL" | "TABLES" | "FULL_AND_TABLES")}
                       className={cn(
                         "p-2.5 rounded-lg text-left border transition cursor-pointer",
                         backupMode === m.id
@@ -556,7 +556,7 @@ export default function BackupsPage() {
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => setStorageProvider(p.id as any)}
+                        onClick={() => setStorageProvider(p.id as "LOCAL" | "GDRIVE" | "BOTH")}
                         className={cn(
                           "py-2.5 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer",
                           storageProvider === p.id
