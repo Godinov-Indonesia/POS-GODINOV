@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation'
 import * as React from 'react'
 
 import { SpotlightTour, type TourStep } from '@/components/ui/spotlight-tour'
+import { recordSpotlightTrigger } from '@/features/admin/tour/tour-gate'
 import { SUB_TOURS, resolveRouteTour } from '@/features/admin/tour/tour-registry'
 import { useSessionStore } from '@/lib/auth/session-store'
 
@@ -28,6 +29,8 @@ function markTourSeen(businessId: string, tourKey: string): void {
 }
 
 type TourContextValue = {
+  /** True bila spotlight tour shell maupun halaman sedang aktif tampil. */
+  isAnyTourOpen: boolean
   /** Daftarkan sub-tour (tab / dialog / sheet) yang tampil pertama kali. */
   triggerSubTour: (subKey: string) => void
   /** Putar ulang tour halaman aktif (dipicu tombol kompas di header). */
@@ -35,6 +38,7 @@ type TourContextValue = {
 }
 
 const TourContext = React.createContext<TourContextValue>({
+  isAnyTourOpen: false,
   triggerSubTour: () => undefined,
   startActiveTour: () => undefined,
 })
@@ -62,7 +66,9 @@ export function PageTourController({
   onStartShellTour: () => void
 }) {
   const pathname = usePathname()
-  const businessId = useSessionStore((s) => s.business?.id ?? null)
+  const business = useSessionStore((s) => s.business)
+  const businessId = business?.id ?? null
+  const tourCompletedAt = business?.tour_completed_at ?? null
 
   const [activeKey, setActiveKey] = React.useState<string | null>(null)
   const [steps, setSteps] = React.useState<TourStep[]>([])
@@ -84,9 +90,10 @@ export function PageTourController({
       setActiveKey(tourKey)
       setSteps(visibleSteps)
       setStepIndex(0)
+      recordSpotlightTrigger(businessId, tourCompletedAt)
       return true
     },
-    [businessId, isShellTourOpen],
+    [businessId, tourCompletedAt, isShellTourOpen],
   )
 
   // Auto-trigger tour halaman saat masuk rute pertama kali (tunggu shell tour & async DOM selesai)
@@ -150,16 +157,19 @@ export function PageTourController({
     onStartShellTour()
   }, [pathname, startStepsIfReady, onStartShellTour])
 
+  const isPageTourOpen = Boolean(activeKey && steps.length > 0 && !isShellTourOpen)
+  const isAnyTourOpen = isShellTourOpen || isPageTourOpen
+
   const value = React.useMemo<TourContextValue>(
-    () => ({ triggerSubTour, startActiveTour }),
-    [triggerSubTour, startActiveTour],
+    () => ({ isAnyTourOpen, triggerSubTour, startActiveTour }),
+    [isAnyTourOpen, triggerSubTour, startActiveTour],
   )
 
   return (
     <TourContext.Provider value={value}>
       {children}
       <SpotlightTour
-        open={Boolean(activeKey && steps.length > 0 && !isShellTourOpen)}
+        open={isPageTourOpen}
         steps={steps}
         stepIndex={stepIndex}
         onStepChange={setStepIndex}

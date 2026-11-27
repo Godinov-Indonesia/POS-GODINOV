@@ -156,6 +156,12 @@ export function hardLogout(reason: ClearReason): void {
   }
   if (typeof sessionStorage !== 'undefined') {
     sessionStorage.removeItem('campaign_popup_session_seen')
+    const deferKeys: string[] = []
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const k = sessionStorage.key(i)
+      if (k?.startsWith('godinov.admin.popup-defer.')) deferKeys.push(k)
+    }
+    for (const k of deferKeys) sessionStorage.removeItem(k)
   }
 
   if (typeof window !== 'undefined') {

@@ -7,6 +7,7 @@ import { exchangeGoogleOAuthCode } from '@/lib/api/endpoints/auth'
 import { listOutlets } from '@/lib/api/endpoints/outlets'
 import { scheduleProactiveRefresh } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
+import { clearPopupDeferFlags } from '@/features/admin/tour/tour-gate'
 import { queryKeys } from '@/lib/query/keys'
 import { queryClient } from '@/lib/query/query-client'
 import type { AuthResponse } from '@/lib/types/api'
@@ -31,6 +32,7 @@ export function OAuthCallbackHandler() {
     let active = true
 
     const completeLogin = async (payload: AuthResponse) => {
+      clearPopupDeferFlags()
       queryClient.clear()
       useSessionStore.getState().setSession(payload)
       const expiry = useSessionStore.getState().accessTokenExpiry

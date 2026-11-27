@@ -3,8 +3,11 @@
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Clock, ExternalLink, X } from 'lucide-react'
+import { useTour } from '@/features/admin/tour/PageTourController'
+import { canShowCampaignPopup } from '@/features/admin/tour/tour-gate'
 import { getCampaigns, recordCampaignClick } from '@/lib/api/endpoints/campaigns'
 import { getSubscription } from '@/lib/api/endpoints/subscription'
+import { useSessionStore } from '@/lib/auth/session-store'
 import type { SaaSCampaign } from '@/lib/types/api'
 
 const COOKIE_NAME = 'campaign_popup_seen_until'
@@ -34,6 +37,10 @@ function setCookie(name: string, value: string, maxAgeSeconds: number): void {
  * - Menghitung mundur waktu skip delay dan otomatis tertutup sendiri saat waktu habis.
  */
 export function CampaignPopup() {
+  const { isAnyTourOpen } = useTour()
+  const business = useSessionStore((s) => s.business)
+  const popupAllowed = canShowCampaignPopup(business?.id, business?.tour_completed_at)
+
   const [visible, setVisible] = React.useState<SaaSCampaign | null>(null)
   const [countdown, setCountdown] = React.useState<number>(10)
   const [totalSeconds, setTotalSeconds] = React.useState<number>(10)
@@ -53,11 +60,11 @@ export function CampaignPopup() {
     queryFn: () => getCampaigns(),
     staleTime: 2 * 60 * 1000,
     retry: false,
-    enabled: !noAds,
+    enabled: !noAds && popupAllowed && !isAnyTourOpen,
   })
 
   React.useEffect(() => {
-    if (noAds || campaigns.length === 0) return
+    if (noAds || !popupAllowed || isAnyTourOpen || campaigns.length === 0) return
 
     const popups = campaigns.filter(
       (c) => c.format === 'POPUP_MODAL' && c.is_active
@@ -102,7 +109,7 @@ export function CampaignPopup() {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
     }
-  }, [campaigns, noAds])
+  }, [campaigns, noAds, popupAllowed, isAnyTourOpen])
 
   const dismiss = React.useCallback(() => {
     if (visible) {
@@ -120,7 +127,7 @@ export function CampaignPopup() {
 
   // Countdown interval ketika popup aktif — otomatis tertutup saat waktu habis
   React.useEffect(() => {
-    if (!visible) return
+    if (!visible || isAnyTourOpen || !popupAllowed) return
 
     const interval = setInterval(() => {
       setCountdown((prev) => {
@@ -143,7 +150,7 @@ export function CampaignPopup() {
       clearInterval(interval)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [visible, dismiss])
+  }, [visible, dismiss, isAnyTourOpen, popupAllowed])
 
   const handleAction = () => {
     if (!visible) return
@@ -158,7 +165,7 @@ export function CampaignPopup() {
     dismiss()
   }
 
-  if (!visible) return null
+  if (!visible || isAnyTourOpen || !popupAllowed) return null
 
   const progressPercent = Math.max(0, Math.min(100, (countdown / totalSeconds) * 100))
 

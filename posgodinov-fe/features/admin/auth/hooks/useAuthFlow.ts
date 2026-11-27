@@ -7,6 +7,7 @@ import { loginBusiness, registerBusiness } from '@/lib/api/endpoints/auth'
 import { listOutlets } from '@/lib/api/endpoints/outlets'
 import { scheduleProactiveRefresh } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
+import { clearPopupDeferFlags } from '@/features/admin/tour/tour-gate'
 import { queryClient } from '@/lib/query/query-client'
 import { queryKeys } from '@/lib/query/keys'
 import type { AuthResponse, LoginRequest, Outlet, RegisterRequest } from '@/lib/types/api'
@@ -26,6 +27,7 @@ export type PostAuthDestination =
   | { kind: 'choose-outlet'; outlets: Outlet[] }
 
 function persistSession(payload: AuthResponse): void {
+  clearPopupDeferFlags()
   queryClient.clear()
   useSessionStore.getState().setSession(payload)
   // Backend tidak mengirim masa berlaku; `setSession` menghitungnya dari jam

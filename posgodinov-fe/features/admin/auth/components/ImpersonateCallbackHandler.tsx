@@ -5,6 +5,7 @@ import * as React from 'react'
 
 import { scheduleProactiveRefresh } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
+import { clearPopupDeferFlags } from '@/features/admin/tour/tour-gate'
 import { listOutlets } from '@/lib/api/endpoints/outlets'
 import { BASE_URL } from '@/lib/api/http'
 import { queryClient } from '@/lib/query/query-client'
@@ -79,6 +80,7 @@ export function ImpersonateCallbackHandler() {
       }
 
       // Simpan sesi (bersihkan cache React Query dari sesi/bisnis sebelumnya)
+      clearPopupDeferFlags()
       queryClient.clear()
       useSessionStore.getState().setSession(payload)
       // Masa berlaku impersonasi 30 menit

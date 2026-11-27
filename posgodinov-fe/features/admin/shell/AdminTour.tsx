@@ -3,6 +3,7 @@
 import * as React from 'react'
 
 import { SpotlightTour, type TourStep } from '@/components/ui/spotlight-tour'
+import { recordSpotlightTrigger } from '@/features/admin/tour/tour-gate'
 import { ADMIN_SHELL_TOUR_STEPS } from '@/features/admin/tour/tour-registry'
 import { completeBusinessTour, getBusinessMe } from '@/lib/api/endpoints/auth'
 import { useSessionStore } from '@/lib/auth/session-store'
@@ -80,10 +81,15 @@ export function AdminTour({
   }, [status, business, setBusiness])
 
   const isOpen = manualOpen || autoOpen
+  const wasOpenRef = React.useRef(false)
 
   React.useEffect(() => {
     onOpenStateChange?.(isOpen)
-  }, [isOpen, onOpenStateChange])
+    if (isOpen && !wasOpenRef.current && business?.id) {
+      recordSpotlightTrigger(business.id, business.tour_completed_at)
+    }
+    wasOpenRef.current = isOpen
+  }, [isOpen, onOpenStateChange, business?.id, business?.tour_completed_at])
 
   // Reset indeks ke langkah pertama setiap kali tour dibuka ulang secara manual
   React.useEffect(() => {
