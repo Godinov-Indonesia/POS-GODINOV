@@ -191,7 +191,7 @@ export function DashboardCharts({
 
     for (const t of completed) {
       for (const item of t.items) {
-        const catId = productCategoryMap.get(item.product_id) || 'uncategorized'
+        const catId = (item.product_id ? productCategoryMap.get(item.product_id) : null) || 'uncategorized'
         const catName =
           catId === 'uncategorized'
             ? 'Tanpa Kategori'

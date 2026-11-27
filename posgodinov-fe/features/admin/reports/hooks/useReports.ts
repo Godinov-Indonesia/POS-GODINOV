@@ -1,6 +1,6 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as React from 'react'
 
 import {
@@ -8,6 +8,8 @@ import {
   getShiftDetail,
   listShiftReconciliation,
   listTransactionReport,
+  reviewShiftEvent,
+  type ReviewShiftEventInput,
 } from '@/lib/api/endpoints/reports'
 import { queryKeys } from '@/lib/query/keys'
 import { isRangeWithinLimit, lastNDays, type DateRange } from '@/lib/time'
@@ -60,5 +62,18 @@ export function useShiftDetail(outletId: string | null, shiftId: string | null) 
     queryKey: queryKeys.reportShiftDetail(outletId ?? '', shiftId ?? ''),
     queryFn: () => getShiftDetail(outletId!, shiftId!),
     enabled: Boolean(outletId && shiftId),
+  })
+}
+
+export function useReviewShiftEvent(outletId: string, shiftId: string | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: ReviewShiftEventInput) => reviewShiftEvent(outletId, shiftId!, input),
+    onSuccess: (updatedDetail) => {
+      if (shiftId) {
+        queryClient.setQueryData(queryKeys.reportShiftDetail(outletId, shiftId), updatedDetail)
+      }
+      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
+    },
   })
 }

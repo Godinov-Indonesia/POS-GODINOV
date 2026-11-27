@@ -58,6 +58,7 @@ export type SessionState = {
 export type SessionActions = {
   setSession(payload: AuthResponse): void
   setAccessToken(token: string, expiry: number): void
+  setBusiness(business: Business): void
   setStatus(status: SessionStatus): void
   setActiveOutlet(outletId: OutletId | null): void
   clear(reason: ClearReason): void
@@ -171,6 +172,8 @@ export const useSessionStore = create<SessionState & SessionActions>()(
       // sehingga refreshTokenExpiry sengaja TIDAK ikut diperpanjang.
       setAccessToken: (token, expiry) =>
         set({ accessToken: token, accessTokenExpiry: expiry, status: 'authenticated' }),
+
+      setBusiness: (business) => set({ business }),
 
       setStatus: (status) => set({ status }),
 

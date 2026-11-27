@@ -9,6 +9,7 @@ import { CampaignBanner } from '@/features/admin/campaigns/CampaignBanner'
 import { CampaignPopup } from '@/features/admin/campaigns/CampaignPopup'
 import { AdminHeader } from '@/features/admin/shell/AdminHeader'
 import { AdminSidebar } from '@/features/admin/shell/AdminSidebar'
+import { AdminTour } from '@/features/admin/shell/AdminTour'
 import { CustomerServiceWidget } from '@/features/admin/shell/CustomerServiceWidget'
 import { useSessionStore } from '@/lib/auth/session-store'
 
@@ -28,6 +29,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   // Drawer overlay (mobile/tablet < 1024px) — ditutup secara default.
   const [isMobileOpen, setIsMobileOpen] = React.useState(false)
+  const [tourOpen, setTourOpen] = React.useState(false)
   // Rail ikon (desktop ≥ 1024px) — dipertahankan lintas sesi via localStorage,
   // sidebar tidak pernah disembunyikan total agar jejak navigasi tetap ada.
   // Lazy initializer (bukan effect) dipakai karena bagian markup yang
@@ -76,7 +78,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <CampaignBanner />
 
       {/* 2. Navbar membentang penuh hingga ujung kiri paling awal */}
-      <AdminHeader isMobileOpen={isMobileOpen} onToggleMobile={toggleMobileSidebar} />
+      <AdminHeader
+        isMobileOpen={isMobileOpen}
+        onToggleMobile={toggleMobileSidebar}
+        onStartTour={() => setTourOpen(true)}
+      />
 
       {/* 3. Sidebar dan area konten berada tepat di bawah navbar */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -92,6 +98,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <CampaignPopup />
         <CustomerServiceWidget />
       </div>
+
+      <AdminTour
+        manualOpen={tourOpen}
+        onManualClose={() => setTourOpen(false)}
+        onSetMobileSidebar={setIsMobileOpen}
+      />
     </div>
   )
 }

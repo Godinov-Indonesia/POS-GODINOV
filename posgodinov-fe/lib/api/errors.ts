@@ -21,14 +21,24 @@ export class PosApiError extends Error {
     this.name = 'PosApiError'
   }
 
-  /** `"akses ditolak: outlet ini bukan milik bisnis Anda"` — datang sebagai `400`. */
+  /** `"akses ditolak: outlet ini bukan milik bisnis Anda"` atau status 403. */
   get isAccessDenied(): boolean {
-    return this.message.includes('akses ditolak')
+    return this.statusCode === 403 || this.message.includes('akses ditolak')
   }
 
-  /** `"produk tidak ditemukan"`, `"outlet tidak ditemukan"` — datang sebagai `400`. */
+  /** Fitur dibatasi oleh paket langganan (`PLAN_LIMIT_EXCEEDED`). */
+  get isPlanRestricted(): boolean {
+    return this.statusCode === 403 && this.fieldErrors?.code === 'PLAN_LIMIT_EXCEEDED'
+  }
+
+  /** Konflik unik (mis. kode promo duplikat). */
+  get isConflict(): boolean {
+    return this.statusCode === 409
+  }
+
+  /** `"produk tidak ditemukan"`, `"outlet tidak ditemukan"` atau status 404. */
   get isNotFound(): boolean {
-    return this.message.includes('tidak ditemukan')
+    return this.statusCode === 404 || this.message.includes('tidak ditemukan')
   }
 
   /** Token hilang / tidak valid / salah jenis — satu-satunya `401` dari middleware. */

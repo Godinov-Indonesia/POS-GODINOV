@@ -8,6 +8,7 @@
 import { request } from '@/lib/api/http'
 import type {
   AuthResponse,
+  Business,
   DeviceBindRequest,
   DeviceBindResponse,
   LoginRequest,
@@ -66,4 +67,15 @@ export const resetPassword = (body: {
     body: JSON.stringify(body),
     raw: true,
     auth: 'none',
+  })
+
+/** `GET /v1/auth/business/me` — profil bisnis terbaru (termasuk `tour_completed_at`). */
+export const getBusinessMe = (): Promise<Business> =>
+  request<Business>('/v1/auth/business/me', { auth: 'access' })
+
+/** `POST /v1/auth/business/tour-complete` — tandai tour onboarding selesai di backend. */
+export const completeBusinessTour = (): Promise<Business> =>
+  request<Business>('/v1/auth/business/tour-complete', {
+    method: 'POST',
+    auth: 'access',
   })

@@ -1,7 +1,7 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { Crown, LogOut, Menu, Sparkles, X } from 'lucide-react'
+import { Compass, Crown, LogOut, Menu, Sparkles, X } from 'lucide-react'
 import Link from 'next/link'
 import * as React from 'react'
 
@@ -24,9 +24,11 @@ function getInitials(name?: string | null): string {
 export function AdminHeader({
   isMobileOpen = false,
   onToggleMobile,
+  onStartTour,
 }: {
   isMobileOpen?: boolean
   onToggleMobile?: () => void
+  onStartTour?: () => void
 }) {
   const business = useSessionStore((s) => s.business)
 
@@ -76,13 +78,29 @@ export function AdminHeader({
       <div className="h-8 w-px shrink-0 bg-border" aria-hidden="true" />
 
       {/* Zona 3: Konteks kerja aktif — outlet mana yang sedang dilihat. */}
-      <OutletSwitcher />
+      <div data-tour="outlet-switcher">
+        <OutletSwitcher />
+      </div>
 
       {/* Zona 4: Akun — didorong penuh ke kanan, dipisah separator agar
           tidak tercampur visual dengan konteks outlet di sebelahnya. */}
       <div className="ml-auto flex items-center gap-3">
+        {onStartTour ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Mulai panduan tour"
+            title="Panduan tour dashboard"
+            onClick={onStartTour}
+          >
+            <Compass className="size-5 text-fg-muted" aria-hidden="true" />
+          </Button>
+        ) : null}
+
         <Link
           href="/admin/subscription"
+          data-tour="header-subscription"
           className={
             isPaidPlan
               ? 'inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-subtle px-3 py-1.5 text-pos-xs font-semibold text-accent transition-colors hover:bg-accent/15'

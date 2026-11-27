@@ -1,3 +1,4 @@
+import type { PackageFilterParams, PromoFilterParams } from '@/lib/types/api'
 import type { DateRange } from '@/lib/time'
 
 /**
@@ -37,4 +38,12 @@ export const queryKeys = {
     [...queryKeys.outletScope(o), 'so-forms', status ?? 'all'] as const,
   soFormDetail: (o: string, formId: string) =>
     [...queryKeys.outletScope(o), 'so-forms', 'detail', formId] as const,
+
+  subscription: () => ['subscription'] as const,
+  promos: (filter?: PromoFilterParams) => ['promos', filter ?? {}] as const,
+  promoDetail: (id: string) => ['promos', 'detail', id] as const,
+  promoRevisions: (id: string) => ['promos', 'revisions', id] as const,
+  promoPackages: (filter?: PackageFilterParams) => ['promo-packages', filter ?? {}] as const,
+  promoPackageDetail: (id: string) => ['promo-packages', 'detail', id] as const,
+  promoPackageRevisions: (id: string) => ['promo-packages', 'revisions', id] as const,
 } as const

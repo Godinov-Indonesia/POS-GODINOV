@@ -16,6 +16,7 @@ import { PosApiError } from '@/lib/api/errors'
 import { request, requestList, type RequestOptions } from '@/lib/api/http'
 import { refreshAccessToken } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
+import type { ApiPaginatedEnvelope } from '@/lib/types/api'
 
 /**
  * Membaca `business.id` dari session store dan melempar bila tidak ada.
@@ -87,6 +88,28 @@ export function adminRequest<T>(path: string, opts: RequestOptions = {}): Promis
  */
 export function adminRequestList<T>(path: string, opts: RequestOptions = {}): Promise<T[]> {
   return withRetryOn401(path, withBusinessId(opts), (o) => requestList<T>(path, o))
+}
+
+export type PaginatedResult<T> = {
+  items: T[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export async function adminRequestPaginated<T>(
+  path: string,
+  opts: RequestOptions = {},
+): Promise<PaginatedResult<T>> {
+  const res = await withRetryOn401(path, withBusinessId(opts), (o) =>
+    request<ApiPaginatedEnvelope<T[] | null>>(path, { ...o, raw: true }),
+  )
+  return {
+    items: res?.data ?? [],
+    total: res?.meta?.total ?? 0,
+    limit: res?.meta?.limit ?? 20,
+    offset: res?.meta?.offset ?? 0,
+  }
 }
 
 /** Endpoint `/bulk` mengirim ARRAY TELANJANG, bukan objek berpembungkus ([03 §5.2]). */

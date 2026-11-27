@@ -58,6 +58,7 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
 
   const allRows = data ?? []
   const flaggedCount = allRows.filter((r) => r.flagged).length
+  const totalPendingReview = allRows.reduce((acc, r) => acc + r.pendingReviewCount, 0)
   const displayRows = onlyFlagged ? allRows.filter((r) => r.flagged) : allRows
 
   return (
@@ -87,6 +88,12 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
       {!isRangeWithinLimit(range) ? (
         <Banner tone="warning" title="Rentang terlalu panjang">
           Persempit rentang menjadi maksimal 7 hari.
+        </Banner>
+      ) : null}
+
+      {totalPendingReview > 0 ? (
+        <Banner tone="warning" title={`${totalPendingReview} kejadian kasir menunggu review asinkron`}>
+          Terdapat Void, Retur, atau Override kasir tanpa supervisor di toko. Klik Rincian shift untuk menyetujui atau menolak (penolakan retur otomatis menghitung ulang selisih kas menjadi minus).
         </Banner>
       ) : null}
 
@@ -198,6 +205,10 @@ function ReconciliationRow({
           ) : (
             <Badge tone="success">Dalam ambang</Badge>
           )}
+
+          {row.pendingReviewCount > 0 ? (
+            <Badge tone="warning">Review Asinkron ({row.pendingReviewCount})</Badge>
+          ) : null}
 
           {!row.blindClose ? (
             <Badge tone="warning">

@@ -2,16 +2,24 @@
 
 import { useQuery } from '@tanstack/react-query'
 import {
+  ArrowLeft,
   Check,
   ClipboardCheck,
   Copy,
   Download,
   Info,
+  KeyRound,
+  Link2,
+  Lock,
   MonitorSmartphone,
+  RefreshCw,
   ShieldAlert,
+  Wifi,
 } from 'lucide-react'
+import Link from 'next/link'
 import * as React from 'react'
 
+import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Banner, Skeleton } from '@/components/ui/feedback'
@@ -36,15 +44,12 @@ async function fetchPublicLanding(): Promise<PublicLandingData> {
 }
 
 /**
- * D-06 Info Provisioning Perangkat — docs/04 §B.1 & §B.2.
- *
- * `serial_business` dan `serial_tenant` **wajib** ditampilkan di sini: teknisi
- * membutuhkan keduanya untuk device binding, dan tidak ada endpoint lain yang
- * menyediakannya. `serial_business` hanya dikembalikan saat register/login,
- * sehingga nilainya diambil dari `sessionStore`, bukan dari request baru.
- *
- * Dilengkapi dengan langkah unduh aplikasi APK POS/SO agar teknisi/pemilik
- * dapat mengunduh langsung di halaman pemasangan outlet.
+ * D-06 Info Pemasangan Perangkat — selaras alur Android POS native (`posgodinov-android`)
+ * dan Stock Opname (`posgodinov-so`):
+ * 1. Unduh & Instal APK (Android 7.0+ / minSdk 24)
+ * 2. Aktivasi Lisensi (`Key App`: Serial Key 8–24 karakter + Uji Koneksi)
+ * 3. Tautkan Perangkat (`Serial Business` + `Serial Outlet` + `Password Business`)
+ * 4. Welcome Sync & Login Kasir (PIN 4–6 digit + Kas Awal)
  */
 export function ProvisioningCard({ outletId }: { outletId: string }) {
   const { data: outlets, isPending } = useOutlets()
@@ -60,8 +65,10 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
 
   const posUrl = landingData?.settings?.apk_pos_url ?? ''
   const soUrl = landingData?.settings?.apk_so_url ?? ''
+  const serialBusiness = business?.serial_business ?? '—'
+  const serialOutlet = outlet?.serial_tenant || outlet?.serial_outlet || '—'
 
-  if (isPending) return <Skeleton className="h-64 w-full max-w-2xl" />
+  if (isPending) return <Skeleton className="h-72 w-full max-w-4xl" />
 
   if (!outlet) {
     return (
@@ -72,161 +79,298 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
   }
 
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
-      <PageHeader
-        title="Info Pemasangan Perangkat"
-        description={`Panduan dan kredensial untuk menghubungkan perangkat kasir ke outlet ${outlet.name}.`}
-      />
+    <div className="flex max-w-4xl flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <Link
+          href="/admin/outlets"
+          className="inline-flex w-fit items-center gap-1.5 text-pos-xs font-medium text-fg-muted hover:text-fg"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Kembali ke Daftar Outlet
+        </Link>
 
-      {/* Langkah 1: Unduh Aplikasi Android */}
-      <Card>
+        <PageHeader
+          title="Info Pemasangan Perangkat"
+          description={`Panduan instalasi dan kredensial penautan untuk outlet ${outlet.name}.`}
+          action={
+            <Badge tone="neutral" className="font-mono">
+              ID Outlet: {outlet.id}
+            </Badge>
+          }
+        />
+      </div>
+
+      {/* Ringkasan Kredensial Cepat — hanya 2 serial yang disalin ke form Tautkan Perangkat */}
+      <Card className="border-accent/30 bg-accent-subtle/30">
         <CardHeader>
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-6 items-center justify-center rounded-full bg-accent text-pos-xs font-bold text-fg-inverse">
-              1
-            </span>
-            <CardTitle>Unduh Aplikasi Android</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2">
+              <Link2 className="size-5 text-accent" aria-hidden="true" />
+              Kredensial Penautan Perangkat
+            </CardTitle>
+            <Badge tone="info">Dipakai di Langkah 3</Badge>
           </div>
           <CardDescription>
-            Download dan instal aplikasi POS Godinov di perangkat Android kasir atau tim inventaris outlet ini.
+            Salin <strong>Serial Business</strong> dan <strong>Serial Outlet</strong> berikut ke layar{' '}
+            <strong>Tautkan Perangkat</strong> di aplikasi Android, lalu masukkan kata sandi akun pemilik bisnis.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <CopyRow label="1. Serial Business" value={serialBusiness} />
+          <CopyRow label="2. Serial Outlet" value={serialOutlet} />
+          <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3">
+            <div className="flex min-w-0 flex-col">
+              <span className="text-pos-xs text-fg-muted">3. Password Business</span>
+              <span className="text-pos-sm font-medium text-fg">Kata sandi login akun ini</span>
+            </div>
+            <Lock className="ml-auto size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Stepper 4 Langkah Pemasangan sesuai UI Android */}
+      <div className="flex flex-col gap-4">
+        {/* Langkah 1: Unduh & Instal APK */}
+        <StepCard
+          step={1}
+          title="Unduh & Instal Aplikasi Android"
+          description="Pilih aplikasi sesuai peran terminal (Android 7.0 / API 24 ke atas)."
+        >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {/* App Kasir (POS) */}
-            <div className="flex flex-col justify-between rounded-lg border border-border bg-bg-muted p-4">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-accent-subtle text-accent">
-                    <MonitorSmartphone className="size-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3 className="text-pos-sm font-semibold text-fg">App Kasir (POS)</h3>
-                    <p className="text-pos-xs text-fg-muted">Petugas kasir &amp; meja transaksi</p>
-                  </div>
-                </div>
-                <p className="text-pos-xs text-fg-subtle">
-                  Transaksi penjualan, cetak struk, dan rekonsiliasi shift kasir.
-                </p>
-              </div>
+            <ApkAppCard
+              icon={MonitorSmartphone}
+              iconWrapClass="bg-accent-subtle text-accent"
+              title="App Kasir (POS)"
+              subtitle="Tablet & HP meja kasir"
+              bullets={[
+                'Transaksi kasir, promo & paket bundling',
+                'Cetak struk thermal & mode offline',
+                'Sinkronisasi shift & stok otomatis',
+              ]}
+              url={posUrl}
+              loading={isApkLoading}
+              buttonLabel="Unduh APK Kasir"
+              buttonVariant="primary"
+            />
 
-              <div className="mt-4">
-                {isApkLoading ? (
-                  <Skeleton className="h-10 w-full" />
-                ) : posUrl ? (
-                  <a
-                    href={posUrl}
-                    download
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(
-                      buttonVariants({ variant: 'primary', size: 'sm', block: true }),
-                      'gap-2',
-                    )}
-                  >
-                    <Download className="size-4" aria-hidden="true" />
-                    Unduh APK Kasir
-                  </a>
-                ) : (
-                  <span className="inline-block text-pos-xs italic text-fg-subtle">
-                    Link download belum dikonfigurasi.
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* App Stock Opname (SO) */}
-            <div className="flex flex-col justify-between rounded-lg border border-border bg-bg-muted p-4">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-success-subtle text-success-text">
-                    <ClipboardCheck className="size-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3 className="text-pos-sm font-semibold text-fg">App Stock Opname (SO)</h3>
-                    <p className="text-pos-xs text-fg-muted">Staff gudang &amp; inventaris</p>
-                  </div>
-                </div>
-                <p className="text-pos-xs text-fg-subtle">
-                  Penghitungan stok fisik (blind opname) dan kontrol inventaris outlet.
-                </p>
-              </div>
-
-              <div className="mt-4">
-                {isApkLoading ? (
-                  <Skeleton className="h-10 w-full" />
-                ) : soUrl ? (
-                  <a
-                    href={soUrl}
-                    download
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(
-                      buttonVariants({ variant: 'neutral', size: 'sm', block: true }),
-                      'gap-2',
-                    )}
-                  >
-                    <Download className="size-4" aria-hidden="true" />
-                    Unduh APK Stock Opname
-                  </a>
-                ) : (
-                  <span className="inline-block text-pos-xs italic text-fg-subtle">
-                    Link download belum dikonfigurasi.
-                  </span>
-                )}
-              </div>
-            </div>
+            <ApkAppCard
+              icon={ClipboardCheck}
+              iconWrapClass="bg-success-subtle text-success-text"
+              title="App Stock Opname (SO)"
+              subtitle="Staff gudang & inventaris"
+              bullets={[
+                'Hitung stok fisik (blind opname)',
+                'Kontrol bahan baku per outlet',
+                'Kirim hitungan langsung ke admin',
+              ]}
+              url={soUrl}
+              loading={isApkLoading}
+              buttonLabel="Unduh APK Stock Opname"
+              buttonVariant="neutral"
+            />
           </div>
 
-          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface p-3 text-pos-xs text-fg-muted">
+          <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted p-3 text-pos-xs text-fg-muted">
             <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
             <p>
-              <strong>Petunjuk Instalasi:</strong> Format aplikasi berupa file APK. Pastikan mengaktifkan izin{' '}
-              <em>&quot;Instal aplikasi dari sumber tidak dikenal&quot;</em> pada pengaturan keamanan Android perangkat sebelum instalasi.
+              <strong>Izin Instalasi APK:</strong> Karena aplikasi berformat APK di luar Play Store,
+              aktifkan izin <em>&quot;Instal aplikasi dari sumber tidak dikenal&quot;</em> di{' '}
+              <strong>Pengaturan → Keamanan</strong> perangkat Android Anda.
             </p>
           </div>
-        </CardContent>
-      </Card>
+        </StepCard>
 
-      {/* Langkah 2: Kredensial Binding */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-6 items-center justify-center rounded-full bg-accent text-pos-xs font-bold text-fg-inverse">
-              2
-            </span>
-            <CardTitle>Kredensial Binding Perangkat</CardTitle>
+        {/* Langkah 2: Aktivasi Lisensi Key App (Khusus POS Kasir Android) */}
+        <StepCard
+          step={2}
+          title="Aktivasi Lisensi Terminal (Key App)"
+          badge={<Badge tone="info">Khusus App Kasir</Badge>}
+          description="Muncul satu kali saat App Kasir pertama kali dibuka sebelum penautan outlet."
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted p-3 text-pos-xs">
+              <KeyRound className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+              <div className="flex flex-col gap-1">
+                <span className="font-semibold text-fg">Masukkan Serial Key (8–24 karakter)</span>
+                <span className="text-fg-muted">
+                  Ketik atau tekan tombol <strong>Tempel</strong> pada kartu <strong>Key App</strong>{' '}
+                  memakai lisensi terminal dari administrator platform, lalu tekan <strong>Verifikasi</strong>.
+                </span>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted p-3 text-pos-xs">
+              <Wifi className="mt-0.5 size-4 shrink-0 text-success-text" aria-hidden="true" />
+              <div className="flex flex-col gap-1">
+                <span className="font-semibold text-fg">Uji Koneksi Server</span>
+                <span className="text-fg-muted">
+                  Gunakan tombol <strong>Uji Koneksi</strong> di pojok kanan atas layar Android untuk
+                  memastikan jaringan menjangkau server sebelum verifikasi.
+                </span>
+              </div>
+            </div>
           </div>
-          <CardDescription>
-            Buka aplikasi di perangkat kasir, pilih Hubungkan Perangkat, lalu masukkan data berikut untuk mengikat perangkat ke outlet {outlet.name}:
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <CopyRow label="Serial Business" value={business?.serial_business ?? '—'} />
-          <CopyRow label="Serial Outlet (serial_tenant)" value={outlet.serial_tenant || outlet.serial_outlet || '—'} />
-          <CopyRow label="ID Outlet" value={outlet.id} />
-        </CardContent>
-      </Card>
+          <p className="mt-2 text-pos-xs text-fg-subtle">
+            Catatan: App Stock Opname (SO) tidak memerlukan Serial Key dan langsung masuk ke Langkah 3.
+          </p>
+        </StepCard>
 
-      {/* Langkah 3: Login Kasir */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-6 items-center justify-center rounded-full bg-accent text-pos-xs font-bold text-fg-inverse">
-              3
-            </span>
-            <CardTitle>Login Staff Kasir</CardTitle>
+        {/* Langkah 3: Tautkan Perangkat */}
+        <StepCard
+          step={3}
+          title="Tautkan Perangkat ke Outlet"
+          description={`Isi kartu Tautkan Perangkat di Android untuk mengikat terminal secara permanen ke ${outlet.name}.`}
+        >
+          <ol className="list-decimal space-y-1.5 pl-4 text-pos-sm text-fg-muted">
+            <li>
+              Isi <strong className="text-fg">Serial Business</strong> (<span className="font-mono text-fg">{serialBusiness}</span>).
+            </li>
+            <li>
+              Isi <strong className="text-fg">Serial Outlet</strong> (<span className="font-mono text-fg">{serialOutlet}</span>).
+            </li>
+            <li>
+              Masukkan <strong className="text-fg">Password Business</strong> (kata sandi pemilik bisnis) lalu tekan{' '}
+              <strong className="text-fg">Tautkan</strong>.
+            </li>
+          </ol>
+        </StepCard>
+
+        {/* Langkah 4: Welcome Sync & Login Kasir */}
+        <StepCard
+          step={4}
+          title="Sinkronisasi Awal, Login Kasir & Buka Shift"
+          description="Persiapan terakhir sebelum terminal siap menerima transaksi."
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted p-3 text-pos-xs">
+              <RefreshCw className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+              <div className="flex flex-col gap-1">
+                <span className="font-semibold text-fg">1. Welcome Sync Otomatis</span>
+                <span className="text-fg-muted">
+                  Setelah tertaut, aplikasi menarik data staf, kategori, produk, promo/paket, dan
+                  konfigurasi outlet. Usap ke atas (<em>swipe up</em>) saat siap.
+                </span>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted p-3 text-pos-xs">
+              <MonitorSmartphone className="mt-0.5 size-4 shrink-0 text-success-text" aria-hidden="true" />
+              <div className="flex flex-col gap-1">
+                <span className="font-semibold text-fg">2. Login PIN &amp; Kas Awal</span>
+                <span className="text-fg-muted">
+                  Pilih nama staf, masukkan <strong>PIN 4–6 digit</strong> (menu{' '}
+                  <Link href="/admin/staff" className="text-accent underline">
+                    Staff
+                  </Link>
+                  ), lalu isi nominal <strong>Kas Awal (Petty Cash)</strong> untuk membuka shift.
+                </span>
+              </div>
+            </div>
           </div>
-          <CardDescription>
-            Setelah perangkat terhubung, kasir dapat langsung login menggunakan PIN staff kasir yang telah didaftarkan di menu Staff outlet ini.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+        </StepCard>
+      </div>
 
       <Banner tone="warning" icon={ShieldAlert} title="Keamanan Perangkat Outlet">
-        Proses penghubungan perangkat kasir memerlukan autentikasi pemilik bisnis.
-        Pastikan hanya menghubungkan perangkat resmi yang berada di bawah pengawasan Anda.
+        Pengikatan perangkat tersimpan permanen di instalasi APK dan memerlukan password pemilik
+        bisnis. Pastikan hanya menautkan perangkat resmi yang berada di bawah pengawasan Anda.
       </Banner>
+    </div>
+  )
+}
+
+function StepCard({
+  step,
+  title,
+  description,
+  badge,
+  children,
+}: {
+  step: number
+  title: string
+  description: string
+  badge?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-pos-xs font-bold text-fg-inverse">
+              {step}
+            </span>
+            <CardTitle>{title}</CardTitle>
+          </div>
+          {badge}
+        </div>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  )
+}
+
+function ApkAppCard({
+  icon: Icon,
+  iconWrapClass,
+  title,
+  subtitle,
+  bullets,
+  url,
+  loading,
+  buttonLabel,
+  buttonVariant,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  iconWrapClass: string
+  title: string
+  subtitle: string
+  bullets: string[]
+  url: string
+  loading: boolean
+  buttonLabel: string
+  buttonVariant: 'primary' | 'neutral'
+}) {
+  return (
+    <div className="flex flex-col justify-between rounded-lg border border-border bg-bg-muted p-4">
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', iconWrapClass)}>
+            <Icon className="size-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h3 className="text-pos-sm font-semibold text-fg">{title}</h3>
+            <p className="text-pos-xs text-fg-muted">{subtitle}</p>
+          </div>
+        </div>
+        <ul className="space-y-1 pl-1 text-pos-xs text-fg-muted">
+          {bullets.map((b) => (
+            <li key={b} className="flex items-center gap-2">
+              <span className="size-1 shrink-0 rounded-full bg-fg-subtle" />
+              <span>{b}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="mt-4">
+        {loading ? (
+          <Skeleton className="h-10 w-full" />
+        ) : url ? (
+          <a
+            href={url}
+            download
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(buttonVariants({ variant: buttonVariant, size: 'sm', block: true }), 'gap-2')}
+          >
+            <Download className="size-4" aria-hidden="true" />
+            {buttonLabel}
+          </a>
+        ) : (
+          <span className="inline-block text-pos-xs italic text-fg-subtle">
+            Link download belum dikonfigurasi.
+          </span>
+        )}
+      </div>
     </div>
   )
 }
@@ -240,13 +384,12 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch {
-      // Clipboard API butuh secure context; kegagalan di sini tidak fatal —
-      // nilainya tetap terlihat dan dapat disalin manual.
+      // Clipboard API butuh secure context; kegagalan di sini tidak fatal.
     }
   }
 
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-border bg-bg-muted p-3">
+    <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3">
       <div className="flex min-w-0 flex-col">
         <span className="text-pos-xs text-fg-muted">{label}</span>
         <span className="truncate font-mono text-pos-md font-semibold text-fg">{value}</span>
@@ -254,7 +397,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       <Button
         variant="ghost"
         size="icon"
-        className="ml-auto"
+        className="ml-auto shrink-0"
         onClick={copy}
         aria-label={`Salin ${label}`}
       >
@@ -267,4 +410,3 @@ function CopyRow({ label, value }: { label: string; value: string }) {
     </div>
   )
 }
-

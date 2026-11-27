@@ -4,6 +4,7 @@ import {
   Boxes,
   ClipboardCheck,
   FileBarChart,
+  Layers,
   LayoutDashboard,
   Minus,
   Package,
@@ -12,6 +13,7 @@ import {
   Plus,
   Receipt,
   Store,
+  Tag,
   Tags,
   Trash2,
   Upload,
@@ -25,7 +27,7 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils/cn'
 
-type NavItem = { href: string; label: string; icon: LucideIcon }
+type NavItem = { href: string; label: string; icon: LucideIcon; tourId?: string }
 type NavGroup = { title?: string; items: NavItem[] }
 
 /**
@@ -39,16 +41,23 @@ const NAV: NavGroup[] = [
   {
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
-      { href: '/admin/outlets', label: 'Outlet', icon: Store },
-      { href: '/admin/staff', label: 'Staff', icon: Users },
+      { href: '/admin/outlets', label: 'Outlet', icon: Store, tourId: 'nav-outlets' },
+      { href: '/admin/staff', label: 'Staff', icon: Users, tourId: 'nav-staff' },
     ],
   },
   {
     title: 'Produk',
     items: [
       { href: '/admin/categories', label: 'Kategori', icon: Tags },
-      { href: '/admin/products', label: 'Produk', icon: Package },
+      { href: '/admin/products', label: 'Produk', icon: Package, tourId: 'nav-products' },
       { href: '/admin/products/import', label: 'Impor Massal', icon: Upload },
+    ],
+  },
+  {
+    title: 'Promosi',
+    items: [
+      { href: '/admin/promos', label: 'Promo & Kupon', icon: Tag, tourId: 'nav-promos' },
+      { href: '/admin/promo-packages', label: 'Paket Bundling', icon: Layers },
     ],
   },
   {
@@ -63,7 +72,12 @@ const NAV: NavGroup[] = [
   {
     title: 'Laporan',
     items: [
-      { href: '/admin/reports/transactions', label: 'Transaksi', icon: Receipt },
+      {
+        href: '/admin/reports/transactions',
+        label: 'Transaksi',
+        icon: Receipt,
+        tourId: 'nav-reports',
+      },
       { href: '/admin/reports/shift-reconciliation', label: 'Rekonsiliasi Shift', icon: Wallet },
       { href: '/admin/reports/restock', label: 'Restock', icon: FileBarChart },
       { href: '/admin/reports/waste', label: 'Waste', icon: Trash2 },
@@ -178,6 +192,7 @@ export function AdminSidebar({
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        data-tour={item.tourId}
                         onClick={handleLinkClick}
                         aria-current={active ? 'page' : undefined}
                         title={isCollapsed ? item.label : undefined}

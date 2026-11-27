@@ -3,8 +3,10 @@
 import {
   AlertTriangle,
   Ban,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   CreditCard,
   EyeOff,
   Package,
@@ -14,6 +16,7 @@ import {
   ShieldAlert,
   Trash2,
   Wallet,
+  XCircle,
 } from 'lucide-react'
 import * as React from 'react'
 
@@ -21,13 +24,15 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { EmptyState, SkeletonTable } from '@/components/ui/feedback'
+import { Input } from '@/components/ui/input'
 import { Money } from '@/components/ui/money'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
-import { useShiftDetail } from '@/features/admin/reports/hooks/useReports'
+import { toast, toastApiError } from '@/components/ui/toaster'
+import { useReviewShiftEvent, useShiftDetail } from '@/features/admin/reports/hooks/useReports'
 import { formatDateTimeId } from '@/lib/time'
 import { cn } from '@/lib/utils/cn'
 
-type TabKey = 'transactions' | 'voids' | 'prints' | 'wastes' | 'returns'
+type TabKey = 'review' | 'transactions' | 'voids' | 'prints' | 'wastes' | 'returns'
 
 export function ShiftDetailDrawer({
   outletId,
@@ -38,16 +43,46 @@ export function ShiftDetailDrawer({
   shiftId: string | null
   onClose: () => void
 }) {
-  const [activeTab, setActiveTab] = React.useState<TabKey>('transactions')
+  const [tabOverride, setTabOverride] = React.useState<{ shiftId: string | null; tab: TabKey } | null>(null)
   const [expandedTxIds, setExpandedTxIds] = React.useState<Set<string>>(new Set())
+  const [rejectState, setRejectState] = React.useState<{
+    shiftId: string | null
+    key: string
+    reason: string
+  } | null>(null)
 
   const { data: detail, isLoading, error } = useShiftDetail(outletId, shiftId)
+  const reviewMutation = useReviewShiftEvent(outletId, shiftId)
 
-  // Reset tab saat shift berganti
-  React.useEffect(() => {
-    setActiveTab('transactions')
-    setExpandedTxIds(new Set())
-  }, [shiftId])
+  const activeTab: TabKey =
+    tabOverride?.shiftId === shiftId
+      ? tabOverride.tab
+      : detail && detail.summary.pendingReviewCount > 0
+        ? 'review'
+        : 'transactions'
+
+  const setActiveTab = (tab: TabKey) => setTabOverride({ shiftId, tab })
+  const rejectTargetKey = rejectState?.shiftId === shiftId ? rejectState.key : null
+  const rejectReason = rejectState?.shiftId === shiftId ? rejectState.reason : ''
+
+  const handleReviewDecision = async (
+    entityType: 'VOID_LOG' | 'RETURN' | 'SECURITY_EVENT',
+    entityId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    notes: string,
+  ) => {
+    try {
+      await reviewMutation.mutateAsync({ entityType, entityId, decision, notes })
+      setRejectState(null)
+      toast.success(
+        decision === 'APPROVED'
+          ? 'Kejadian kasir disetujui.'
+          : 'Kejadian ditolak; selisih kas shift dihitung ulang.',
+      )
+    } catch (err) {
+      toastApiError(err, 'Gagal menyimpan review shift')
+    }
+  }
 
   const toggleTxExpand = (txId: string) => {
     setExpandedTxIds((prev) => {
@@ -222,6 +257,13 @@ export function ShiftDetailDrawer({
             {/* ── Navigasi Tab Rincian ───────────────────────────────────── */}
             <div className="flex border-b border-border bg-surface px-4 gap-2 overflow-x-auto">
               <TabButton
+                active={activeTab === 'review'}
+                onClick={() => setActiveTab('review')}
+                icon={Clock}
+                label="Antrean Review"
+                badge={detail.summary.pendingReviewCount}
+              />
+              <TabButton
                 active={activeTab === 'transactions'}
                 onClick={() => setActiveTab('transactions')}
                 icon={Receipt}
@@ -260,6 +302,183 @@ export function ShiftDetailDrawer({
 
             {/* ── Konten Tab ────────────────────────────────────────────── */}
             <div className="p-4 flex-1">
+              {activeTab === 'review' && (
+                <div className="flex flex-col gap-3">
+                  <div className="rounded-lg border border-border bg-surface-subtle p-3 text-pos-xs text-fg-muted">
+                    Menolak sebuah <strong>Retur</strong> membatalkan pengurangan kas sah tersebut dan menghitung ulang{' '}
+                    <strong>Expected Cash</strong> sehingga selisih menjadi minus di laporan setoran kasir.
+                  </div>
+                  {[
+                    ...detail.returns.list
+                      .filter((r) => r.reviewStatus !== 'NONE' && r.reviewStatus !== 'APPROVED_LOCAL')
+                      .map((r) => ({
+                        entityType: 'RETURN' as const,
+                        id: r.id,
+                        title: `Retur ${r.refundMethod} — ${r.reason || 'Retur barang'}`,
+                        subtitle: `Transaksi asal: ${r.transactionId}`,
+                        amountMinor: r.refundAmountMinor,
+                        reviewStatus: r.reviewStatus,
+                        reviewNotes: r.reviewNotes,
+                        createdAt: r.createdAt,
+                      })),
+                    ...detail.voids.list
+                      .filter((v) => v.reviewStatus !== 'NONE' && v.reviewStatus !== 'APPROVED_LOCAL')
+                      .map((v) => ({
+                        entityType: 'VOID_LOG' as const,
+                        id: v.id,
+                        title: `Void (${v.scope}): ${v.productName || 'Pesanan'}`,
+                        subtitle: `Kasir: ${v.staffName} • ${v.quantityBefore} → ${v.quantityAfter} (${v.reasonCode})`,
+                        amountMinor: v.valueAmountMinor,
+                        reviewStatus: v.reviewStatus,
+                        reviewNotes: v.reviewNotes,
+                        createdAt: v.createdAt,
+                      })),
+                    ...detail.securityEvents
+                      .filter((se) => se.reviewStatus !== 'NONE' && se.reviewStatus !== 'APPROVED_LOCAL')
+                      .map((se) => ({
+                        entityType: 'SECURITY_EVENT' as const,
+                        id: se.id,
+                        title: `Audit Keamanan: ${se.eventType}`,
+                        subtitle: `Tingkat: ${se.severity}`,
+                        amountMinor: null as number | null,
+                        reviewStatus: se.reviewStatus,
+                        reviewNotes: se.reviewNotes,
+                        createdAt: se.createdAt,
+                      })),
+                  ].length === 0 ? (
+                    <EmptyState
+                      icon={CheckCircle2}
+                      title="Antrean review bersih"
+                      description="Tidak ada kejadian tanpa supervisor yang menunggu peninjauan pada shift ini."
+                    />
+                  ) : (
+                    <div className="flex flex-col gap-2.5">
+                      {[
+                        ...detail.returns.list
+                          .filter((r) => r.reviewStatus !== 'NONE' && r.reviewStatus !== 'APPROVED_LOCAL')
+                          .map((r) => ({
+                            entityType: 'RETURN' as const,
+                            id: r.id,
+                            title: `Retur ${r.refundMethod} — ${r.reason || 'Retur barang'}`,
+                            subtitle: `Transaksi asal: ${r.transactionId}`,
+                            amountMinor: r.refundAmountMinor,
+                            reviewStatus: r.reviewStatus,
+                            reviewNotes: r.reviewNotes,
+                            createdAt: r.createdAt,
+                          })),
+                        ...detail.voids.list
+                          .filter((v) => v.reviewStatus !== 'NONE' && v.reviewStatus !== 'APPROVED_LOCAL')
+                          .map((v) => ({
+                            entityType: 'VOID_LOG' as const,
+                            id: v.id,
+                            title: `Void (${v.scope}): ${v.productName || 'Pesanan'}`,
+                            subtitle: `Kasir: ${v.staffName} • ${v.quantityBefore} → ${v.quantityAfter} (${v.reasonCode})`,
+                            amountMinor: v.valueAmountMinor,
+                            reviewStatus: v.reviewStatus,
+                            reviewNotes: v.reviewNotes,
+                            createdAt: v.createdAt,
+                          })),
+                        ...detail.securityEvents
+                          .filter((se) => se.reviewStatus !== 'NONE' && se.reviewStatus !== 'APPROVED_LOCAL')
+                          .map((se) => ({
+                            entityType: 'SECURITY_EVENT' as const,
+                            id: se.id,
+                            title: `Audit Keamanan: ${se.eventType}`,
+                            subtitle: `Tingkat: ${se.severity}`,
+                            amountMinor: null as number | null,
+                            reviewStatus: se.reviewStatus,
+                            reviewNotes: se.reviewNotes,
+                            createdAt: se.createdAt,
+                          })),
+                      ].map((item) => {
+                        const rowKey = `${item.entityType}:${item.id}`
+                        const isRejecting = rejectTargetKey === rowKey
+                        return (
+                          <div
+                            key={rowKey}
+                            className="rounded-xl border border-border bg-surface p-3.5 flex flex-col gap-2.5"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="flex flex-col gap-0.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-semibold text-fg text-pos-sm">{item.title}</span>
+                                  <ReviewStatusBadge status={item.reviewStatus} />
+                                </div>
+                                <span className="text-pos-xs text-fg-muted">{item.subtitle}</span>
+                                <span className="text-pos-xs text-fg-subtle">{formatDateTimeId(item.createdAt)}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {item.amountMinor !== null ? (
+                                  <span className="font-semibold text-danger text-pos-sm">
+                                    <Money minor={item.amountMinor} />
+                                  </span>
+                                ) : null}
+                                {item.reviewStatus === 'NEEDS_REVIEW' ? (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      variant="neutral"
+                                      disabled={reviewMutation.isPending}
+                                      onClick={() => handleReviewDecision(item.entityType, item.id, 'APPROVED', '')}
+                                      className="inline-flex items-center gap-1 text-pos-xs"
+                                    >
+                                      <CheckCircle2 className="size-3.5 text-success" />
+                                      Setujui
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="danger"
+                                      disabled={reviewMutation.isPending}
+                                      onClick={() => setRejectState({ shiftId, key: rowKey, reason: '' })}
+                                      className="inline-flex items-center gap-1 text-pos-xs"
+                                    >
+                                      <XCircle className="size-3.5" />
+                                      Tolak
+                                    </Button>
+                                  </>
+                                ) : null}
+                              </div>
+                            </div>
+
+                            {item.reviewNotes ? (
+                              <p className="text-pos-xs text-fg-muted italic border-t border-border pt-2">
+                                Catatan Review: &quot;{item.reviewNotes}&quot;
+                              </p>
+                            ) : null}
+
+                            {isRejecting ? (
+                              <div className="flex flex-col sm:flex-row gap-2 border-t border-border pt-2.5">
+                                <Input
+                                  placeholder="Alasan penolakan wajib diisi..."
+                                  value={rejectReason}
+                                  onChange={(e) =>
+                                    setRejectState({ shiftId, key: rowKey, reason: e.target.value })
+                                  }
+                                  className="flex-1"
+                                />
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={!rejectReason.trim() || reviewMutation.isPending}
+                                  onClick={() =>
+                                    handleReviewDecision(item.entityType, item.id, 'REJECTED', rejectReason.trim())
+                                  }
+                                >
+                                  Konfirmasi Tolak
+                                </Button>
+                                <Button size="sm" variant="neutral" onClick={() => setRejectState(null)}>
+                                  Batal
+                                </Button>
+                              </div>
+                            ) : null}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {activeTab === 'transactions' && (
                 <div className="flex flex-col gap-4">
                   {/* Statistik Transaksi */}
@@ -733,6 +952,21 @@ export function ShiftDetailDrawer({
       </div>
     </Dialog>
   )
+}
+
+function ReviewStatusBadge({ status }: { status: string }) {
+  switch (status) {
+    case 'NEEDS_REVIEW':
+      return <Badge tone="warning">Menunggu Review</Badge>
+    case 'APPROVED':
+      return <Badge tone="success">Disetujui</Badge>
+    case 'REJECTED':
+      return <Badge tone="danger">Ditolak</Badge>
+    case 'APPROVED_LOCAL':
+      return <Badge tone="info">PIN Supervisor</Badge>
+    default:
+      return null
+  }
 }
 
 function TabButton({

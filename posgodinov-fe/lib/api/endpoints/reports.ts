@@ -18,6 +18,7 @@
 import { adminRequest, adminRequestList } from '@/lib/api/admin-client'
 import { toMinor } from '@/lib/money'
 import type { IsoDateTime, OutletId, PosTransaction, TransactionStatus } from '@/lib/types/api'
+import type { TransactionPromoView } from '@/lib/types/domain'
 import type { DateRange } from '@/lib/time'
 
 const rangeQuery = (range: DateRange): string =>
@@ -65,7 +66,10 @@ export async function getDashboard(
 export type TransactionReportRow = {
   id: string
   customer_name: string
+  subtotal_amount_minor: number
+  discount_amount_minor: number
   total_amount_minor: number
+  promo_code: string | null
   payment_method: string
   /** `VOIDED` (v2) dan `CANCELLED` (warisan v1) sama-sama muncul ([11 §2.1]). */
   status: TransactionStatus
@@ -74,7 +78,15 @@ export type TransactionReportRow = {
   client_created_at: string
   /** Waktu tiba di server — kolom yang dipakai filter rentang tanggal. */
   created_at: string
-  items: { id: string; product_id: string; quantity: number; unit_price_minor: number }[]
+  items: {
+    id: string
+    product_id: string | null
+    quantity: number
+    unit_price_minor: number
+    discount_amount_minor: number
+    package_id: string | null
+  }[]
+  promos: TransactionPromoView[]
 }
 
 /** Mencakup transaksi `COMPLETED` **dan** `CANCELLED`. Diurutkan `created_at DESC`. */
@@ -89,7 +101,10 @@ export async function listTransactionReport(
   return rows.map((row) => ({
     id: row.id,
     customer_name: row.customer_name,
+    subtotal_amount_minor: toMinor(row.subtotal_amount ?? row.total_amount),
+    discount_amount_minor: toMinor(row.discount_amount ?? 0),
     total_amount_minor: toMinor(row.total_amount),
+    promo_code: row.promo_code ?? null,
     payment_method: row.payment_method,
     status: row.status,
     cancel_notes: row.cancel_notes,
@@ -102,6 +117,20 @@ export async function listTransactionReport(
       product_id: item.product_id,
       quantity: item.quantity,
       unit_price_minor: toMinor(item.unit_price),
+      discount_amount_minor: toMinor(item.discount_amount ?? 0),
+      package_id: item.package_id ?? null,
+    })),
+    promos: (row.promos ?? []).map((p) => ({
+      id: p.id,
+      type: p.type,
+      code: p.code ?? null,
+      name: p.name,
+      discount_amount_minor: toMinor(p.discount_amount),
+      server_discount_amount_minor:
+        p.server_discount_amount != null ? toMinor(p.server_discount_amount) : null,
+      applications: p.applications,
+      is_flagged: p.is_flagged,
+      flag_reason: p.flag_reason ?? null,
     })),
   }))
 }
@@ -138,6 +167,7 @@ type ShiftReconciliationDto = {
   qris_variance: number | null
   flagged: boolean
   variance_threshold: number
+  pending_review_count?: number
   client_opened_at: IsoDateTime
   client_closed_at: IsoDateTime | null
   reconciled_at: IsoDateTime | null
@@ -162,6 +192,7 @@ export type ShiftReconciliationView = {
   qrisVarianceMinor: number | null
   flagged: boolean
   varianceThresholdMinor: number
+  pendingReviewCount: number
   openedAt: IsoDateTime
   closedAt: IsoDateTime | null
   reconciledAt: IsoDateTime | null
@@ -203,6 +234,7 @@ export const listShiftReconciliation = async (
     qrisVarianceMinor: toMinorOrNull(r.qris_variance),
     flagged: r.flagged,
     varianceThresholdMinor: toMinor(r.variance_threshold),
+    pendingReviewCount: r.pending_review_count ?? 0,
     openedAt: r.client_opened_at,
     closedAt: r.client_closed_at,
     reconciledAt: r.reconciled_at,
@@ -229,6 +261,7 @@ export type ShiftDetailDto = {
     qris: { declared: number; expected: number | null; variance: number | null }
     flagged: boolean
     variance_threshold: number
+    pending_review_count?: number
   }
   transactions_metric: {
     total_count: number
@@ -283,6 +316,9 @@ export type ShiftDetailDto = {
       reason_notes: string
       staff_name: string
       authorized_by_name: string
+      review_status?: string
+      review_notes?: string
+      reviewed_at?: IsoDateTime | null
       created_at: IsoDateTime
     }[]
   }
@@ -310,6 +346,9 @@ export type ShiftDetailDto = {
       refund_amount: number
       refund_method: string
       reason: string
+      review_status?: string
+      review_notes?: string
+      reviewed_at?: IsoDateTime | null
       created_at: IsoDateTime
     }[]
   }
@@ -318,9 +357,14 @@ export type ShiftDetailDto = {
     event_type: string
     severity: string
     details?: Record<string, unknown>
+    review_status?: string
+    review_notes?: string
+    reviewed_at?: IsoDateTime | null
     created_at: IsoDateTime
   }[]
 }
+
+export type ReviewStatus = 'NONE' | 'APPROVED_LOCAL' | 'NEEDS_REVIEW' | 'APPROVED' | 'REJECTED'
 
 export type ShiftDetailView = {
   summary: {
@@ -340,6 +384,7 @@ export type ShiftDetailView = {
     qris: { declaredMinor: number; expectedMinor: number | null; varianceMinor: number | null }
     flagged: boolean
     varianceThresholdMinor: number
+    pendingReviewCount: number
   }
   transactions: {
     totalCount: number
@@ -393,6 +438,9 @@ export type ShiftDetailView = {
       reasonNotes: string
       staffName: string
       authorizedByName: string
+      reviewStatus: string
+      reviewNotes: string
+      reviewedAt: IsoDateTime | null
       createdAt: IsoDateTime
     }[]
   }
@@ -420,6 +468,9 @@ export type ShiftDetailView = {
       refundAmountMinor: number
       refundMethod: string
       reason: string
+      reviewStatus: string
+      reviewNotes: string
+      reviewedAt: IsoDateTime | null
       createdAt: IsoDateTime
     }[]
   }
@@ -428,15 +479,14 @@ export type ShiftDetailView = {
     eventType: string
     severity: string
     details?: Record<string, unknown>
+    reviewStatus: string
+    reviewNotes: string
+    reviewedAt: IsoDateTime | null
     createdAt: IsoDateTime
   }[]
 }
 
-export async function getShiftDetail(outletId: OutletId, shiftId: string): Promise<ShiftDetailView> {
-  const dto = await adminRequest<ShiftDetailDto>(
-    `/v1/business/outlets/${outletId}/reports/shift-reconciliation/${shiftId}`,
-  )
-
+function mapShiftDetailDto(dto: ShiftDetailDto): ShiftDetailView {
   const paymentBreakdownMinor: Record<string, number> = {}
   if (dto.transactions_metric.payment_breakdown) {
     for (const [method, amount] of Object.entries(dto.transactions_metric.payment_breakdown)) {
@@ -474,6 +524,7 @@ export async function getShiftDetail(outletId: OutletId, shiftId: string): Promi
       },
       flagged: dto.shift_summary.flagged,
       varianceThresholdMinor: toMinor(dto.shift_summary.variance_threshold),
+      pendingReviewCount: dto.shift_summary.pending_review_count ?? 0,
     },
     transactions: {
       totalCount: dto.transactions_metric.total_count,
@@ -527,6 +578,9 @@ export async function getShiftDetail(outletId: OutletId, shiftId: string): Promi
         reasonNotes: v.reason_notes,
         staffName: v.staff_name,
         authorizedByName: v.authorized_by_name,
+        reviewStatus: v.review_status ?? 'NONE',
+        reviewNotes: v.review_notes ?? '',
+        reviewedAt: v.reviewed_at ?? null,
         createdAt: v.created_at,
       })),
     },
@@ -554,6 +608,9 @@ export async function getShiftDetail(outletId: OutletId, shiftId: string): Promi
         refundAmountMinor: toMinor(r.refund_amount),
         refundMethod: r.refund_method,
         reason: r.reason,
+        reviewStatus: r.review_status ?? 'NONE',
+        reviewNotes: r.review_notes ?? '',
+        reviewedAt: r.reviewed_at ?? null,
         createdAt: r.created_at,
       })),
     },
@@ -562,7 +619,44 @@ export async function getShiftDetail(outletId: OutletId, shiftId: string): Promi
       eventType: se.event_type,
       severity: se.severity,
       details: se.details,
+      reviewStatus: se.review_status ?? 'NONE',
+      reviewNotes: se.review_notes ?? '',
+      reviewedAt: se.reviewed_at ?? null,
       createdAt: se.created_at,
     })),
   }
+}
+
+export async function getShiftDetail(outletId: OutletId, shiftId: string): Promise<ShiftDetailView> {
+  const dto = await adminRequest<ShiftDetailDto>(
+    `/v1/business/outlets/${outletId}/reports/shift-reconciliation/${shiftId}`,
+  )
+  return mapShiftDetailDto(dto)
+}
+
+export type ReviewShiftEventInput = {
+  entityType: 'VOID_LOG' | 'RETURN' | 'SECURITY_EVENT'
+  entityId: string
+  decision: 'APPROVED' | 'REJECTED'
+  notes: string
+}
+
+export async function reviewShiftEvent(
+  outletId: OutletId,
+  shiftId: string,
+  input: ReviewShiftEventInput,
+): Promise<ShiftDetailView> {
+  const dto = await adminRequest<ShiftDetailDto>(
+    `/v1/business/outlets/${outletId}/reports/shift-reconciliation/${shiftId}/review`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        entity_type: input.entityType,
+        entity_id: input.entityId,
+        decision: input.decision,
+        notes: input.notes,
+      }),
+    },
+  )
+  return mapShiftDetailDto(dto)
 }

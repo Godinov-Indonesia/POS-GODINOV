@@ -1,6 +1,6 @@
 'use client'
 
-import { Ban, Check, Receipt } from 'lucide-react'
+import { AlertTriangle, Ban, Check, Receipt } from 'lucide-react'
 import * as React from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -139,10 +139,14 @@ function ReportContent({ outletId }: { outletId: string }) {
                                 className="flex items-center justify-between gap-3 text-pos-sm"
                               >
                                 <span>
-                                  {productNameById.get(item.product_id) ?? (
-                                    <span className="text-fg-muted">
-                                      Produk terhapus ({shortId(item.product_id)})
-                                    </span>
+                                  {item.product_id ? (
+                                    productNameById.get(item.product_id) ?? (
+                                      <span className="text-fg-muted">
+                                        Produk terhapus ({shortId(item.product_id)})
+                                      </span>
+                                    )
+                                  ) : (
+                                    <span className="font-medium text-accent">Paket Bundling</span>
                                   )}
                                 </span>
                                 <span className="flex items-center gap-3">
@@ -154,6 +158,31 @@ function ReportContent({ outletId }: { outletId: string }) {
                             ))}
                           </ul>
                         )}
+                        {transaction.promos.length > 0 || transaction.discount_amount_minor > 0 ? (
+                          <div className="mt-1 flex flex-col gap-1 border-t border-border pt-1.5 text-pos-xs">
+                            <div className="flex items-center justify-between text-fg-muted">
+                              <span>Subtotal / Diskon Promo</span>
+                              <span className="flex items-center gap-2">
+                                <Money minor={transaction.subtotal_amount_minor} size="sm" tone="muted" />
+                                <span>/</span>
+                                <Money minor={transaction.discount_amount_minor} size="sm" />
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {transaction.promos.map((pr) => (
+                                <Badge
+                                  key={pr.id}
+                                  tone={pr.is_flagged ? 'warning' : 'info'}
+                                  icon={pr.is_flagged ? AlertTriangle : undefined}
+                                >
+                                  {pr.name}
+                                  {pr.code ? ` (${pr.code})` : ''}
+                                  {pr.is_flagged && pr.flag_reason ? ` · ${pr.flag_reason}` : ''}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
                       </div>
                     </TD>
                   </TR>

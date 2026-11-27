@@ -26,6 +26,16 @@ export type ApiEnvelope<T> = {
   data: T
 }
 
+export type PaginationMeta = {
+  total: number
+  limit: number
+  offset: number
+}
+
+export type ApiPaginatedEnvelope<T> = ApiEnvelope<T> & {
+  meta?: PaginationMeta
+}
+
 /**
  * Bentuk error untuk seluruh endpoint. `status` bernilai `"fail"` untuk 4xx dan
  * `"error"` untuk 5xx. Kunci di dalam `errors` bervariasi: `server`, `password`,
@@ -56,6 +66,7 @@ export type Business = {
   email: string
   name: string
   owner_name: string
+  tour_completed_at?: IsoDateTime | null
   created_at: IsoDateTime
 }
 
@@ -238,11 +249,15 @@ export type ShiftPayload = {
 export type TransactionItemPayload = {
   id: string
   transaction_id: string
-  product_id: string
+  product_id: string | null
   /** INT — produk tidak dapat dijual pecahan ([02 §2.13]). */
   quantity: number
   /** Snapshot harga saat transaksi, bukan harga terkini. */
   unit_price: number
+  discount_amount?: number
+  promo_id?: string | null
+  package_id?: string | null
+  parent_item_id?: string | null
 }
 
 export type TransactionPayload = {
@@ -463,7 +478,10 @@ export type PosTransaction = {
   outlet_id: OutletId
   business_id: BusinessId
   customer_name: string
+  subtotal_amount?: number
+  discount_amount?: number
   total_amount: number
+  promo_code?: string | null
   payment_method: string
   status: TransactionStatus
   cancel_notes: string
@@ -471,6 +489,7 @@ export type PosTransaction = {
   /** Waktu tiba di server — laporan difilter dengan kolom ini, bukan `client_created_at`. */
   created_at: IsoDateTime
   items: TransactionItemPayload[] | null
+  promos?: TransactionPromoDto[] | null
 }
 
 /* ═══════════════════════ 3. Outlet Management ═══════════════════════ */
@@ -786,4 +805,218 @@ export type CheckoutSubscriptionResponse = {
   payment_url?: string
   qr_payload?: string
   va_number?: string
+}
+
+/* ═══════════════════════ Promo Engine & Paket Bundling ═══════════════════════ */
+
+export type PromoType =
+  | 'CODE'
+  | 'MIN_QTY'
+  | 'BUY_X_GET_Y'
+  | 'COMBO'
+  | 'PRODUCT_DISCOUNT'
+  | 'CATEGORY_DISCOUNT'
+
+export type PromoStatus = 'ACTIVE' | 'INACTIVE' | 'QUOTA_EXHAUSTED'
+export type PackageStatus = 'ACTIVE' | 'INACTIVE'
+export type PromoRole = 'TRIGGER' | 'REWARD'
+export type PromoRewardType = 'PERCENT' | 'AMOUNT' | 'FIXED_PRICE' | 'FREE'
+export type PromoDiscountType = 'PERCENT' | 'AMOUNT'
+
+export type PromoRewardDto = {
+  type: PromoRewardType
+  value: number
+}
+
+export type PromoRuleCodeDto = {
+  discount_type: PromoDiscountType
+  value: number
+  max_discount?: number | null
+  min_purchase?: number | null
+  exclude_packages: boolean
+  exclude_discounted_items: boolean
+}
+
+export type PromoRuleMinQtyDto = {
+  min_qty: number
+  reward: PromoRewardDto
+}
+
+export type PromoRuleBuyXGetYDto = {
+  buy_qty: number
+  get_qty: number
+  reward: PromoRewardDto
+}
+
+export type PromoRuleRewardOnlyDto = {
+  reward: PromoRewardDto
+}
+
+export type PromoRuleDto =
+  | PromoRuleCodeDto
+  | PromoRuleMinQtyDto
+  | PromoRuleBuyXGetYDto
+  | PromoRuleRewardOnlyDto
+
+export type PromoOutletDto = {
+  promo_id: string
+  outlet_id: OutletId
+}
+
+export type PromoProductDto = {
+  id: string
+  promo_id: string
+  product_id?: string | null
+  category_id?: string | null
+  role: PromoRole
+  qty: number
+}
+
+export type PromoDto = {
+  id: string
+  business_id: BusinessId
+  name: string
+  type: PromoType
+  code?: string | null
+  rule: PromoRuleDto
+  priority: number
+  max_applications?: number | null
+  quota?: number | null
+  used_count: number
+  start_at: IsoDateTime
+  end_at?: IsoDateTime | null
+  active_days: number
+  start_time?: string | null
+  end_time?: string | null
+  status: PromoStatus
+  all_outlets: boolean
+  current_revision: number
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+  outlets?: PromoOutletDto[] | null
+  products?: PromoProductDto[] | null
+}
+
+export type PromoPackageOutletDto = {
+  package_id: string
+  outlet_id: OutletId
+}
+
+export type PromoPackageItemDto = {
+  id: string
+  package_id: string
+  product_id: string
+  qty: number
+}
+
+export type PromoPackageDto = {
+  id: string
+  business_id: BusinessId
+  name: string
+  price: number
+  image_url?: string | null
+  category_id?: string | null
+  start_at: IsoDateTime
+  end_at?: IsoDateTime | null
+  active_days: number
+  start_time?: string | null
+  end_time?: string | null
+  status: PackageStatus
+  all_outlets: boolean
+  current_revision: number
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+  outlets?: PromoPackageOutletDto[] | null
+  items?: PromoPackageItemDto[] | null
+}
+
+export type PromoRevisionDto = {
+  id: string
+  promo_id?: string | null
+  package_id?: string | null
+  revision: number
+  snapshot: Record<string, unknown>
+  outlet_versions: Record<string, number>
+  created_at: IsoDateTime
+}
+
+export type TransactionPromoDto = {
+  id: string
+  transaction_id: string
+  promo_id?: string | null
+  package_id?: string | null
+  revision_id?: string | null
+  type: string
+  code?: string | null
+  name: string
+  discount_amount: number
+  applications: number
+  server_discount_amount?: number | null
+  is_flagged: boolean
+  flag_reason?: string | null
+  created_at: IsoDateTime
+}
+
+export type PromoProductInputDto = {
+  product_id?: string | null
+  category_id?: string | null
+  role: PromoRole
+  qty: number
+}
+
+export type CreatePromoRequest = {
+  name: string
+  type: PromoType
+  code?: string | null
+  rule: PromoRuleDto
+  priority: number
+  max_applications?: number | null
+  quota?: number | null
+  start_at: IsoDateTime
+  end_at?: IsoDateTime | null
+  active_days: number
+  start_time?: string | null
+  end_time?: string | null
+  outlet_ids: OutletId[]
+  products: PromoProductInputDto[]
+}
+
+export type UpdatePromoRequest = Omit<CreatePromoRequest, 'type'>
+
+export type PromoPackageItemInputDto = {
+  product_id: string
+  qty: number
+}
+
+export type CreatePackageRequest = {
+  name: string
+  price: number
+  image_url?: string | null
+  category_id?: string | null
+  start_at: IsoDateTime
+  end_at?: IsoDateTime | null
+  active_days: number
+  start_time?: string | null
+  end_time?: string | null
+  outlet_ids: OutletId[]
+  items: PromoPackageItemInputDto[]
+}
+
+export type UpdatePackageRequest = CreatePackageRequest
+
+export type PromoFilterParams = {
+  outlet_id?: string
+  status?: string
+  type?: string
+  search?: string
+  limit?: number
+  offset?: number
+}
+
+export type PackageFilterParams = {
+  outlet_id?: string
+  status?: string
+  search?: string
+  limit?: number
+  offset?: number
 }

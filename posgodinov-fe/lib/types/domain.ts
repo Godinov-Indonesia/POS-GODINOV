@@ -11,7 +11,16 @@
  * membaca kode, bukan saat menghitung kembalian pelanggan.
  */
 
-import type { Category, IsoDateTime, OutletId } from '@/lib/types/api'
+import type {
+  Category,
+  IsoDateTime,
+  OutletId,
+  PackageStatus,
+  PromoProductDto,
+  PromoRuleDto,
+  PromoStatus,
+  PromoType,
+} from '@/lib/types/api'
 
 export type RawMaterialView = {
   id: string
@@ -57,4 +66,60 @@ export type ProductView = {
   updated_at: IsoDateTime
   recipes: RecipeView[]
   category: Category | null
+}
+
+export type PromoView = {
+  id: string
+  name: string
+  type: PromoType
+  code: string | null
+  rule: PromoRuleDto
+  priority: number
+  max_applications: number | null
+  quota: number | null
+  used_count: number
+  start_at: IsoDateTime
+  end_at: IsoDateTime | null
+  active_days: number
+  start_time: string | null
+  end_time: string | null
+  status: PromoStatus
+  all_outlets: boolean
+  outlet_ids: OutletId[]
+  products: PromoProductDto[]
+  current_revision: number
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+}
+
+export type PromoPackageView = {
+  id: string
+  name: string
+  price_minor: number
+  image_url: string | null
+  category_id: string | null
+  start_at: IsoDateTime
+  end_at: IsoDateTime | null
+  active_days: number
+  start_time: string | null
+  end_time: string | null
+  status: PackageStatus
+  all_outlets: boolean
+  outlet_ids: OutletId[]
+  items: { id: string; product_id: string; qty: number }[]
+  current_revision: number
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+}
+
+export type TransactionPromoView = {
+  id: string
+  type: string
+  code: string | null
+  name: string
+  discount_amount_minor: number
+  server_discount_amount_minor: number | null
+  applications: number
+  is_flagged: boolean
+  flag_reason: string | null
 }

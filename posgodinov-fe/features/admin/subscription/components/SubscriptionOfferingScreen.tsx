@@ -43,6 +43,7 @@ const FEATURE_LABELS: Record<string, string> = {
   custom_branding: 'Kustomisasi Struk & Branding Toko',
   api_webhook_access: 'Akses Integrasi API & Webhook',
   no_ads: 'Dashboard Bebas Iklan & Banner Promo',
+  promo_engine: 'Mesin Promo Otomatis, Kupon & Paket Bundling',
 }
 
 const FALLBACK_PLANS: SaaSPlan[] = [
