@@ -62,8 +62,8 @@ func (s *backupService) TriggerBackup(ctx context.Context, triggeredBy string, r
 		return nil, fmt.Errorf("tenant_id is required when target is TENANT")
 	}
 	provider := strings.ToUpper(strings.TrimSpace(req.StorageProvider))
-	if provider == "GDRIVE" && s.gdriveStore == nil {
-		return nil, fmt.Errorf("Google Drive storage belum terkonfigurasi di server (GDRIVE_SERVICE_ACCOUNT_JSON kosong)")
+	if (provider == "GDRIVE" || provider == "BOTH") && s.gdriveStore == nil {
+		return nil, fmt.Errorf("Google Drive storage belum terkonfigurasi di server (set GDRIVE_OAUTH_REFRESH_TOKEN atau GDRIVE_SERVICE_ACCOUNT_JSON)")
 	}
 	req.StorageProvider = provider
 
@@ -572,6 +572,9 @@ func (s *backupService) saveAndRecordFile(
 		res, gErr := s.gdriveStore.Save(ctx, relPath, bytes.NewReader(data))
 		if gErr != nil {
 			logger.Warn("Failed to upload backup to Google Drive", "path", relPath, "error", gErr)
+			if storageProvider == "GDRIVE" {
+				return nil, fmt.Errorf("backup lokal tersimpan, gagal upload ke Google Drive: %w", gErr)
+			}
 		} else {
 			fileRecord.RemoteFileID = &res.RemoteID
 			if res.RemoteLink != "" {

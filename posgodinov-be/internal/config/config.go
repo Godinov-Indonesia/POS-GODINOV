@@ -47,6 +47,9 @@ type Config struct {
 	BackupStoragePath        string
 	BackupRetentionDays      int
 	GDriveServiceAccountJSON string
+	GDriveOAuthClientID      string
+	GDriveOAuthClientSecret  string
+	GDriveOAuthRefreshToken  string
 	GDriveFolderID           string
 	RestoreSource            string
 }
@@ -87,6 +90,9 @@ func LoadConfig() (*Config, error) {
 		BackupStoragePath:        cmp.Or(os.Getenv("BACKUP_STORAGE_PATH"), "./backups"),
 		BackupRetentionDays:      30,
 		GDriveServiceAccountJSON: os.Getenv("GDRIVE_SERVICE_ACCOUNT_JSON"),
+		GDriveOAuthClientID:      cmp.Or(os.Getenv("GDRIVE_OAUTH_CLIENT_ID"), os.Getenv("GOOGLE_CLIENT_ID")),
+		GDriveOAuthClientSecret:  cmp.Or(os.Getenv("GDRIVE_OAUTH_CLIENT_SECRET"), os.Getenv("GOOGLE_CLIENT_SECRET")),
+		GDriveOAuthRefreshToken:  os.Getenv("GDRIVE_OAUTH_REFRESH_TOKEN"),
 		GDriveFolderID:           os.Getenv("GDRIVE_FOLDER_ID"),
 		RestoreSource:            cmp.Or(os.Getenv("RESTORE_SOURCE"), "local"),
 	}

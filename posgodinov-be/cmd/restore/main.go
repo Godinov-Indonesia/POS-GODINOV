@@ -64,13 +64,27 @@ func main() {
 
 	localStore := storage.NewLocalStorageProvider(backupPath)
 	var gdriveStore *storage.GoogleDriveStorageProvider
-	if cfg.GDriveServiceAccountJSON != "" {
+	if cfg.GDriveOAuthRefreshToken != "" {
+		var gErr error
+		gdriveStore, gErr = storage.NewGoogleDriveStorageProviderWithOAuth(
+			context.Background(),
+			cfg.GDriveOAuthClientID,
+			cfg.GDriveOAuthClientSecret,
+			cfg.GDriveOAuthRefreshToken,
+			cfg.GDriveFolderID,
+		)
+		if gErr != nil {
+			fmt.Printf(" [!] Warning: Google Drive OAuth provider gagal diinisialisasi: %v\n", gErr)
+		} else {
+			fmt.Println(" [✓] Google Drive Storage Provider siap digunakan (OAuth2)")
+		}
+	} else if cfg.GDriveServiceAccountJSON != "" {
 		var gErr error
 		gdriveStore, gErr = storage.NewGoogleDriveStorageProvider(context.Background(), cfg.GDriveServiceAccountJSON, cfg.GDriveFolderID)
 		if gErr != nil {
 			fmt.Printf(" [!] Warning: Google Drive provider gagal diinisialisasi: %v\n", gErr)
 		} else {
-			fmt.Println(" [✓] Google Drive Storage Provider siap digunakan")
+			fmt.Println(" [✓] Google Drive Storage Provider siap digunakan (Service Account)")
 		}
 	}
 

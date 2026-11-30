@@ -219,13 +219,27 @@ func main() {
 	backupRepo := repository.NewBackupRepository(db)
 	localBackupStore := storage.NewLocalStorageProvider(cfg.BackupStoragePath)
 	var gdriveBackupStore *storage.GoogleDriveStorageProvider
-	if cfg.GDriveServiceAccountJSON != "" {
+	if cfg.GDriveOAuthRefreshToken != "" {
+		var gErr error
+		gdriveBackupStore, gErr = storage.NewGoogleDriveStorageProviderWithOAuth(
+			context.Background(),
+			cfg.GDriveOAuthClientID,
+			cfg.GDriveOAuthClientSecret,
+			cfg.GDriveOAuthRefreshToken,
+			cfg.GDriveFolderID,
+		)
+		if gErr != nil {
+			logger.Warn("Failed to initialize Google Drive OAuth storage provider", "error", gErr)
+		} else {
+			logger.Info("Google Drive backup storage provider initialized successfully (OAuth2)")
+		}
+	} else if cfg.GDriveServiceAccountJSON != "" {
 		var gErr error
 		gdriveBackupStore, gErr = storage.NewGoogleDriveStorageProvider(context.Background(), cfg.GDriveServiceAccountJSON, cfg.GDriveFolderID)
 		if gErr != nil {
 			logger.Warn("Failed to initialize Google Drive storage provider", "error", gErr)
 		} else {
-			logger.Info("Google Drive backup storage provider initialized successfully")
+			logger.Info("Google Drive backup storage provider initialized successfully (Service Account)")
 		}
 	}
 	backupSvc := service.NewBackupService(cfg, backupRepo, localBackupStore, gdriveBackupStore, db)

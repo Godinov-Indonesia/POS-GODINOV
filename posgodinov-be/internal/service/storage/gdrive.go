@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 	"google.golang.org/api/drive/v3"
 	"google.golang.org/api/option"
 )
@@ -24,9 +26,38 @@ func NewGoogleDriveStorageProvider(ctx context.Context, credentialsJSON string, 
 		return nil, fmt.Errorf("google drive credentials JSON is empty")
 	}
 
-	srv, err := drive.NewService(ctx, option.WithCredentialsJSON([]byte(credentialsJSON)), option.WithScopes(drive.DriveFileScope))
+	srv, err := drive.NewService(ctx, option.WithCredentialsJSON([]byte(credentialsJSON)), option.WithScopes(drive.DriveScope))
 	if err != nil {
 		return nil, fmt.Errorf("failed to init google drive service: %w", err)
+	}
+
+	return &GoogleDriveStorageProvider{
+		srv:          srv,
+		rootFolderID: rootFolderID,
+		folderCache:  make(map[string]string),
+	}, nil
+}
+
+// NewGoogleDriveStorageProviderWithOAuth initializes Google Drive using a user OAuth2 refresh token
+// (required for uploading into personal My Drive folders where Service Accounts have zero storage quota).
+func NewGoogleDriveStorageProviderWithOAuth(ctx context.Context, clientID, clientSecret, refreshToken, rootFolderID string) (*GoogleDriveStorageProvider, error) {
+	if strings.TrimSpace(clientID) == "" || strings.TrimSpace(clientSecret) == "" || strings.TrimSpace(refreshToken) == "" {
+		return nil, fmt.Errorf("google drive OAuth credentials incomplete (need client ID, client secret, and refresh token)")
+	}
+
+	oauthCfg := &oauth2.Config{
+		ClientID:     strings.TrimSpace(clientID),
+		ClientSecret: strings.TrimSpace(clientSecret),
+		Endpoint:     google.Endpoint,
+		Scopes:       []string{drive.DriveScope},
+	}
+	ts := oauthCfg.TokenSource(context.Background(), &oauth2.Token{
+		RefreshToken: strings.TrimSpace(refreshToken),
+	})
+
+	srv, err := drive.NewService(ctx, option.WithTokenSource(ts))
+	if err != nil {
+		return nil, fmt.Errorf("failed to init google drive OAuth service: %w", err)
 	}
 
 	return &GoogleDriveStorageProvider{

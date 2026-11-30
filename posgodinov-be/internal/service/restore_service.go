@@ -78,7 +78,7 @@ func (s *restoreService) RunRestore(ctx context.Context, opts RestoreOptions) (*
 	switch source {
 	case "gdrive":
 		if s.gdriveStore == nil {
-			return nil, fmt.Errorf("google drive storage is not configured (check GDRIVE_SERVICE_ACCOUNT_JSON)")
+			return nil, fmt.Errorf("google drive storage is not configured (set GDRIVE_OAUTH_REFRESH_TOKEN or GDRIVE_SERVICE_ACCOUNT_JSON)")
 		}
 		store = s.gdriveStore
 	case "local":
