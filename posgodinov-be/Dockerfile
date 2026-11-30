@@ -10,19 +10,21 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -o main cmd/api/main.go
+# Build the application and restore CLI
+RUN CGO_ENABLED=0 GOOS=linux go build -o main cmd/api/main.go && \
+    CGO_ENABLED=0 GOOS=linux go build -o restore cmd/restore/main.go
 
 # Final stage
 FROM alpine:latest
 
-# Install tzdata and postgresql-client for pg_dump backup operations
+# Install tzdata and postgresql-client for pg_dump/psql backup & restore operations
 RUN apk --no-cache add tzdata postgresql-client
 
 WORKDIR /app
 
-# Copy binary from builder
-COPY --from=builder /app/main .
+# Copy binaries from builder
+COPY --from=builder /app/main ./main
+COPY --from=builder /app/restore ./restore
 
 # Copy database migrations
 COPY --from=builder /app/db/migrations ./db/migrations
