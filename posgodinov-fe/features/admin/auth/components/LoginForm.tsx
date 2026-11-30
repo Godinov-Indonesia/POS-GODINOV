@@ -175,6 +175,18 @@ export function LoginForm() {
           Daftarkan bisnis
         </Link>
       </p>
+
+      <p className="text-center text-pos-xs leading-relaxed text-fg-subtle">
+        Dengan masuk, Anda menyetujui{' '}
+        <Link href="/terms-of-service" className="underline underline-offset-2 hover:text-fg">
+          Ketentuan Layanan
+        </Link>{' '}
+        dan{' '}
+        <Link href="/privacy-policy" className="underline underline-offset-2 hover:text-fg">
+          Kebijakan Privasi
+        </Link>
+        .
+      </p>
     </form>
   )
 }
