@@ -195,11 +195,12 @@ func (s *backupService) executeBackupJob(jobID string, target domain.BackupTarge
 
 		// Buka 1 shared connection per DB untuk listing/fallback agar tidak membanjiri pool Postgres
 		sharedConn, connErr := s.connectToDB(dbName)
-		if connErr == nil {
-			if sqlDB, sErr := sharedConn.DB(); sErr == nil {
-				sqlDB.SetMaxOpenConns(2)
-				sqlDB.SetMaxIdleConns(0)
-			}
+		if connErr != nil {
+			logger.Warn("Failed to open shared DB connection for backup", "db", dbName, "error", connErr)
+			sharedConn = nil
+		} else if sqlDB, sErr := sharedConn.DB(); sErr == nil {
+			sqlDB.SetMaxOpenConns(2)
+			sqlDB.SetMaxIdleConns(1)
 		}
 		closeShared := func() {
 			if sharedConn != nil {
@@ -420,7 +421,6 @@ func (s *backupService) generateDumpWithConn(ctx context.Context, sharedConn *go
 			"--no-password",
 			"--clean",
 			"--if-exists",
-			"--single-transaction",
 		}
 		if tableName != "" {
 			args = append(args, "-t", tableName)

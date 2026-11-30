@@ -11,8 +11,8 @@ services:
       - APP_PORT=8080
       - PASETO_SYMMETRIC_KEY=${PASETO_SYMMETRIC_KEY:-12345678901234567890123456789012}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000}
-      # Hubungkan ke container 'db' pada internal port 5432
-      - DB_HOST=db
+      # Hubungkan ke container 'posgodinov_db' pada internal port 5432 (hindari bentrok alias 'db' di shared network)
+      - DB_HOST=${DB_HOST:-posgodinov_db}
       - DB_PORT=5432
       # Gunakan role aplikasi dengan NOSUPERUSER NOBYPASSRLS di production agar PostgreSQL RLS aktif
       - DB_USER=${DB_USER:-posgodinov}
