@@ -4,7 +4,53 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,36h36v36h-36z" />
+    <group
+        android:translateX="18"
+        android:translateY="18"
+        android:scaleX="0.3"
+        android:scaleY="0.3">
+        <!-- Top-left blue node -->
+        <path
+            android:fillColor="#2563EB"
+            android:pathData="M60,44H96A16,16 0 0,1 112,60V96A16,16 0 0,1 96,112H60A16,16 0 0,1 44,96V60A16,16 0 0,1 60,44Z" />
+        <!-- Top-right dark node -->
+        <path
+            android:fillColor="#1E293B"
+            android:strokeColor="#334155"
+            android:strokeWidth="3"
+            android:pathData="M144,44H180A16,16 0 0,1 196,60V96A16,16 0 0,1 180,112H144A16,16 0 0,1 128,96V60A16,16 0 0,1 144,44Z" />
+        <!-- Bottom-left dark node -->
+        <path
+            android:fillColor="#1E293B"
+            android:strokeColor="#334155"
+            android:strokeWidth="3"
+            android:pathData="M60,128H96A16,16 0 0,1 112,144V180A16,16 0 0,1 96,196H60A16,16 0 0,1 44,180V144A16,16 0 0,1 60,128Z" />
+        <!-- Bottom-right blue node -->
+        <path
+            android:fillColor="#2563EB"
+            android:pathData="M144,128H180A16,16 0 0,1 196,144V180A16,16 0 0,1 180,196H144A16,16 0 0,1 128,180V144A16,16 0 0,1 144,128Z" />
+        <!-- 4 hub connectors -->
+        <path
+            android:fillColor="#60A5FA"
+            android:pathData="M111.5,75.5H128.5A2.5,2.5 0 0,1 131,78V78A2.5,2.5 0 0,1 128.5,80.5H111.5A2.5,2.5 0 0,1 109,78V78A2.5,2.5 0 0,1 111.5,75.5Z" />
+        <path
+            android:fillColor="#60A5FA"
+            android:pathData="M111.5,159.5H128.5A2.5,2.5 0 0,1 131,162V162A2.5,2.5 0 0,1 128.5,164.5H111.5A2.5,2.5 0 0,1 109,162V162A2.5,2.5 0 0,1 111.5,159.5Z" />
+        <path
+            android:fillColor="#60A5FA"
+            android:pathData="M78,109H78A2.5,2.5 0 0,1 80.5,111.5V128.5A2.5,2.5 0 0,1 78,131H78A2.5,2.5 0 0,1 75.5,128.5V111.5A2.5,2.5 0 0,1 78,109Z" />
+        <path
+            android:fillColor="#60A5FA"
+            android:pathData="M162,109H162A2.5,2.5 0 0,1 164.5,111.5V128.5A2.5,2.5 0 0,1 162,131H162A2.5,2.5 0 0,1 159.5,128.5V111.5A2.5,2.5 0 0,1 162,109Z" />
+        <!-- Center hub -->
+        <path
+            android:fillColor="#0F172A"
+            android:strokeColor="#2563EB"
+            android:strokeWidth="6"
+            android:pathData="M106,90H134A16,16 0 0,1 150,106V134A16,16 0 0,1 134,150H106A16,16 0 0,1 90,134V106A16,16 0 0,1 106,90Z" />
+        <!-- Center dot -->
+        <path
+            android:fillColor="#60A5FA"
+            android:pathData="M110.5,120a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0Z" />
+    </group>
 </vector>
