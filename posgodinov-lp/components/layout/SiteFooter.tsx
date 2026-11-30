@@ -86,7 +86,11 @@ export function SiteFooter({ contacts: propContacts }: SiteFooterProps = {}) {
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-paper-50/50">
           <p>© 2026 Godinov. All rights reserved. · Proudly built in Indonesia.</p>
-          <a href="https://godinov.id" target="_blank" rel="noopener noreferrer" className="hover:text-paper-50">Godinov Indonesia</a>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <a href={`${siteContent.brand.appUrl}/privacy-policy`} target="_blank" rel="noopener noreferrer" className="hover:text-paper-50">Kebijakan Privasi</a>
+            <a href={`${siteContent.brand.appUrl}/terms-of-service`} target="_blank" rel="noopener noreferrer" className="hover:text-paper-50">Ketentuan Layanan</a>
+            <a href="https://godinov.id" target="_blank" rel="noopener noreferrer" className="hover:text-paper-50">Godinov Indonesia</a>
+          </div>
         </div>
       </div>
     </footer>

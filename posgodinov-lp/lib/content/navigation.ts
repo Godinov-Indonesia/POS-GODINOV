@@ -45,9 +45,8 @@ export const footerContent = {
     {
       title: "Legal & Privasi",
       links: [
-        { label: "Ketentuan Layanan", href: "#" },
-        { label: "Kebijakan Privasi", href: "#" },
-        { label: "Keamanan Data", href: "#" },
+        { label: "Ketentuan Layanan", href: `${brandContent.appUrl}/terms-of-service` },
+        { label: "Kebijakan Privasi", href: `${brandContent.appUrl}/privacy-policy` },
       ],
     },
   ] satisfies FooterColumn[],

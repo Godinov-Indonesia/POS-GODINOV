@@ -5,10 +5,10 @@ export const brandContent = {
   tagline: "Bergerak Menuju Hasil Profesional · Sistem Pengamanan Kas & Operasional",
   appUrl: "https://dashboard-pos.godinov.id",
   contacts: {
-    phone: "+62-8829-4799-116",
-    whatsapp: "+62 882-9479-9116",
-    whatsappUrl: "https://wa.me/6288294799116?text=Halo%20Godinov,%20saya%20ingin%20tanya%20tentang%20Godinov%20POS",
-    email: "contact@pos.godinov.id",
+    phone: "+62-896-7393-5314",
+    whatsapp: "+62 896-7393-5314",
+    whatsappUrl: "https://wa.me/6289673935314?text=Halo%20Godinov,%20saya%20ingin%20tanya%20tentang%20Godinov%20POS",
+    email: "hello@godinov.id",
     address: {
       street: "Jl. KH Mursan",
       locality: "Kelurahan Belendung",
