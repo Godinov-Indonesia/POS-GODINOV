@@ -128,6 +128,12 @@ func (s *stubPromoOutletRepo) GetByID(_ context.Context, _ string) (*domain.Outl
 	return nil, gorm.ErrRecordNotFound
 }
 func (s *stubPromoOutletRepo) UpdateMenuSettings(_ context.Context, _ string, _ bool) error { return nil }
+func (s *stubPromoOutletRepo) UpdateReceiptSettings(_ context.Context, _, _ string, _ domain.JSONB) error {
+	return nil
+}
+func (s *stubPromoOutletRepo) UpdateAllReceiptSettingsByBusiness(_ context.Context, _, _ string, _ domain.JSONB) error {
+	return nil
+}
 
 type stubPromoSaaSRepo struct {
 	domain.SaaSRepository

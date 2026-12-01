@@ -2,13 +2,16 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/domain"
+	"posgodinov-backend/pkg/utils"
 )
 
 type shiftReconcileRepository struct {
@@ -187,6 +190,11 @@ func (r *shiftReconcileRepository) ListReconciliation(ctx context.Context, f dom
 			s.client_opened_at      AS client_opened_at,
 			s.client_closed_at      AS client_closed_at,
 			s.reconciled_at         AS reconciled_at,
+			s.closed_by             AS closed_by,
+			COALESCE(cb.name, '')   AS closed_by_name,
+			s.auto_closed           AS auto_closed,
+			s.auto_close_reason     AS auto_close_reason,
+			s.last_heartbeat_at     AS last_heartbeat_at,
 			(
 			  COALESCE((SELECT COUNT(*) FROM void_logs vl WHERE vl.shift_id = s.id AND vl.review_status = 'NEEDS_REVIEW'), 0) +
 			  COALESCE((SELECT COUNT(*) FROM returns ret WHERE ret.shift_id = s.id AND ret.review_status = 'NEEDS_REVIEW'), 0) +
@@ -194,20 +202,19 @@ func (r *shiftReconcileRepository) ListReconciliation(ctx context.Context, f dom
 			) AS pending_review_count
 		`).
 		Joins("LEFT JOIN users u ON u.id = s.staff_id").
+		Joins("LEFT JOIN users cb ON cb.id = s.closed_by").
 		Where("s.business_id = ?", f.BusinessID)
 
 	if f.OutletID != "" {
 		query = query.Where("s.outlet_id = ?", f.OutletID)
 	}
 	if f.StartDate != "" {
-		query = query.Where("s.client_opened_at >= ?", f.StartDate)
+		query = query.Where("s.client_opened_at >= (?::timestamp AT TIME ZONE 'Asia/Jakarta')", f.StartDate)
 	}
 	if f.EndDate != "" {
-		// Batas atas inklusif-hari: `end_date` datang sebagai tanggal telanjang
-		// (`2026-08-20`), yang diurai Postgres sebagai tengah malam. Tanpa
-		// pergeseran ini, shift yang dibuka pada hari terakhir rentang tidak
-		// pernah muncul di laporannya sendiri.
-		query = query.Where("s.client_opened_at < (?::date + INTERVAL '1 day')", f.EndDate)
+		// Batas atas inklusif-hari dalam WIB: `end_date` datang sebagai tanggal telanjang
+		// (`2026-08-20`), sehingga digeser ke awal hari berikutnya pada Asia/Jakarta.
+		query = query.Where("s.client_opened_at < ((?::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Jakarta')", f.EndDate)
 	}
 
 	var rows []*domain.ShiftReconciliationRow
@@ -234,6 +241,11 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 		ClientOpenedAt    time.Time
 		ClientClosedAt    *time.Time
 		ReconciledAt      *time.Time
+		ClosedBy          *string
+		ClosedByName      string
+		AutoClosed        bool
+		AutoCloseReason   *string
+		LastHeartbeatAt   *time.Time
 		OpeningBalance    float64
 		DeclaredCash      float64
 		DeclaredEDCTotal  float64
@@ -259,6 +271,11 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 			s.client_opened_at,
 			s.client_closed_at,
 			s.reconciled_at,
+			s.closed_by,
+			COALESCE(cb.name, '') AS closed_by_name,
+			s.auto_closed,
+			s.auto_close_reason,
+			s.last_heartbeat_at,
 			s.opening_balance,
 			s.declared_cash,
 			s.declared_edc_total,
@@ -271,6 +288,7 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 			s.qris_variance
 		`).
 		Joins("LEFT JOIN users u ON u.id = s.staff_id").
+		Joins("LEFT JOIN users cb ON cb.id = s.closed_by").
 		Where("s.id = ? AND s.business_id = ? AND s.outlet_id = ?", shiftID, businessID, outletID).
 		Scan(&shiftRow).Error; err != nil {
 		return nil, err
@@ -281,17 +299,22 @@ func (r *shiftReconcileRepository) GetShiftDetail(ctx context.Context, businessI
 	}
 
 	summary := domain.ShiftSummary{
-		ShiftID:        shiftRow.ID,
-		OutletID:       shiftRow.OutletID,
-		StaffID:        shiftRow.StaffID,
-		StaffName:      shiftRow.StaffName,
-		DeviceID:       shiftRow.DeviceID,
-		Status:         shiftRow.Status,
-		BlindClose:     shiftRow.BlindClose,
-		OpenedAt:       shiftRow.ClientOpenedAt,
-		OpeningBalance: shiftRow.OpeningBalance,
-		ClosedAt:       shiftRow.ClientClosedAt,
-		ReconciledAt:   shiftRow.ReconciledAt,
+		ShiftID:         shiftRow.ID,
+		OutletID:        shiftRow.OutletID,
+		StaffID:         shiftRow.StaffID,
+		StaffName:       shiftRow.StaffName,
+		DeviceID:        shiftRow.DeviceID,
+		Status:          shiftRow.Status,
+		BlindClose:      shiftRow.BlindClose,
+		OpenedAt:        shiftRow.ClientOpenedAt,
+		OpeningBalance:  shiftRow.OpeningBalance,
+		ClosedAt:        shiftRow.ClientClosedAt,
+		ReconciledAt:    shiftRow.ReconciledAt,
+		ClosedBy:        shiftRow.ClosedBy,
+		ClosedByName:    shiftRow.ClosedByName,
+		AutoClosed:      shiftRow.AutoClosed,
+		AutoCloseReason: shiftRow.AutoCloseReason,
+		LastHeartbeatAt: shiftRow.LastHeartbeatAt,
 		Cash: domain.ShiftVarianceDetail{
 			Declared: shiftRow.DeclaredCash,
 			Expected: shiftRow.ExpectedCash,
@@ -818,4 +841,111 @@ func (r *shiftReconcileRepository) ApplyShiftEventReview(
 	}
 
 	return req.EntityType == "RETURN", nil
+}
+
+// EmergencyCloseShift menutup shift yang masih OPEN secara paksa oleh admin,
+// melepaskan pesanan QR yang masih tertunda di shift itu, dan mencatat jejak audit.
+func (r *shiftReconcileRepository) EmergencyCloseShift(
+	ctx context.Context,
+	businessID, outletID, shiftID, actorID, reason string,
+) error {
+	db := database.GetDB(ctx, r.db)
+
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row struct {
+			ID       string
+			Status   string
+			DeviceID string
+			StaffID  string
+		}
+		if err := tx.Raw(`
+			SELECT id, status, device_id, staff_id
+			FROM shifts
+			WHERE id = ? AND business_id = ? AND outlet_id = ?
+			FOR UPDATE
+		`, shiftID, businessID, outletID).Scan(&row).Error; err != nil {
+			return err
+		}
+		if row.ID == "" {
+			return gorm.ErrRecordNotFound
+		}
+		if row.Status != domain.ShiftStatusOpen {
+			return errors.New("shift sudah ditutup")
+		}
+
+		var closedByPtr any
+		if trimmedActor := strings.TrimSpace(actorID); trimmedActor != "" {
+			var staffUserID string
+			if err := tx.Table("users").
+				Select("id::text").
+				Where("id::text = ?", trimmedActor).
+				Take(&staffUserID).Error; err == nil && staffUserID != "" {
+				closedByPtr = staffUserID
+			}
+		}
+
+		now := time.Now().UTC()
+		res := tx.Table("shifts").
+			Where("id = ? AND business_id = ? AND outlet_id = ? AND status = ?", shiftID, businessID, outletID, domain.ShiftStatusOpen).
+			Updates(map[string]any{
+				"status":            domain.ShiftStatusClosed,
+				"closed_by":         closedByPtr,
+				"client_closed_at":  now,
+				"auto_closed":       false,
+				"auto_close_reason": "EMERGENCY_ADMIN",
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errors.New("shift sudah ditutup")
+		}
+
+		if err := tx.Table("menu_orders").
+			Where("outlet_id = ? AND assigned_shift_id = ? AND order_status IN (?, ?, ?)",
+				outletID, shiftID,
+				domain.MenuOrderStatusPendingPayment, domain.MenuOrderStatusNew, domain.MenuOrderStatusPreparing,
+			).
+			Updates(map[string]any{
+				"assigned_shift_id":  nil,
+				"assigned_device_id": nil,
+				"assigned_staff_id":  nil,
+				"assigned_at":        nil,
+				"acknowledged_by":    nil,
+				"acknowledged_at":    nil,
+				"order_status":       gorm.Expr("CASE WHEN order_status = ? THEN ? ELSE order_status END", domain.MenuOrderStatusPreparing, domain.MenuOrderStatusNew),
+				"updated_at":         now,
+			}).Error; err != nil {
+			return err
+		}
+
+		devID := row.DeviceID
+		if devID == "" {
+			devID = domain.LegacyDeviceID
+		}
+		var staffPtr *string
+		if row.StaffID != "" {
+			staffCopy := row.StaffID
+			staffPtr = &staffCopy
+		}
+		shiftCopy := shiftID
+		detailsBytes, _ := json.Marshal(map[string]any{
+			"actor_id": actorID,
+			"reason":   strings.TrimSpace(reason),
+		})
+		ev := &domain.SecurityEvent{
+			ID:              utils.NewUUID(),
+			OutletID:        outletID,
+			BusinessID:      businessID,
+			DeviceID:        devID,
+			ShiftID:         &shiftCopy,
+			StaffID:         staffPtr,
+			EventType:       "SHIFT_EMERGENCY_CLOSED",
+			Severity:        domain.SeverityWarn,
+			Details:         domain.JSONB(detailsBytes),
+			ReviewStatus:    domain.ReviewStatusNone,
+			ClientCreatedAt: now,
+		}
+		return tx.Create(ev).Error
+	})
 }

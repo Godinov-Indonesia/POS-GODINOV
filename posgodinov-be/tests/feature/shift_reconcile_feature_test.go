@@ -47,6 +47,9 @@ func (m *MockFeaturePOSRepo) SaveShift(ctx context.Context, shift *domain.Shift)
 func (m *MockFeaturePOSRepo) GetShiftByID(ctx context.Context, id string) (*domain.Shift, error) {
 	return nil, nil
 }
+func (m *MockFeaturePOSRepo) TouchShiftHeartbeat(ctx context.Context, shiftID string) error {
+	return nil
+}
 func (m *MockFeaturePOSRepo) SaveTransaction(ctx context.Context, trx *domain.Transaction) (bool, error) {
 	return true, nil
 }

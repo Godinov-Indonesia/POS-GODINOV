@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 
 	"posgodinov-backend/internal/adapter"
@@ -260,6 +261,17 @@ func main() {
 		service.WithDunningTxManager(txManager),
 	)
 
+	receiptSettingsSvc := service.NewReceiptSettingsService(outletRepo, businessRepo, policyEngine, txManager, masterVersionRepo)
+	receiptSettingsHandler := handler.NewReceiptSettingsHandler(receiptSettingsSvc)
+	bookkeepingRepo := repository.NewBookkeepingRepository(db)
+	bookkeepingSvc := service.NewBookkeepingService(bookkeepingRepo, outletRepo, businessRepo, policyEngine)
+	bookkeepingHandler := handler.NewBookkeepingHandler(bookkeepingSvc)
+	restockRecRepo := repository.NewRestockRecommendationRepository(db)
+	restockRecSvc := service.NewRestockRecommendationService(restockRecRepo, outletRepo, businessRepo)
+	restockRecHandler := handler.NewRestockRecommendationHandler(restockRecSvc)
+	shiftAutoCloseSvc := service.NewShiftAutoCloseService(db, businessManager, shiftReconcileSvc, securityEventRepo)
+	posShiftHandler := handler.NewPOSShiftHandler(posRepo, shiftReconcileSvc, shiftAutoCloseSvc, txManager)
+
 	// Setup Router
 	mux := handler.SetupRouter(
 		businessHandler,
@@ -284,6 +296,10 @@ func main() {
 		posMobileCredHandler,
 		promoHandler,
 		menuOrderHandler,
+		receiptSettingsHandler,
+		bookkeepingHandler,
+		restockRecHandler,
+		posShiftHandler,
 		policyEngine,
 	)
 
@@ -307,7 +323,7 @@ func main() {
 	idleConnsClosed := make(chan struct{})
 	cronCtx, cronCancel := context.WithCancel(context.Background())
 
-	// Background Cron: Dunning & Grace Period Runner (1 hour interval)
+	// Background Cron: Dunning & Grace Period + Stale Shift Auto-Close Runner (1 hour interval)
 	go func() {
 		ticker := time.NewTicker(1 * time.Hour)
 		defer ticker.Stop()
@@ -319,13 +335,16 @@ func main() {
 				if err := dunningSvc.RunDunningCheck(cronCtx); err != nil {
 					logger.Error("Dunning check error", "error", err)
 				}
+				if err := shiftAutoCloseSvc.RunSweep(cronCtx); err != nil {
+					logger.Error("Shift auto-close sweep error", "error", err)
+				}
 			}
 		}
 	}()
 
 	go func() {
 		sigint := make(chan os.Signal, 1)
-		signal.Notify(sigint, os.Interrupt)
+		signal.Notify(sigint, os.Interrupt, syscall.SIGTERM)
 		<-sigint
 
 		logger.Info("Shutting down server...")

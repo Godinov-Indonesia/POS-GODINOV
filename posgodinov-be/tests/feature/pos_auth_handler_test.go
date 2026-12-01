@@ -77,6 +77,12 @@ func (m *MockOutletRepositoryForAuth) CountByBusinessID(ctx context.Context, bus
 func (m *MockOutletRepositoryForAuth) GetAllByBusinessID(ctx context.Context, businessID string) ([]*domain.Outlet, error) { return nil, nil }
 func (m *MockOutletRepositoryForAuth) GetByID(ctx context.Context, id string) (*domain.Outlet, error) { return nil, nil }
 func (m *MockOutletRepositoryForAuth) UpdateMenuSettings(_ context.Context, _ string, _ bool) error { return nil }
+func (m *MockOutletRepositoryForAuth) UpdateReceiptSettings(_ context.Context, _, _ string, _ domain.JSONB) error {
+	return nil
+}
+func (m *MockOutletRepositoryForAuth) UpdateAllReceiptSettingsByBusiness(_ context.Context, _, _ string, _ domain.JSONB) error {
+	return nil
+}
 func (m *MockOutletRepositoryForAuth) GetBySerialOutlet(ctx context.Context, businessID, serial string) (*domain.Outlet, error) {
 	for _, o := range m.outlets {
 		if o.BusinessID == businessID && o.SerialOutlet == serial {

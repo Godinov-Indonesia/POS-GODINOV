@@ -48,6 +48,9 @@ func (m *MockPOSSyncRepository) GetShiftByID(ctx context.Context, id string) (*d
 	}
 	return nil, errors.New("not found")
 }
+func (m *MockPOSSyncRepository) TouchShiftHeartbeat(ctx context.Context, shiftID string) error {
+	return nil
+}
 func (m *MockPOSSyncRepository) SaveTransaction(ctx context.Context, trx *domain.Transaction) (bool, error) {
 	if _, exists := m.transactions[trx.ID]; exists {
 		return false, nil

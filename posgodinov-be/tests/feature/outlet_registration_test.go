@@ -58,6 +58,26 @@ func (m *MockFeatureOutletRepository) UpdateMenuSettings(_ context.Context, _ st
 	return nil
 }
 
+func (m *MockFeatureOutletRepository) UpdateReceiptSettings(_ context.Context, outletID, prefix string, template domain.JSONB) error {
+	for _, o := range m.outlets {
+		if o.ID == outletID {
+			o.ReceiptPrefix = prefix
+			o.ReceiptTemplate = template
+		}
+	}
+	return nil
+}
+
+func (m *MockFeatureOutletRepository) UpdateAllReceiptSettingsByBusiness(_ context.Context, businessID, prefix string, template domain.JSONB) error {
+	for _, o := range m.outlets {
+		if o.BusinessID == businessID {
+			o.ReceiptPrefix = prefix
+			o.ReceiptTemplate = template
+		}
+	}
+	return nil
+}
+
 func TestFeatureOutletRegistration(t *testing.T) {
 	outletRepo := &MockFeatureOutletRepository{}
 	businessRepo := &MockBusinessRepository{

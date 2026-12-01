@@ -164,3 +164,19 @@ func (h *POSMobileCredentialHandler) Verify(w http.ResponseWriter, r *http.Reque
 
 	response.Success(w, http.StatusOK, res.Message, res)
 }
+
+func (h *POSMobileCredentialHandler) GetBusinessCredentials(w http.ResponseWriter, r *http.Request) {
+	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
+	if !ok || payload == nil || payload.ID == "" {
+		response.Error(w, http.StatusUnauthorized, "Tidak ada akses", nil)
+		return
+	}
+
+	res, err := h.svc.GetBusinessCredentials(r.Context(), payload.ID)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, err.Error(), nil)
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Kredensial POS mobile bisnis berhasil diambil", res)
+}

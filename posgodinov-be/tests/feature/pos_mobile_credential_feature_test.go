@@ -77,6 +77,16 @@ func (m *mockFeaturePOSMobileCredentialRepo) IncrementUsage(ctx context.Context,
 	return errors.New("not found")
 }
 
+func (m *mockFeaturePOSMobileCredentialRepo) ListActiveForBusiness(ctx context.Context, businessID string) ([]*domain.POSMobileCredential, error) {
+	var out []*domain.POSMobileCredential
+	for _, it := range m.items {
+		if it.IsActive && (it.BusinessID == nil || *it.BusinessID == businessID) {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
 func TestPOSMobileCredentialHandler_CRUDAndVerify(t *testing.T) {
 	repo := newMockFeaturePOSMobileCredentialRepo()
 	svc := service.NewPOSMobileCredentialService(repo)

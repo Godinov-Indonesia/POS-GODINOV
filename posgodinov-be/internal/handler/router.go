@@ -32,6 +32,10 @@ func SetupRouter(
 	posMobileCredHandler *POSMobileCredentialHandler,
 	promoHandler *PromoHandler,
 	menuOrderHandler *MenuOrderHandler,
+	receiptSettingsHandler *ReceiptSettingsHandler,
+	bookkeepingHandler *BookkeepingHandler,
+	restockRecHandler *RestockRecommendationHandler,
+	posShiftHandler *POSShiftHandler,
 	policyEngines ...domain.PolicyEngine,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -136,6 +140,9 @@ func SetupRouter(
 	mux.HandleFunc("POST /v1/business/subscription/checkout", authMiddleware(landlordHandler.CheckoutSubscription))
 	mux.HandleFunc("GET /v1/business/campaigns", authMiddleware(landlordHandler.GetTenantCampaigns))
 	mux.HandleFunc("POST /v1/business/campaigns/{id}/click", authMiddleware(landlordHandler.RecordCampaignClick))
+	if posMobileCredHandler != nil {
+		mux.HandleFunc("GET /v1/business/pos-credentials", authMiddleware(posMobileCredHandler.GetBusinessCredentials))
+	}
 
 	// Webhooks
 	mux.HandleFunc("POST /v1/webhooks/payment-hub", landlordHandler.HandlePaymentWebhook)
@@ -184,6 +191,10 @@ func SetupRouter(
 		mux.HandleFunc("GET /v1/pos/menu-orders", posDevice(menuOrderHandler.ListPOSQueue))
 		mux.HandleFunc("POST /v1/pos/menu-orders/{order_id}/acknowledge", posDevice(menuOrderHandler.AcknowledgePOSOrder))
 	}
+	if posShiftHandler != nil {
+		mux.HandleFunc("POST /v1/pos/shifts/open", posDevice(posShiftHandler.OpenShift))
+		mux.HandleFunc("GET /v1/pos/shifts/{shift_id}/reconcile-summary", posDevice(posShiftHandler.GetReconcileSummary))
+	}
 
 	// ── Modul SO — perangkat SO App (device token scope OPNAME) ─────────────
 	//
@@ -202,6 +213,10 @@ func SetupRouter(
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/transactions/export", chain(reportHandler.ExportTransactions))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/waste/export", chain(reportHandler.ExportWaste))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/restock/export", chain(reportHandler.ExportRestock))
+	if bookkeepingHandler != nil {
+		mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/bookkeeping", chain(bookkeepingHandler.GetSummary))
+		mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/bookkeeping/export", chain(bookkeepingHandler.ExportExcel))
+	}
 
 	// Rekonsiliasi shift — butir 9 ([11 §M15.3]).
 	//
@@ -213,6 +228,7 @@ func SetupRouter(
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/shift-reconciliation", chain(shiftReconcileHandler.List))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/shift-reconciliation/{shift_id}", chain(shiftReconcileHandler.GetDetail))
 	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/reports/shift-reconciliation/{shift_id}/review", chain(shiftReconcileHandler.ReviewEvent))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/shifts/{shift_id}/emergency-close", chain(shiftReconcileHandler.EmergencyClose))
 
 	// ── Modul SO — ADMIN (token bisnis) ─────────────────────────────────────
 	//
@@ -233,6 +249,14 @@ func SetupRouter(
 	// Outlet Routes
 	mux.HandleFunc("POST /v1/business/outlets", chain(outletHandler.Register))
 	mux.HandleFunc("GET /v1/business/outlets", chain(outletHandler.GetAll))
+	if receiptSettingsHandler != nil {
+		mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/receipt-settings", chain(receiptSettingsHandler.Get))
+		mux.HandleFunc("PATCH /v1/business/outlets/{outlet_id}/receipt-settings", chain(receiptSettingsHandler.Update))
+		mux.HandleFunc("PUT /v1/business/outlets/{outlet_id}/receipt-settings", chain(receiptSettingsHandler.Update))
+	}
+	if restockRecHandler != nil {
+		mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/restock-recommendations", chain(restockRecHandler.GetRecommendations))
+	}
 	if menuOrderHandler != nil {
 		mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/tables", chain(menuOrderHandler.GetOutletTables))
 		mux.HandleFunc("PATCH /v1/business/outlets/{outlet_id}/menu-settings", chain(menuOrderHandler.UpdateOutletMenuSettings))

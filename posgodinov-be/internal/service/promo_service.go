@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 
@@ -75,9 +77,22 @@ func (h *promoGuardHelper) resolveTargetOutlets(ctx context.Context, businessID 
 	return false, uniqueIDs, nil
 }
 
+func (h *promoGuardHelper) resolveExistingBumpOutlets(ctx context.Context, businessID string, allOutlets bool, currentIDs []string) []string {
+	if !allOutlets && len(currentIDs) > 0 {
+		return currentIDs
+	}
+	_, allIDs, err := h.resolveTargetOutlets(ctx, businessID, nil)
+	if err != nil {
+		return currentIDs
+	}
+	return allIDs
+}
+
 func (h *promoGuardHelper) validateBusinessProductsAndCategories(
 	ctx context.Context,
 	businessID string,
+	allOutlets bool,
+	selectedOutletIDs []string,
 	productIDs []string,
 	categoryIDs []string,
 ) error {
@@ -88,6 +103,13 @@ func (h *promoGuardHelper) validateBusinessProductsAndCategories(
 	outletSet := make(map[string]struct{}, len(outlets))
 	for _, o := range outlets {
 		outletSet[o.ID] = struct{}{}
+	}
+	allowedSet := outletSet
+	if !allOutlets && len(selectedOutletIDs) > 0 {
+		allowedSet = make(map[string]struct{}, len(selectedOutletIDs))
+		for _, oid := range selectedOutletIDs {
+			allowedSet[oid] = struct{}{}
+		}
 	}
 
 	seenProd := make(map[string]struct{}, len(productIDs))
@@ -105,6 +127,9 @@ func (h *promoGuardHelper) validateBusinessProductsAndCategories(
 		}
 		if _, owned := outletSet[p.OutletID]; !owned {
 			return ErrPromoForbidden
+		}
+		if _, allowed := allowedSet[p.OutletID]; !allowed {
+			return fmt.Errorf("%w: produk %s tidak termasuk dalam outlet yang dipilih", ErrPromoInvalidInput, pid)
 		}
 	}
 
@@ -124,8 +149,43 @@ func (h *promoGuardHelper) validateBusinessProductsAndCategories(
 		if _, owned := outletSet[c.OutletID]; !owned {
 			return ErrPromoForbidden
 		}
+		if _, allowed := allowedSet[c.OutletID]; !allowed {
+			return fmt.Errorf("%w: kategori %s tidak termasuk dalam outlet yang dipilih", ErrPromoInvalidInput, cid)
+		}
 	}
 	return nil
+}
+
+func (h *promoGuardHelper) runWithRevision(
+	ctx context.Context,
+	outletIDs []string,
+	mutate func(txCtx context.Context) error,
+	onVersions func(txCtx context.Context, outletVersions map[string]int64) error,
+) error {
+	exec := func(txCtx context.Context) error {
+		if err := mutate(txCtx); err != nil {
+			return err
+		}
+		versions := make(map[string]int64, len(outletIDs))
+		if h.versions.repo != nil {
+			for _, oid := range outletIDs {
+				if oid == "" {
+					continue
+				}
+				v, err := h.versions.repo.Bump(txCtx, oid)
+				if err != nil {
+					return err
+				}
+				versions[oid] = v
+			}
+		}
+		return onVersions(txCtx, versions)
+	}
+
+	if h.versions.txManager == nil {
+		return exec(ctx)
+	}
+	return h.versions.txManager.WithTransaction(ctx, exec)
 }
 
 func (h *promoGuardHelper) saveRevision(
@@ -194,10 +254,18 @@ func (s *promoService) CreatePromo(ctx context.Context, businessID string, req *
 	if err := s.h.assertPromoEngineEnabled(businessID); err != nil {
 		return nil, err
 	}
-	if req == nil || strings.TrimSpace(req.Name) == "" {
-		return nil, fmt.Errorf("%w: nama promo wajib diisi", ErrPromoInvalidInput)
+	if req == nil {
+		return nil, fmt.Errorf("%w: data promo wajib diisi", ErrPromoInvalidInput)
+	}
+	name, maxApps, quota, err := normalizePromoFields(req.Name, req.MaxApplications, req.Quota)
+	if err != nil {
+		return nil, err
 	}
 	if err := ValidatePromoRule(req.Type, req.Rule); err != nil {
+		return nil, err
+	}
+	rule, err := normalizePromoRule(req.Type, req.Rule)
+	if err != nil {
 		return nil, err
 	}
 	if err := ValidateSchedule(req.StartAt, req.EndAt, req.ActiveDays, req.StartTime, req.EndTime); err != nil {
@@ -214,7 +282,7 @@ func (s *promoService) CreatePromo(ctx context.Context, businessID string, req *
 		return nil, err
 	}
 
-	products, err := s.buildAndValidatePromoProducts(ctx, businessID, req.Type, req.Products)
+	products, err := s.buildAndValidatePromoProducts(ctx, businessID, req.Type, allOutlets, bumpOutlets, req.Products)
 	if err != nil {
 		return nil, err
 	}
@@ -222,13 +290,13 @@ func (s *promoService) CreatePromo(ctx context.Context, businessID string, req *
 	promo := &domain.Promo{
 		ID:              utils.NewUUID(),
 		BusinessID:      businessID,
-		Name:            strings.TrimSpace(req.Name),
+		Name:            name,
 		Type:            req.Type,
 		Code:            code,
-		Rule:            req.Rule,
+		Rule:            rule,
 		Priority:        req.Priority,
-		MaxApplications: req.MaxApplications,
-		Quota:           req.Quota,
+		MaxApplications: maxApps,
+		Quota:           quota,
 		StartAt:         req.StartAt,
 		EndAt:           req.EndAt,
 		ActiveDays:      req.ActiveDays,
@@ -245,16 +313,20 @@ func (s *promoService) CreatePromo(ctx context.Context, businessID string, req *
 		}
 	}
 
-	outletVersions, err := s.h.versions.runMulti(ctx, bumpOutlets, func(txCtx context.Context) error {
-		return s.repo.Create(txCtx, promo)
-	})
+	err = s.h.runWithRevision(
+		ctx,
+		bumpOutlets,
+		func(txCtx context.Context) error {
+			return s.repo.Create(txCtx, promo)
+		},
+		func(txCtx context.Context, outletVersions map[string]int64) error {
+			return s.h.saveRevision(txCtx, &promo.ID, nil, promo.CurrentRevision, promo, outletVersions)
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := s.h.saveRevision(ctx, &promo.ID, nil, promo.CurrentRevision, promo, outletVersions); err != nil {
-		return nil, err
-	}
 	return s.repo.GetByID(ctx, businessID, promo.ID)
 }
 
@@ -269,10 +341,18 @@ func (s *promoService) UpdatePromo(ctx context.Context, businessID, id string, r
 		}
 		return nil, err
 	}
-	if req == nil || strings.TrimSpace(req.Name) == "" {
-		return nil, fmt.Errorf("%w: nama promo wajib diisi", ErrPromoInvalidInput)
+	if req == nil {
+		return nil, fmt.Errorf("%w: data promo wajib diisi", ErrPromoInvalidInput)
+	}
+	name, maxApps, quota, err := normalizePromoFields(req.Name, req.MaxApplications, req.Quota)
+	if err != nil {
+		return nil, err
 	}
 	if err := ValidatePromoRule(existing.Type, req.Rule); err != nil {
+		return nil, err
+	}
+	rule, err := normalizePromoRule(existing.Type, req.Rule)
+	if err != nil {
 		return nil, err
 	}
 	if err := ValidateSchedule(req.StartAt, req.EndAt, req.ActiveDays, req.StartTime, req.EndTime); err != nil {
@@ -289,20 +369,21 @@ func (s *promoService) UpdatePromo(ctx context.Context, businessID, id string, r
 		return nil, err
 	}
 
-	products, err := s.buildAndValidatePromoProducts(ctx, businessID, existing.Type, req.Products)
+	products, err := s.buildAndValidatePromoProducts(ctx, businessID, existing.Type, allOutlets, bumpOutlets, req.Products)
 	if err != nil {
 		return nil, err
 	}
 
 	// Gabungkan outlet lama & baru agar outlet yang dicabut promonya juga ikut naik versinya
-	combinedBump := mergeUniqueStrings(extractPromoOutletIDs(existing), bumpOutlets)
+	oldOutlets := s.h.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPromoOutletIDs(existing))
+	combinedBump := mergeUniqueStrings(oldOutlets, bumpOutlets)
 
-	existing.Name = strings.TrimSpace(req.Name)
+	existing.Name = name
 	existing.Code = code
-	existing.Rule = req.Rule
+	existing.Rule = rule
 	existing.Priority = req.Priority
-	existing.MaxApplications = req.MaxApplications
-	existing.Quota = req.Quota
+	existing.MaxApplications = maxApps
+	existing.Quota = quota
 	existing.StartAt = req.StartAt
 	existing.EndAt = req.EndAt
 	existing.ActiveDays = req.ActiveDays
@@ -317,17 +398,26 @@ func (s *promoService) UpdatePromo(ctx context.Context, businessID, id string, r
 			existing.Outlets = append(existing.Outlets, domain.PromoOutlet{PromoID: existing.ID, OutletID: oid})
 		}
 	}
+	if existing.Status == domain.PromoStatusQuotaExhausted && (quota == nil || *quota > existing.UsedCount) {
+		existing.Status = domain.PromoStatusActive
+	} else if existing.Status == domain.PromoStatusActive && quota != nil && *quota <= existing.UsedCount {
+		existing.Status = domain.PromoStatusQuotaExhausted
+	}
 
-	outletVersions, err := s.h.versions.runMulti(ctx, combinedBump, func(txCtx context.Context) error {
-		return s.repo.Update(txCtx, existing)
-	})
+	err = s.h.runWithRevision(
+		ctx,
+		combinedBump,
+		func(txCtx context.Context) error {
+			return s.repo.Update(txCtx, existing)
+		},
+		func(txCtx context.Context, outletVersions map[string]int64) error {
+			return s.h.saveRevision(txCtx, &existing.ID, nil, existing.CurrentRevision, existing, outletVersions)
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := s.h.saveRevision(ctx, &existing.ID, nil, existing.CurrentRevision, existing, outletVersions); err != nil {
-		return nil, err
-	}
 	return s.repo.GetByID(ctx, businessID, existing.ID)
 }
 
@@ -343,7 +433,7 @@ func (s *promoService) DeletePromo(ctx context.Context, businessID, id string) e
 		return err
 	}
 
-	bumpIDs := s.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPromoOutletIDs(existing))
+	bumpIDs := s.h.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPromoOutletIDs(existing))
 	_, err = s.h.versions.runMulti(ctx, bumpIDs, func(txCtx context.Context) error {
 		return s.repo.Delete(txCtx, businessID, id)
 	})
@@ -379,8 +469,11 @@ func (s *promoService) UpdatePromoStatus(ctx context.Context, businessID, id, st
 		}
 		return nil, err
 	}
+	if status == domain.PromoStatusActive && existing.Quota != nil && existing.UsedCount >= *existing.Quota {
+		return nil, fmt.Errorf("%w: kuota promo sudah habis, naikkan kuota terlebih dahulu sebelum mengaktifkan kembali", ErrPromoInvalidInput)
+	}
 
-	bumpIDs := s.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPromoOutletIDs(existing))
+	bumpIDs := s.h.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPromoOutletIDs(existing))
 	_, err = s.h.versions.runMulti(ctx, bumpIDs, func(txCtx context.Context) error {
 		return s.repo.UpdateStatus(txCtx, existing.ID, status)
 	})
@@ -405,6 +498,9 @@ func (s *promoService) normalizeAndCheckCode(ctx context.Context, businessID, pr
 		return nil, fmt.Errorf("%w: kode promo wajib diisi untuk tipe CODE", ErrPromoInvalidInput)
 	}
 	normalized := strings.ToUpper(strings.TrimSpace(*raw))
+	if utf8.RuneCountInString(normalized) > 50 {
+		return nil, fmt.Errorf("%w: kode promo maksimal 50 karakter", ErrPromoInvalidInput)
+	}
 	if dup, err := s.repo.GetByCode(ctx, businessID, normalized); err == nil && dup != nil && dup.ID != excludeID {
 		return nil, ErrPromoCodeDuplicate
 	}
@@ -414,56 +510,124 @@ func (s *promoService) normalizeAndCheckCode(ctx context.Context, businessID, pr
 func (s *promoService) buildAndValidatePromoProducts(
 	ctx context.Context,
 	businessID, promoType string,
+	allOutlets bool,
+	selectedOutlets []string,
 	inputs []domain.PromoProductInput,
 ) ([]domain.PromoProduct, error) {
-	if promoType != domain.PromoTypeCode && len(inputs) == 0 {
+	if promoType == domain.PromoTypeCode {
+		return nil, nil
+	}
+	if len(inputs) == 0 {
 		return nil, fmt.Errorf("%w: produk atau kategori target promo wajib diisi", ErrPromoInvalidInput)
 	}
 
 	var productIDs, categoryIDs []string
+	triggerCount := 0
 	out := make([]domain.PromoProduct, 0, len(inputs))
 	for _, in := range inputs {
-		hasProd := in.ProductID != nil && strings.TrimSpace(*in.ProductID) != ""
-		hasCat := in.CategoryID != nil && strings.TrimSpace(*in.CategoryID) != ""
+		prodID := ""
+		if in.ProductID != nil {
+			prodID = strings.TrimSpace(*in.ProductID)
+		}
+		catID := ""
+		if in.CategoryID != nil {
+			catID = strings.TrimSpace(*in.CategoryID)
+		}
+		hasProd := prodID != ""
+		hasCat := catID != ""
 		if hasProd == hasCat {
 			return nil, fmt.Errorf("%w: setiap target promo harus mengisi tepat satu product_id atau category_id", ErrPromoInvalidInput)
 		}
+		if promoType == domain.PromoTypeProductDiscount && !hasProd {
+			return nil, fmt.Errorf("%w: promo PRODUCT_DISCOUNT wajib menargetkan produk", ErrPromoInvalidInput)
+		}
+		if promoType == domain.PromoTypeCategoryDiscount && !hasCat {
+			return nil, fmt.Errorf("%w: promo CATEGORY_DISCOUNT wajib menargetkan kategori", ErrPromoInvalidInput)
+		}
 		if in.Role != domain.PromoRoleTrigger && in.Role != domain.PromoRoleReward {
 			return nil, fmt.Errorf("%w: role target harus TRIGGER atau REWARD", ErrPromoInvalidInput)
+		}
+		if in.Role == domain.PromoRoleTrigger {
+			triggerCount++
 		}
 		qty := in.Qty
 		if qty < 1 {
 			qty = 1
 		}
+		var prodPtr, catPtr *string
 		if hasProd {
-			productIDs = append(productIDs, *in.ProductID)
+			productIDs = append(productIDs, prodID)
+			prodPtr = &prodID
 		} else {
-			categoryIDs = append(categoryIDs, *in.CategoryID)
+			categoryIDs = append(categoryIDs, catID)
+			catPtr = &catID
 		}
 		out = append(out, domain.PromoProduct{
 			ID:         utils.NewUUID(),
-			ProductID:  in.ProductID,
-			CategoryID: in.CategoryID,
+			ProductID:  prodPtr,
+			CategoryID: catPtr,
 			Role:       in.Role,
 			Qty:        qty,
 		})
 	}
 
-	if err := s.h.validateBusinessProductsAndCategories(ctx, businessID, productIDs, categoryIDs); err != nil {
+	if triggerCount == 0 {
+		return nil, fmt.Errorf("%w: minimal satu target dengan role TRIGGER wajib diisi", ErrPromoInvalidInput)
+	}
+
+	if err := s.h.validateBusinessProductsAndCategories(ctx, businessID, allOutlets, selectedOutlets, productIDs, categoryIDs); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (s *promoService) resolveExistingBumpOutlets(ctx context.Context, businessID string, allOutlets bool, currentIDs []string) []string {
-	if !allOutlets && len(currentIDs) > 0 {
-		return currentIDs
+func normalizePromoFields(name string, maxApps, quota *int) (string, *int, *int, error) {
+	trimmedName := strings.TrimSpace(name)
+	if trimmedName == "" {
+		return "", nil, nil, fmt.Errorf("%w: nama promo wajib diisi", ErrPromoInvalidInput)
 	}
-	_, allIDs, err := s.h.resolveTargetOutlets(ctx, businessID, nil)
+	if utf8.RuneCountInString(trimmedName) > 100 {
+		return "", nil, nil, fmt.Errorf("%w: nama promo maksimal 100 karakter", ErrPromoInvalidInput)
+	}
+
+	var outMaxApps *int
+	if maxApps != nil {
+		if *maxApps < 0 {
+			return "", nil, nil, fmt.Errorf("%w: max_applications minimal 1", ErrPromoInvalidInput)
+		}
+		if *maxApps > 0 {
+			v := *maxApps
+			outMaxApps = &v
+		}
+	}
+
+	if quota != nil && *quota < 1 {
+		return "", nil, nil, fmt.Errorf("%w: kuota promo minimal 1", ErrPromoInvalidInput)
+	}
+	return trimmedName, outMaxApps, quota, nil
+}
+
+func normalizePromoRule(promoType string, raw domain.JSONB) (domain.JSONB, error) {
+	if promoType != domain.PromoTypeCode {
+		return raw, nil
+	}
+	var r domain.PromoRuleCode
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return nil, fmt.Errorf("%w: format rule CODE tidak valid", ErrPromoInvalidInput)
+	}
+	if strings.EqualFold(r.DiscountType, domain.DiscountTypeAmount) {
+		r.MaxDiscount = nil
+	} else if r.MaxDiscount != nil && *r.MaxDiscount <= 0 {
+		r.MaxDiscount = nil
+	}
+	if r.MinPurchase != nil && *r.MinPurchase <= 0 {
+		r.MinPurchase = nil
+	}
+	b, err := json.Marshal(r)
 	if err != nil {
-		return currentIDs
+		return nil, err
 	}
-	return allIDs
+	return domain.JSONB(b), nil
 }
 
 /* ── Promo Package Service ───────────────────────────────────────────────── */
@@ -501,8 +665,12 @@ func (s *promoPackageService) CreatePackage(ctx context.Context, businessID stri
 	if err := s.h.assertPromoEngineEnabled(businessID); err != nil {
 		return nil, err
 	}
-	if req == nil || strings.TrimSpace(req.Name) == "" || req.Price < 0 {
-		return nil, fmt.Errorf("%w: nama dan harga paket tidak valid", ErrPromoInvalidInput)
+	if req == nil {
+		return nil, fmt.Errorf("%w: data paket wajib diisi", ErrPromoInvalidInput)
+	}
+	name, categoryID, imageURL, err := normalizePackageFields(req.Name, req.Price, req.CategoryID, req.ImageURL)
+	if err != nil {
+		return nil, err
 	}
 	if err := ValidateSchedule(req.StartAt, req.EndAt, req.ActiveDays, req.StartTime, req.EndTime); err != nil {
 		return nil, err
@@ -512,7 +680,7 @@ func (s *promoPackageService) CreatePackage(ctx context.Context, businessID stri
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.buildAndValidateItems(ctx, businessID, req.CategoryID, req.Items)
+	items, err := s.buildAndValidateItems(ctx, businessID, allOutlets, bumpOutlets, categoryID, req.Items)
 	if err != nil {
 		return nil, err
 	}
@@ -520,10 +688,10 @@ func (s *promoPackageService) CreatePackage(ctx context.Context, businessID stri
 	pkg := &domain.PromoPackage{
 		ID:              utils.NewUUID(),
 		BusinessID:      businessID,
-		Name:            strings.TrimSpace(req.Name),
+		Name:            name,
 		Price:           req.Price,
-		ImageURL:        req.ImageURL,
-		CategoryID:      req.CategoryID,
+		ImageURL:        imageURL,
+		CategoryID:      categoryID,
 		StartAt:         req.StartAt,
 		EndAt:           req.EndAt,
 		ActiveDays:      req.ActiveDays,
@@ -540,16 +708,20 @@ func (s *promoPackageService) CreatePackage(ctx context.Context, businessID stri
 		}
 	}
 
-	outletVersions, err := s.h.versions.runMulti(ctx, bumpOutlets, func(txCtx context.Context) error {
-		return s.repo.Create(txCtx, pkg)
-	})
+	err = s.h.runWithRevision(
+		ctx,
+		bumpOutlets,
+		func(txCtx context.Context) error {
+			return s.repo.Create(txCtx, pkg)
+		},
+		func(txCtx context.Context, outletVersions map[string]int64) error {
+			return s.h.saveRevision(txCtx, nil, &pkg.ID, pkg.CurrentRevision, pkg, outletVersions)
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := s.h.saveRevision(ctx, nil, &pkg.ID, pkg.CurrentRevision, pkg, outletVersions); err != nil {
-		return nil, err
-	}
 	return s.repo.GetByID(ctx, businessID, pkg.ID)
 }
 
@@ -564,8 +736,12 @@ func (s *promoPackageService) UpdatePackage(ctx context.Context, businessID, id 
 		}
 		return nil, err
 	}
-	if req == nil || strings.TrimSpace(req.Name) == "" || req.Price < 0 {
-		return nil, fmt.Errorf("%w: nama dan harga paket tidak valid", ErrPromoInvalidInput)
+	if req == nil {
+		return nil, fmt.Errorf("%w: data paket wajib diisi", ErrPromoInvalidInput)
+	}
+	name, categoryID, imageURL, err := normalizePackageFields(req.Name, req.Price, req.CategoryID, req.ImageURL)
+	if err != nil {
+		return nil, err
 	}
 	if err := ValidateSchedule(req.StartAt, req.EndAt, req.ActiveDays, req.StartTime, req.EndTime); err != nil {
 		return nil, err
@@ -575,17 +751,18 @@ func (s *promoPackageService) UpdatePackage(ctx context.Context, businessID, id 
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.buildAndValidateItems(ctx, businessID, req.CategoryID, req.Items)
+	items, err := s.buildAndValidateItems(ctx, businessID, allOutlets, bumpOutlets, categoryID, req.Items)
 	if err != nil {
 		return nil, err
 	}
 
-	combinedBump := mergeUniqueStrings(extractPackageOutletIDs(existing), bumpOutlets)
+	oldOutlets := s.h.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPackageOutletIDs(existing))
+	combinedBump := mergeUniqueStrings(oldOutlets, bumpOutlets)
 
-	existing.Name = strings.TrimSpace(req.Name)
+	existing.Name = name
 	existing.Price = req.Price
-	existing.ImageURL = req.ImageURL
-	existing.CategoryID = req.CategoryID
+	existing.ImageURL = imageURL
+	existing.CategoryID = categoryID
 	existing.StartAt = req.StartAt
 	existing.EndAt = req.EndAt
 	existing.ActiveDays = req.ActiveDays
@@ -601,16 +778,20 @@ func (s *promoPackageService) UpdatePackage(ctx context.Context, businessID, id 
 		}
 	}
 
-	outletVersions, err := s.h.versions.runMulti(ctx, combinedBump, func(txCtx context.Context) error {
-		return s.repo.Update(txCtx, existing)
-	})
+	err = s.h.runWithRevision(
+		ctx,
+		combinedBump,
+		func(txCtx context.Context) error {
+			return s.repo.Update(txCtx, existing)
+		},
+		func(txCtx context.Context, outletVersions map[string]int64) error {
+			return s.h.saveRevision(txCtx, nil, &existing.ID, existing.CurrentRevision, existing, outletVersions)
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := s.h.saveRevision(ctx, nil, &existing.ID, existing.CurrentRevision, existing, outletVersions); err != nil {
-		return nil, err
-	}
 	return s.repo.GetByID(ctx, businessID, existing.ID)
 }
 
@@ -625,7 +806,7 @@ func (s *promoPackageService) DeletePackage(ctx context.Context, businessID, id 
 		}
 		return err
 	}
-	bumpIDs := s.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPackageOutletIDs(existing))
+	bumpIDs := s.h.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPackageOutletIDs(existing))
 	_, err = s.h.versions.runMulti(ctx, bumpIDs, func(txCtx context.Context) error {
 		return s.repo.Delete(txCtx, businessID, id)
 	})
@@ -661,7 +842,7 @@ func (s *promoPackageService) UpdatePackageStatus(ctx context.Context, businessI
 		}
 		return nil, err
 	}
-	bumpIDs := s.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPackageOutletIDs(existing))
+	bumpIDs := s.h.resolveExistingBumpOutlets(ctx, businessID, existing.AllOutlets, extractPackageOutletIDs(existing))
 	_, err = s.h.versions.runMulti(ctx, bumpIDs, func(txCtx context.Context) error {
 		return s.repo.UpdateStatus(txCtx, existing.ID, status)
 	})
@@ -681,6 +862,8 @@ func (s *promoPackageService) ListPackageRevisions(ctx context.Context, business
 func (s *promoPackageService) buildAndValidateItems(
 	ctx context.Context,
 	businessID string,
+	allOutlets bool,
+	selectedOutlets []string,
 	categoryID *string,
 	inputs []domain.PromoPackageItemInput,
 ) ([]domain.PromoPackageItem, error) {
@@ -711,21 +894,33 @@ func (s *promoPackageService) buildAndValidateItems(
 		})
 	}
 
-	if err := s.h.validateBusinessProductsAndCategories(ctx, businessID, productIDs, categoryIDs); err != nil {
+	if err := s.h.validateBusinessProductsAndCategories(ctx, businessID, allOutlets, selectedOutlets, productIDs, categoryIDs); err != nil {
 		return nil, err
 	}
 	return items, nil
 }
 
-func (s *promoPackageService) resolveExistingBumpOutlets(ctx context.Context, businessID string, allOutlets bool, currentIDs []string) []string {
-	if !allOutlets && len(currentIDs) > 0 {
-		return currentIDs
+func normalizePackageFields(name string, price float64, categoryID, imageURL *string) (string, *string, *string, error) {
+	trimmedName := strings.TrimSpace(name)
+	if trimmedName == "" || price < 0 || math.IsNaN(price) || math.IsInf(price, 0) {
+		return "", nil, nil, fmt.Errorf("%w: nama dan harga paket tidak valid", ErrPromoInvalidInput)
 	}
-	_, allIDs, err := s.h.resolveTargetOutlets(ctx, businessID, nil)
-	if err != nil {
-		return currentIDs
+	if utf8.RuneCountInString(trimmedName) > 100 {
+		return "", nil, nil, fmt.Errorf("%w: nama paket maksimal 100 karakter", ErrPromoInvalidInput)
 	}
-	return allIDs
+	var outCat *string
+	if categoryID != nil {
+		if trimmed := strings.TrimSpace(*categoryID); trimmed != "" {
+			outCat = &trimmed
+		}
+	}
+	var outImg *string
+	if imageURL != nil {
+		if trimmed := strings.TrimSpace(*imageURL); trimmed != "" {
+			outImg = &trimmed
+		}
+	}
+	return trimmedName, outCat, outImg, nil
 }
 
 func extractPromoOutletIDs(p *domain.Promo) []string {

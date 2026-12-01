@@ -145,9 +145,36 @@ func TestReportService_GetTransactions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		expectedStart := time.Now().AddDate(0, 0, -7).Format("2006-01-02")
+		loc, locErr := time.LoadLocation("Asia/Jakarta")
+		if locErr != nil {
+			loc = time.FixedZone("WIB", 7*3600)
+		}
+		expectedStart := time.Now().In(loc).AddDate(0, 0, -7).Format("2006-01-02")
 		if repo.LastFilter.StartDate != expectedStart {
 			t.Errorf("expected clamped StartDate %s, got %s", expectedStart, repo.LastFilter.StartDate)
+		}
+	})
+
+	t.Run("Clamps EndDate to StartDate when EndDate precedes clamped StartDate", func(t *testing.T) {
+		repo := &MockReportRepository{
+			Transactions: []*domain.Transaction{},
+		}
+		pe := &mockM6PolicyEngine{
+			numericLimits: map[string]int64{"history_days_limit": 7},
+		}
+		svc := service.NewReportService(repo, service.WithReportPolicyEngine(pe))
+		filter := domain.ReportFilter{
+			BusinessID: "b1",
+			StartDate:  "2020-01-01",
+			EndDate:    "2020-01-15",
+		}
+
+		_, err := svc.GetTransactions(ctx, filter)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if repo.LastFilter.EndDate != repo.LastFilter.StartDate {
+			t.Errorf("expected EndDate clamped to StartDate %s, got %s", repo.LastFilter.StartDate, repo.LastFilter.EndDate)
 		}
 	})
 }

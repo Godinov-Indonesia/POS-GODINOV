@@ -79,6 +79,20 @@ func (s *stubMenuOutletRepo) UpdateMenuSettings(_ context.Context, _ string, all
 	s.outlet.MenuPayAtCounterEnabled = allow
 	return nil
 }
+func (s *stubMenuOutletRepo) UpdateReceiptSettings(_ context.Context, _, prefix string, template domain.JSONB) error {
+	if s.outlet != nil {
+		s.outlet.ReceiptPrefix = prefix
+		s.outlet.ReceiptTemplate = template
+	}
+	return nil
+}
+func (s *stubMenuOutletRepo) UpdateAllReceiptSettingsByBusiness(_ context.Context, _, prefix string, template domain.JSONB) error {
+	if s.outlet != nil {
+		s.outlet.ReceiptPrefix = prefix
+		s.outlet.ReceiptTemplate = template
+	}
+	return nil
+}
 
 type stubMenuCatRepo struct{ cats []*domain.ProductCategory }
 
@@ -142,7 +156,8 @@ func (m *memMenuOrderRepo) UpdateTable(context.Context, *domain.OutletTable) err
 func (m *memMenuOrderRepo) DeleteTable(context.Context, string, string) error      { return nil }
 func (m *memMenuOrderRepo) CreateOrder(_ context.Context, o *domain.MenuOrder) error {
 	o.CreatedAt = time.Now()
-	m.orders[o.ID] = o
+	cp := *o
+	m.orders[o.ID] = &cp
 	return nil
 }
 func (m *memMenuOrderRepo) GetOrderByID(_ context.Context, id string) (*domain.MenuOrder, error) {
@@ -150,18 +165,31 @@ func (m *memMenuOrderRepo) GetOrderByID(_ context.Context, id string) (*domain.M
 	if !ok {
 		return nil, errors.New("not found")
 	}
-	return o, nil
+	cp := *o
+	return &cp, nil
 }
 func (m *memMenuOrderRepo) GetOrderByGatewayRef(_ context.Context, ref string) (*domain.MenuOrder, error) {
 	for _, o := range m.orders {
 		if o.GatewayReference != nil && *o.GatewayReference == ref {
-			return o, nil
+			cp := *o
+			return &cp, nil
 		}
 	}
 	return nil, errors.New("not found")
 }
-func (m *memMenuOrderRepo) UpdateOrderStatus(_ context.Context, o *domain.MenuOrder) error {
-	m.orders[o.ID] = o
+func (m *memMenuOrderRepo) UpdateOrderStatus(ctx context.Context, o *domain.MenuOrder) error {
+	return m.UpdateOrderStatusForShift(ctx, o, "")
+}
+func (m *memMenuOrderRepo) UpdateOrderStatusForShift(_ context.Context, o *domain.MenuOrder, shiftID string) error {
+	existing, ok := m.orders[o.ID]
+	if !ok {
+		return errors.New("not found")
+	}
+	if shiftID != "" && existing.AssignedShiftID != nil && *existing.AssignedShiftID != "" && *existing.AssignedShiftID != shiftID {
+		return domain.ErrMenuOrderShiftConflict
+	}
+	cp := *o
+	m.orders[o.ID] = &cp
 	return nil
 }
 func (m *memMenuOrderRepo) ListPOSQueueByOutlet(_ context.Context, outletID string) ([]*domain.MenuOrder, error) {
@@ -169,6 +197,24 @@ func (m *memMenuOrderRepo) ListPOSQueueByOutlet(_ context.Context, outletID stri
 	for _, o := range m.orders {
 		if o.OutletID == outletID && ((o.PaymentMethod == domain.MenuPaymentQRIS && o.PaymentStatus == domain.MenuPayStatusPaid && (o.OrderStatus == domain.MenuOrderStatusNew || o.OrderStatus == domain.MenuOrderStatusPreparing)) ||
 			(o.PaymentMethod == domain.MenuPaymentPayAtCounter && o.PaymentStatus == domain.MenuPayStatusPending && o.OrderStatus != domain.MenuOrderStatusCancelled)) {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+func (m *memMenuOrderRepo) AssignLeastLoadedShift(_ context.Context, _ string) (*domain.Shift, error) {
+	return nil, nil
+}
+func (m *memMenuOrderRepo) TouchOpenShiftHeartbeat(_ context.Context, _, _ string) error {
+	return nil
+}
+func (m *memMenuOrderRepo) ClaimAvailablePOSOrders(_ context.Context, _, _, _ string) error {
+	return nil
+}
+func (m *memMenuOrderRepo) ListPOSQueueByShift(_ context.Context, outletID, shiftID string) ([]*domain.MenuOrder, error) {
+	var out []*domain.MenuOrder
+	for _, o := range m.orders {
+		if o.OutletID == outletID && o.AssignedShiftID != nil && *o.AssignedShiftID == shiftID {
 			out = append(out, o)
 		}
 	}
@@ -248,7 +294,7 @@ func TestMenuOrderFlow_QRISAndPayAtCounterAndSubdomain(t *testing.T) {
 	if qrisOrder.TotalAmount != 44000 || qrisOrder.QRPayload == "" {
 		t.Fatalf("unexpected QRIS order: %+v", qrisOrder)
 	}
-	if q, _ := svc.ListPOSQueue(context.Background(), biz.ID, outlet.ID); len(q) != 0 {
+	if q, _ := svc.ListPOSQueue(context.Background(), biz.ID, outlet.ID, "", ""); len(q) != 0 {
 		t.Fatalf("unpaid QRIS should not appear in POS queue yet")
 	}
 	if _, err := svc.SimulateMockPayment(context.Background(), "kopiniku", qrisOrder.ID); err != nil {
@@ -268,7 +314,7 @@ func TestMenuOrderFlow_QRISAndPayAtCounterAndSubdomain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PAY_AT_COUNTER checkout failed: %v", err)
 	}
-	queue, err := svc.ListPOSQueue(context.Background(), biz.ID, outlet.ID)
+	queue, err := svc.ListPOSQueue(context.Background(), biz.ID, outlet.ID, "", "")
 	if err != nil || len(queue) != 2 {
 		t.Fatalf("expected 2 orders in POS queue, got %d err=%v", len(queue), err)
 	}
@@ -298,8 +344,45 @@ func TestMenuOrderFlow_QRISAndPayAtCounterAndSubdomain(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("complete counter failed: %v", err)
 	}
-	if q, _ := svc.ListPOSQueue(context.Background(), biz.ID, outlet.ID); len(q) != 0 {
+	if q, _ := svc.ListPOSQueue(context.Background(), biz.ID, outlet.ID, "", ""); len(q) != 0 {
 		t.Fatalf("expected empty queue after completion, got %d", len(q))
 	}
 	_ = http.StatusOK
+}
+
+func TestMenuOrderService_AcknowledgeShiftConflict(t *testing.T) {
+	biz := &domain.Business{ID: "BIZ00002", Name: "Kopi Shift"}
+	outlet := &domain.Outlet{ID: "OUT002", BusinessID: biz.ID, Name: "Cabang 2"}
+	menuRepo := &memMenuOrderRepo{orders: make(map[string]*domain.MenuOrder)}
+	order := &domain.MenuOrder{
+		ID:            "ord-shift-1",
+		BusinessID:    biz.ID,
+		OutletID:      outlet.ID,
+		PaymentMethod: domain.MenuPaymentQRIS,
+		PaymentStatus: domain.MenuPayStatusPaid,
+		OrderStatus:   domain.MenuOrderStatusNew,
+	}
+	_ = menuRepo.CreateOrder(context.Background(), order)
+
+	svc := NewMenuOrderService(
+		&stubMenuBizRepo{biz: biz}, &stubMenuOutletRepo{outlet: outlet},
+		&stubMenuCatRepo{}, &stubMenuProdRepo{}, nil, nil,
+		menuRepo, nil, nil, "domainpossaya.id", "secret",
+	)
+
+	if _, err := svc.AcknowledgePOSOrder(context.Background(), biz.ID, outlet.ID, order.ID, &domain.AcknowledgeMenuOrderRequest{
+		Action:  domain.MenuOrderActionAccept,
+		StaffID: "STAFF-A",
+		ShiftID: "SHIFT-A",
+	}); err != nil {
+		t.Fatalf("first shift acknowledge failed: %v", err)
+	}
+
+	if _, err := svc.AcknowledgePOSOrder(context.Background(), biz.ID, outlet.ID, order.ID, &domain.AcknowledgeMenuOrderRequest{
+		Action:  domain.MenuOrderActionAccept,
+		StaffID: "STAFF-B",
+		ShiftID: "SHIFT-B",
+	}); !errors.Is(err, domain.ErrMenuOrderShiftConflict) {
+		t.Fatalf("expected ErrMenuOrderShiftConflict for second shift, got %v", err)
+	}
 }

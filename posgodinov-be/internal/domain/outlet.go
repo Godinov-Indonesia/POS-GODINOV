@@ -14,6 +14,8 @@ type Outlet struct {
 	Name                    string    `json:"name" gorm:"column:name"`
 	Address                 string    `json:"address" gorm:"column:address"`
 	MenuPayAtCounterEnabled bool      `json:"menu_pay_at_counter_enabled" gorm:"column:menu_pay_at_counter_enabled;default:true"`
+	ReceiptPrefix           string    `json:"receipt_prefix" gorm:"column:receipt_prefix;default:'GNV'"`
+	ReceiptTemplate         JSONB     `json:"receipt_template,omitempty" gorm:"column:receipt_template;type:jsonb;default:'{}'"`
 	IsDeleted               bool      `json:"-" gorm:"column:is_deleted;default:false"`
 	CreatedAt    time.Time `json:"created_at,omitzero" gorm:"column:created_at"`
 }
@@ -47,6 +49,8 @@ type OutletRepository interface {
 	GetBySerialOutlet(ctx context.Context, businessID, serial string) (*Outlet, error)
 	GetByID(ctx context.Context, id string) (*Outlet, error)
 	UpdateMenuSettings(ctx context.Context, outletID string, allowPayAtCounter bool) error
+	UpdateReceiptSettings(ctx context.Context, outletID, prefix string, template JSONB) error
+	UpdateAllReceiptSettingsByBusiness(ctx context.Context, businessID, prefix string, template JSONB) error
 }
 
 type OutletService interface {

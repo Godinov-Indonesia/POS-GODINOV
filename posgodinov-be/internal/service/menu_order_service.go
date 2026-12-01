@@ -577,6 +577,10 @@ func (s *menuOrderService) CheckoutPublicOrder(ctx context.Context, req *domain.
 		Items:          orderItems,
 	}
 
+	if payMethod == domain.MenuPaymentPayAtCounter {
+		s.assignOrderToLeastLoadedShift(tenantCtx, outlet.ID, order)
+	}
+
 	if payMethod == domain.MenuPaymentQRIS {
 		order.OrderStatus = domain.MenuOrderStatusPendingPayment
 		if s.paymentHub == nil {
@@ -644,6 +648,7 @@ func (s *menuOrderService) GetPublicOrderStatus(ctx context.Context, subdomain, 
 				}
 				order.PaidAt = &now
 				order.UpdatedAt = now
+				s.assignOrderToLeastLoadedShift(tenantCtx, order.OutletID, order)
 				_ = s.menuRepo.UpdateOrderStatus(tenantCtx, order)
 			case "EXPIRED", "CANCELLED":
 				order.PaymentStatus = st.Status
@@ -677,6 +682,7 @@ func (s *menuOrderService) SimulateMockPayment(ctx context.Context, subdomain, o
 	}
 	order.PaidAt = &now
 	order.UpdatedAt = now
+	s.assignOrderToLeastLoadedShift(tenantCtx, order.OutletID, order)
 	if err := s.menuRepo.UpdateOrderStatus(tenantCtx, order); err != nil {
 		return nil, err
 	}
@@ -717,6 +723,7 @@ func (s *menuOrderService) HandleMenuPaymentWebhook(ctx context.Context, r *http
 			order.OrderStatus = domain.MenuOrderStatusNew
 		}
 		order.PaidAt = &now
+		s.assignOrderToLeastLoadedShift(tenantCtx, order.OutletID, order)
 	case "payment.expired":
 		order.PaymentStatus = domain.MenuPayStatusExpired
 	default:
@@ -726,13 +733,46 @@ func (s *menuOrderService) HandleMenuPaymentWebhook(ctx context.Context, r *http
 	return s.menuRepo.UpdateOrderStatus(tenantCtx, order)
 }
 
+func (s *menuOrderService) assignOrderToLeastLoadedShift(ctx context.Context, outletID string, order *domain.MenuOrder) {
+	if order == nil || (order.AssignedShiftID != nil && *order.AssignedShiftID != "") {
+		return
+	}
+	shift, err := s.menuRepo.AssignLeastLoadedShift(ctx, outletID)
+	if err != nil || shift == nil || shift.ID == "" {
+		return
+	}
+	now := time.Now().UTC()
+	shiftID := shift.ID
+	order.AssignedShiftID = &shiftID
+	if shift.DeviceID != "" {
+		devID := shift.DeviceID
+		order.AssignedDeviceID = &devID
+	}
+	if shift.StaffID != "" {
+		staffID := shift.StaffID
+		order.AssignedStaffID = &staffID
+	}
+	order.AssignedAt = &now
+}
+
 // ── POS Cashier Queue Endpoints ──────────────────────────────────────────────
 
-func (s *menuOrderService) ListPOSQueue(ctx context.Context, businessID, outletID string) ([]*domain.MenuOrder, error) {
+func (s *menuOrderService) ListPOSQueue(ctx context.Context, businessID, outletID, shiftID, deviceID string) ([]*domain.MenuOrder, error) {
 	if outletID == "" || businessID == "" {
 		return nil, errors.New("kredensial outlet tidak valid")
 	}
-	return s.menuRepo.ListPOSQueueByOutlet(ctx, outletID)
+	cleanShiftID := strings.TrimSpace(shiftID)
+	cleanDeviceID := strings.TrimSpace(deviceID)
+	if cleanShiftID == "" {
+		return s.menuRepo.ListPOSQueueByOutlet(ctx, outletID)
+	}
+	if err := s.menuRepo.TouchOpenShiftHeartbeat(ctx, outletID, cleanShiftID); err != nil {
+		return nil, err
+	}
+	if err := s.menuRepo.ClaimAvailablePOSOrders(ctx, outletID, cleanShiftID, cleanDeviceID); err != nil {
+		return nil, err
+	}
+	return s.menuRepo.ListPOSQueueByShift(ctx, outletID, cleanShiftID)
 }
 
 func (s *menuOrderService) AcknowledgePOSOrder(ctx context.Context, businessID, outletID, orderID string, req *domain.AcknowledgeMenuOrderRequest) (*domain.MenuOrder, error) {
@@ -741,6 +781,23 @@ func (s *menuOrderService) AcknowledgePOSOrder(ctx context.Context, businessID, 
 		return nil, errors.New("order QR tidak ditemukan di outlet ini")
 	}
 	now := time.Now()
+	reqShiftID := strings.TrimSpace(req.ShiftID)
+	if reqShiftID != "" {
+		if order.AssignedShiftID != nil && *order.AssignedShiftID != "" && *order.AssignedShiftID != reqShiftID {
+			return nil, domain.ErrMenuOrderShiftConflict
+		}
+		if order.AssignedShiftID == nil || *order.AssignedShiftID == "" {
+			order.AssignedShiftID = &reqShiftID
+			order.AssignedAt = &now
+			if dev := strings.TrimSpace(req.DeviceID); dev != "" {
+				order.AssignedDeviceID = &dev
+			}
+			if st := strings.TrimSpace(req.StaffID); st != "" {
+				order.AssignedStaffID = &st
+			}
+		}
+	}
+
 	action := strings.ToUpper(strings.TrimSpace(req.Action))
 	if staff := strings.TrimSpace(req.StaffID); staff != "" {
 		order.AcknowledgedBy = &staff
@@ -760,6 +817,7 @@ func (s *menuOrderService) AcknowledgePOSOrder(ctx context.Context, businessID, 
 		if order.OrderStatus == domain.MenuOrderStatusPendingPayment {
 			order.OrderStatus = domain.MenuOrderStatusNew
 		}
+		s.assignOrderToLeastLoadedShift(ctx, outletID, order)
 	case domain.MenuOrderActionComplete:
 		if order.PaymentMethod == domain.MenuPaymentPayAtCounter && order.PaymentStatus != domain.MenuPayStatusPaid {
 			order.PaymentStatus = domain.MenuPayStatusPaid
@@ -776,7 +834,7 @@ func (s *menuOrderService) AcknowledgePOSOrder(ctx context.Context, businessID, 
 	}
 
 	order.UpdatedAt = now
-	if err := s.menuRepo.UpdateOrderStatus(ctx, order); err != nil {
+	if err := s.menuRepo.UpdateOrderStatusForShift(ctx, order, reqShiftID); err != nil {
 		return nil, err
 	}
 	return order, nil

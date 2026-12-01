@@ -57,11 +57,33 @@ type VerifyPOSMobileCredentialResponse struct {
 	Credential   *POSMobileCredential `json:"credential,omitempty"`
 }
 
+const (
+	POSCredentialScopeTenant = "TENANT"
+	POSCredentialScopeGlobal = "GLOBAL"
+)
+
+type BusinessCredentialDTO struct {
+	ID         string     `json:"id"`
+	Code       string     `json:"code"`
+	Label      string     `json:"label"`
+	Notes      string     `json:"notes,omitempty"`
+	Scope      string     `json:"scope"`
+	UsageCount int        `json:"usage_count"`
+	MaxUsage   int        `json:"max_usage"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+}
+
+type BusinessPOSCredentialsResponse struct {
+	Credentials []BusinessCredentialDTO `json:"credentials"`
+	PrimaryCode string                  `json:"primary_code"`
+}
+
 type POSMobileCredentialRepository interface {
 	Create(ctx context.Context, cred *POSMobileCredential) error
 	GetByID(ctx context.Context, id string) (*POSMobileCredential, error)
 	GetByCode(ctx context.Context, code string) (*POSMobileCredential, error)
 	List(ctx context.Context, search string, isActive *bool, page, limit int) ([]POSMobileCredential, int64, error)
+	ListActiveForBusiness(ctx context.Context, businessID string) ([]*POSMobileCredential, error)
 	Update(ctx context.Context, cred *POSMobileCredential) error
 	Delete(ctx context.Context, id string) error
 	IncrementUsage(ctx context.Context, id string) error
@@ -71,6 +93,7 @@ type POSMobileCredentialService interface {
 	Create(ctx context.Context, adminID string, req *CreatePOSMobileCredentialRequest) (*POSMobileCredential, error)
 	GetByID(ctx context.Context, id string) (*POSMobileCredential, error)
 	List(ctx context.Context, search string, isActive *bool, page, limit int) ([]POSMobileCredential, int64, error)
+	GetBusinessCredentials(ctx context.Context, businessID string) (*BusinessPOSCredentialsResponse, error)
 	Update(ctx context.Context, adminID, id string, req *UpdatePOSMobileCredentialRequest) (*POSMobileCredential, error)
 	Delete(ctx context.Context, adminID, id string) error
 	Verify(ctx context.Context, code string) (*VerifyPOSMobileCredentialResponse, error)

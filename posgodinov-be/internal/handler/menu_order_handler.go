@@ -2,7 +2,9 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 
 	"posgodinov-backend/internal/domain"
 	"posgodinov-backend/internal/middleware"
@@ -180,7 +182,15 @@ func (h *MenuOrderHandler) ListPOSQueue(w http.ResponseWriter, r *http.Request) 
 		response.Error(w, http.StatusUnauthorized, "Token payload tidak ditemukan", nil)
 		return
 	}
-	orders, err := h.svc.ListPOSQueue(r.Context(), payload.Email, payload.ID)
+	shiftID := strings.TrimSpace(r.URL.Query().Get("shift_id"))
+	if shiftID == "" {
+		shiftID = strings.TrimSpace(r.Header.Get("X-Shift-Id"))
+	}
+	deviceID := strings.TrimSpace(r.URL.Query().Get("device_id"))
+	if deviceID == "" {
+		deviceID = strings.TrimSpace(r.Header.Get("X-Device-Id"))
+	}
+	orders, err := h.svc.ListPOSQueue(r.Context(), payload.Email, payload.ID, shiftID, deviceID)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, err.Error(), nil)
 		return
@@ -200,8 +210,18 @@ func (h *MenuOrderHandler) AcknowledgePOSOrder(w http.ResponseWriter, r *http.Re
 		response.Error(w, http.StatusBadRequest, "Format permintaan tidak valid", nil)
 		return
 	}
+	if strings.TrimSpace(req.ShiftID) == "" {
+		req.ShiftID = strings.TrimSpace(r.Header.Get("X-Shift-Id"))
+	}
+	if strings.TrimSpace(req.DeviceID) == "" {
+		req.DeviceID = strings.TrimSpace(r.Header.Get("X-Device-Id"))
+	}
 	order, err := h.svc.AcknowledgePOSOrder(r.Context(), payload.Email, payload.ID, orderID, &req)
 	if err != nil {
+		if errors.Is(err, domain.ErrMenuOrderShiftConflict) {
+			response.Error(w, http.StatusConflict, err.Error(), map[string]string{"code": "MENU_ORDER_SHIFT_CONFLICT"})
+			return
+		}
 		response.Error(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}

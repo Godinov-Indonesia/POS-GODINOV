@@ -99,6 +99,14 @@ const (
 	HistoryScopeAll         = "ALL"
 )
 
+// POSMasterReceiptConfig membawa konfigurasi struk efektif untuk klien POS offline.
+type POSMasterReceiptConfig struct {
+	Prefix          string                `json:"prefix"`
+	IsCustomEnabled bool                  `json:"is_custom_enabled"`
+	ShowWatermark   bool                  `json:"show_watermark"`
+	Template        ReceiptTemplateConfig `json:"template"`
+}
+
 // SyncMasterDataResponse adalah kerangka utama yang akan di-parsing oleh Frontend
 //
 // ⛔ TIDAK BOLEH menumbuhkan `products[].stock` atau `raw_materials[].stock`.
@@ -110,8 +118,10 @@ type SyncMasterDataResponse struct {
 	// versi yang dipegang perangkat (butir 10).
 	Version int64 `json:"version"`
 
-	BusinessName string `json:"business_name,omitempty"`
-	OutletName   string `json:"outlet_name,omitempty"`
+	BusinessName  string                  `json:"business_name,omitempty"`
+	OutletName    string                  `json:"outlet_name,omitempty"`
+	OutletAddress string                  `json:"outlet_address"`
+	ReceiptConfig *POSMasterReceiptConfig `json:"receipt_config,omitempty"`
 
 	Staffs     []*POSMasterStaff    `json:"staffs"`
 	Categories []*POSMasterCategory `json:"categories"`

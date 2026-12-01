@@ -63,9 +63,12 @@ func (s *reportService) clampFilterDate(ctx context.Context, filter *domain.Repo
 		return
 	}
 
-	earliestDate := time.Now().AddDate(0, 0, -int(limit)).Format("2006-01-02")
+	earliestDate := time.Now().In(jakartaLocation()).AddDate(0, 0, -int(limit)).Format("2006-01-02")
 	if filter.StartDate == "" || filter.StartDate < earliestDate {
 		filter.StartDate = earliestDate
+	}
+	if filter.EndDate != "" && filter.EndDate < filter.StartDate {
+		filter.EndDate = filter.StartDate
 	}
 }
 

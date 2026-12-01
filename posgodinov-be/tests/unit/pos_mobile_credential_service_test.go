@@ -84,6 +84,16 @@ func (m *mockPOSMobileCredentialRepo) IncrementUsage(ctx context.Context, id str
 	return errors.New("not found")
 }
 
+func (m *mockPOSMobileCredentialRepo) ListActiveForBusiness(ctx context.Context, businessID string) ([]*domain.POSMobileCredential, error) {
+	var out []*domain.POSMobileCredential
+	for _, it := range m.items {
+		if it.IsActive && (it.BusinessID == nil || *it.BusinessID == businessID) {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
 func TestPOSMobileCredentialService_Create(t *testing.T) {
 	ctx := context.Background()
 	repo := newMockPOSMobileCredentialRepo()
@@ -241,4 +251,104 @@ func TestPOSMobileCredentialService_Verify(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected not found error")
 	}
+}
+
+func TestPOSMobileCredentialService_GetBusinessCredentials(t *testing.T) {
+	ctx := context.Background()
+	bizID := "biz-cred-1"
+	otherBizID := "biz-cred-other"
+
+	t.Run("prioritizes tenant credential over global for primary_code and tags scopes", func(t *testing.T) {
+		repo := newMockPOSMobileCredentialRepo()
+		svc := service.NewPOSMobileCredentialService(repo)
+
+		if _, err := svc.Create(ctx, "admin-1", &domain.CreatePOSMobileCredentialRequest{
+			Code:  "POS-GLOBAL-0001",
+			Label: "Global Key",
+		}); err != nil {
+			t.Fatalf("create global failed: %v", err)
+		}
+		if _, err := svc.Create(ctx, "admin-1", &domain.CreatePOSMobileCredentialRequest{
+			Code:       "POS-TENANT-0001",
+			Label:      "Tenant Key",
+			BusinessID: &bizID,
+		}); err != nil {
+			t.Fatalf("create tenant failed: %v", err)
+		}
+		if _, err := svc.Create(ctx, "admin-1", &domain.CreatePOSMobileCredentialRequest{
+			Code:       "POS-OTHER-0001",
+			Label:      "Other Tenant Key",
+			BusinessID: &otherBizID,
+		}); err != nil {
+			t.Fatalf("create other tenant failed: %v", err)
+		}
+
+		res, err := svc.GetBusinessCredentials(ctx, bizID)
+		if err != nil {
+			t.Fatalf("GetBusinessCredentials failed: %v", err)
+		}
+		if res.PrimaryCode != "POS-TENANT-0001" {
+			t.Fatalf("expected PrimaryCode POS-TENANT-0001, got %q", res.PrimaryCode)
+		}
+		if len(res.Credentials) != 2 {
+			t.Fatalf("expected 2 credentials for business, got %d", len(res.Credentials))
+		}
+		scopeByCode := make(map[string]string, len(res.Credentials))
+		for _, c := range res.Credentials {
+			scopeByCode[c.Code] = c.Scope
+		}
+		if scopeByCode["POS-TENANT-0001"] != domain.POSCredentialScopeTenant {
+			t.Fatalf("expected tenant scope TENANT, got %q", scopeByCode["POS-TENANT-0001"])
+		}
+		if scopeByCode["POS-GLOBAL-0001"] != domain.POSCredentialScopeGlobal {
+			t.Fatalf("expected global scope GLOBAL, got %q", scopeByCode["POS-GLOBAL-0001"])
+		}
+	})
+
+	t.Run("falls back to global credential when no tenant credential exists", func(t *testing.T) {
+		repo := newMockPOSMobileCredentialRepo()
+		svc := service.NewPOSMobileCredentialService(repo)
+
+		if _, err := svc.Create(ctx, "admin-1", &domain.CreatePOSMobileCredentialRequest{
+			Code:  "POS-GLOBAL-ONLY",
+			Label: "Global Only",
+		}); err != nil {
+			t.Fatalf("create global failed: %v", err)
+		}
+
+		res, err := svc.GetBusinessCredentials(ctx, bizID)
+		if err != nil {
+			t.Fatalf("GetBusinessCredentials failed: %v", err)
+		}
+		if res.PrimaryCode != "POS-GLOBAL-ONLY" {
+			t.Fatalf("expected PrimaryCode POS-GLOBAL-ONLY, got %q", res.PrimaryCode)
+		}
+		if len(res.Credentials) != 1 || res.Credentials[0].Scope != domain.POSCredentialScopeGlobal {
+			t.Fatalf("expected 1 GLOBAL credential, got %+v", res.Credentials)
+		}
+	})
+
+	t.Run("returns empty slice and empty primary_code when no active credentials match", func(t *testing.T) {
+		repo := newMockPOSMobileCredentialRepo()
+		svc := service.NewPOSMobileCredentialService(repo)
+
+		if _, err := svc.Create(ctx, "admin-1", &domain.CreatePOSMobileCredentialRequest{
+			Code:       "POS-OTHER-ONLY",
+			Label:      "Other Tenant",
+			BusinessID: &otherBizID,
+		}); err != nil {
+			t.Fatalf("create other tenant failed: %v", err)
+		}
+
+		res, err := svc.GetBusinessCredentials(ctx, bizID)
+		if err != nil {
+			t.Fatalf("GetBusinessCredentials failed: %v", err)
+		}
+		if res.PrimaryCode != "" {
+			t.Fatalf("expected empty PrimaryCode, got %q", res.PrimaryCode)
+		}
+		if res.Credentials == nil || len(res.Credentials) != 0 {
+			t.Fatalf("expected empty non-nil Credentials slice, got %+v", res.Credentials)
+		}
+	})
 }

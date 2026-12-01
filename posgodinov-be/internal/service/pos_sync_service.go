@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/domain"
 )
@@ -215,7 +217,12 @@ func (s *posSyncService) GetMasterData(ctx context.Context, businessID, outletID
 		}
 	}
 
-	var businessName, outletName string
+	canCustomize := s.stock.policyEngine != nil &&
+		s.stock.policyEngine.AssertFeature(context.Background(), businessID, domain.FeatureCustomReceipt) == nil
+
+	var businessName, outletName, outletAddress string
+	var receiptPrefix string
+	var receiptTemplate domain.JSONB
 	if s.businessRepo != nil {
 		// context.Background(): businesses table lives in landlord DB, not tenant DB.
 		if b, bErr := s.businessRepo.GetByID(context.Background(), businessID); bErr == nil && b != nil {
@@ -225,20 +232,33 @@ func (s *posSyncService) GetMasterData(ctx context.Context, businessID, outletID
 	if s.outletRepo != nil {
 		if o, oErr := s.outletRepo.GetByID(ctx, outletID); oErr == nil && o != nil {
 			outletName = o.Name
+			outletAddress = o.Address
+			receiptPrefix = o.ReceiptPrefix
+			receiptTemplate = o.ReceiptTemplate
 		}
+	}
+
+	effPrefix, effTemplate := domain.EffectiveReceiptConfig(receiptPrefix, receiptTemplate, canCustomize)
+	receiptConfig := &domain.POSMasterReceiptConfig{
+		Prefix:          effPrefix,
+		IsCustomEnabled: canCustomize,
+		ShowWatermark:   effTemplate.ShowWatermark,
+		Template:        effTemplate,
 	}
 
 	posPromos, posPackages := s.loadActiveMasterPromos(ctx, businessID, outletID)
 
 	return &domain.SyncMasterDataResponse{
-		Version:      version,
-		BusinessName: businessName,
-		OutletName:   outletName,
-		Staffs:       posStaffs,
-		Categories:   posCategories,
-		Products:     posProducts,
-		Promos:       posPromos,
-		Packages:     posPackages,
+		Version:       version,
+		BusinessName:  businessName,
+		OutletName:    outletName,
+		OutletAddress: outletAddress,
+		ReceiptConfig: receiptConfig,
+		Staffs:        posStaffs,
+		Categories:    posCategories,
+		Products:      posProducts,
+		Promos:        posPromos,
+		Packages:      posPackages,
 		// ⚠️ Payload ini SENGAJA tidak memuat stok apa pun. Butir 3 gugur
 		// seketika bila stok sistem hadir di perangkat kasir atau opname.
 		Config: cfg,
@@ -427,6 +447,10 @@ func (s *posSyncService) syncShifts(ctx context.Context, businessID, outletID st
 			continue
 		}
 
+		if shift.Status == domain.ShiftStatusOpen && !shift.BlindClose {
+			shift.BlindClose = true
+		}
+
 		err := s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
 			if existing, gerr := s.posRepo.GetShiftByID(txCtx, shift.ID); gerr == nil && existing != nil {
 				if existing.OutletID != "" && existing.OutletID != outletID {
@@ -436,7 +460,13 @@ func (s *posSyncService) syncShifts(ctx context.Context, businessID, outletID st
 					return errors.New("shift yang sudah ditutup tidak dapat dibuka kembali")
 				}
 			}
-			return s.posRepo.SaveShift(txCtx, shift)
+			if err := s.posRepo.SaveShift(txCtx, shift); err != nil {
+				return err
+			}
+			if shift.Status == domain.ShiftStatusOpen {
+				return s.posRepo.TouchShiftHeartbeat(txCtx, shift.ID)
+			}
+			return nil
 		})
 		if err != nil {
 			// Indeks unik parsial `uq_shift_open_per_device`/`_per_staff`
@@ -475,6 +505,7 @@ func (s *posSyncService) reconcileClosedShifts(ctx context.Context, closedShiftI
 /* ── 2. Transaksi ─────────────────────────────────────────────────────────── */
 
 func (s *posSyncService) syncTransactions(ctx context.Context, businessID, outletID string, req *domain.SyncUpRequestV2, resp *domain.SyncUpResponse) {
+	touchedShifts := make(map[string]struct{})
 	for _, trx := range req.Transactions {
 		trx.BusinessID = businessID
 		trx.OutletID = outletID
@@ -599,13 +630,33 @@ func (s *posSyncService) syncTransactions(ctx context.Context, businessID, outle
 			var fieldErr *domain.SyncFieldError
 			if errors.As(err, &fieldErr) {
 				resp.AddError(domain.EntityTransaction, trx.ID, domain.ErrCodeVoidAfterPrint, fieldErr.Error(), false)
+			} else if isShortCodeCollisionError(err) {
+				resp.AddError(domain.EntityTransaction, trx.ID, domain.ErrCodeShortCodeCollision,
+					"kode struk bertabrakan dengan transaksi lain di outlet ini", false)
 			} else {
 				resp.AddError(domain.EntityTransaction, trx.ID, domain.ErrCodePersistFailed, err.Error(), true)
 			}
 			continue
 		}
 		resp.TransactionsSynced++
+		if sid := strings.TrimSpace(trx.ShiftID); sid != "" {
+			touchedShifts[sid] = struct{}{}
+		}
 	}
+	for sid := range touchedShifts {
+		_ = s.posRepo.TouchShiftHeartbeat(ctx, sid)
+	}
+}
+
+func isShortCodeCollisionError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "uq_txn_short_code" {
+		return true
+	}
+	return strings.Contains(err.Error(), "uq_txn_short_code")
 }
 
 // prepareTenders merekonstruksi, memvalidasi, dan menyeimbangkan rincian tender.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -35,21 +36,34 @@ func NewPOSRepository(db *gorm.DB) domain.POSRepository {
 // keduanya milik `UpdateShiftReconciliation`, dan membiarkan jalur sinkronisasi
 // menulisnya berarti mengembalikan wewenang itu ke perangkat kasir (R4).
 func (r *posRepository) SaveShift(ctx context.Context, shift *domain.Shift) error {
+	if shift.Status == domain.ShiftStatusOpen && !shift.BlindClose {
+		shift.BlindClose = true
+	}
+	if shift.Status == domain.ShiftStatusClosed && !shift.BlindClose && shift.DeviceID != domain.LegacyDeviceID {
+		shift.BlindClose = true
+	}
+	if shift.LastHeartbeatAt.IsZero() {
+		shift.LastHeartbeatAt = time.Now().UTC()
+	}
+
 	db := database.GetDB(ctx, r.db)
 	return db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "id"}},
 		Where: clause.Where{Exprs: []clause.Expression{
 			clause.Expr{SQL: "shifts.outlet_id = EXCLUDED.outlet_id AND (shifts.status <> ? OR EXCLUDED.status = ?)", Vars: []any{domain.ShiftStatusClosed, domain.ShiftStatusClosed}},
 		}},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"closing_balance", "status", "client_closed_at",
-
-			// v2 — kesaksian kasir (butir 9).
-			"declared_cash", "declared_edc_total", "declared_qris_total",
-			"blind_close", "closed_by",
-
-			// v2 — gerbang & penguncian sesi (butir 10 & 12).
-			"master_data_version", "device_id",
+		DoUpdates: clause.Assignments(map[string]any{
+			"closing_balance":     gorm.Expr("EXCLUDED.closing_balance"),
+			"status":              gorm.Expr("EXCLUDED.status"),
+			"client_closed_at":    gorm.Expr("EXCLUDED.client_closed_at"),
+			"declared_cash":       gorm.Expr("EXCLUDED.declared_cash"),
+			"declared_edc_total":  gorm.Expr("EXCLUDED.declared_edc_total"),
+			"declared_qris_total": gorm.Expr("EXCLUDED.declared_qris_total"),
+			"blind_close":         gorm.Expr("EXCLUDED.blind_close"),
+			"closed_by":           gorm.Expr("COALESCE(EXCLUDED.closed_by, shifts.closed_by)"),
+			"master_data_version": gorm.Expr("EXCLUDED.master_data_version"),
+			"device_id":           gorm.Expr("EXCLUDED.device_id"),
+			"last_heartbeat_at":   gorm.Expr("EXCLUDED.last_heartbeat_at"),
 		}),
 	}).Create(shift).Error
 }
@@ -60,6 +74,45 @@ func (r *posRepository) GetShiftByID(ctx context.Context, id string) (*domain.Sh
 	if err := db.WithContext(ctx).Where("id = ?", id).First(&s).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("shift not found")
+		}
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *posRepository) TouchShiftHeartbeat(ctx context.Context, shiftID string) error {
+	if strings.TrimSpace(shiftID) == "" {
+		return nil
+	}
+	db := database.GetDB(ctx, r.db)
+	return db.WithContext(ctx).
+		Table("shifts").
+		Where("id = ? AND status = ?", shiftID, domain.ShiftStatusOpen).
+		Update("last_heartbeat_at", gorm.Expr("NOW()")).Error
+}
+
+func (r *posRepository) GetOpenShiftByStaff(ctx context.Context, staffID string) (*domain.Shift, error) {
+	db := database.GetDB(ctx, r.db)
+	var s domain.Shift
+	if err := db.WithContext(ctx).
+		Where("staff_id = ? AND status = ?", staffID, domain.ShiftStatusOpen).
+		First(&s).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *posRepository) GetOpenShiftByDevice(ctx context.Context, outletID, deviceID string) (*domain.Shift, error) {
+	db := database.GetDB(ctx, r.db)
+	var s domain.Shift
+	if err := db.WithContext(ctx).
+		Where("outlet_id = ? AND device_id = ? AND status = ?", outletID, deviceID, domain.ShiftStatusOpen).
+		First(&s).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
 		}
 		return nil, err
 	}

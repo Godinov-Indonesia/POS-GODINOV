@@ -624,7 +624,7 @@ func calcCodeDiscount(rule domain.PromoRuleCode, items []*domain.TransactionItem
 	var disc float64
 	if rule.DiscountType == domain.DiscountTypePercent {
 		disc = eligibleSubtotal * (rule.Value / 100.0)
-		if rule.MaxDiscount != nil && disc > *rule.MaxDiscount {
+		if rule.MaxDiscount != nil && *rule.MaxDiscount > 0 && disc > *rule.MaxDiscount {
 			disc = *rule.MaxDiscount
 		}
 	} else {

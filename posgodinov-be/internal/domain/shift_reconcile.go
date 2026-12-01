@@ -102,6 +102,18 @@ type ShiftReconcileService interface {
 
 	// ReviewEvent menyetujui atau menolak peristiwa NEEDS_REVIEW secara asinkron dan menghitung ulang kas bila diperlukan.
 	ReviewEvent(ctx context.Context, businessID, outletID, shiftID, reviewerID string, req *ReviewShiftEventRequest) (*ShiftDetailResponse, error)
+
+	// EmergencyClose menutup paksa shift yang masih OPEN oleh admin outlet.
+	EmergencyClose(ctx context.Context, businessID, outletID, shiftID, actorID, reason string) (*ShiftSummaryDTO, error)
+}
+
+// ShiftEmergencyCloser menyediakan penutupan darurat shift di lapisan repositori.
+type ShiftEmergencyCloser interface {
+	EmergencyCloseShift(ctx context.Context, businessID, outletID, shiftID, actorID, reason string) error
+}
+
+type EmergencyCloseRequest struct {
+	Reason string `json:"reason"`
 }
 
 type ReviewShiftEventRequest struct {
@@ -153,9 +165,14 @@ type ShiftReconciliationRow struct {
 	VarianceThreshold  float64 `json:"variance_threshold"`
 	PendingReviewCount int     `json:"pending_review_count"`
 
-	ClientOpenedAt time.Time  `json:"client_opened_at"`
-	ClientClosedAt *time.Time `json:"client_closed_at"`
-	ReconciledAt   *time.Time `json:"reconciled_at"`
+	ClientOpenedAt  time.Time  `json:"client_opened_at"`
+	ClientClosedAt  *time.Time `json:"client_closed_at"`
+	ReconciledAt    *time.Time `json:"reconciled_at"`
+	ClosedBy        *string    `json:"closed_by"`
+	ClosedByName    string     `json:"closed_by_name"`
+	AutoClosed      bool       `json:"auto_closed"`
+	AutoCloseReason *string    `json:"auto_close_reason"`
+	LastHeartbeatAt *time.Time `json:"last_heartbeat_at"`
 }
 
 // ShiftReconciliationFilter membatasi rentang layar rekonsiliasi.
@@ -196,7 +213,15 @@ type ShiftSummary struct {
 	Flagged            bool                `json:"flagged"`
 	VarianceThreshold  float64             `json:"variance_threshold"`
 	PendingReviewCount int                 `json:"pending_review_count"`
+	ClosedBy           *string             `json:"closed_by"`
+	ClosedByName       string              `json:"closed_by_name"`
+	AutoClosed         bool                `json:"auto_closed"`
+	AutoCloseReason    *string             `json:"auto_close_reason"`
+	LastHeartbeatAt    *time.Time          `json:"last_heartbeat_at"`
 }
+
+// ShiftSummaryDTO aliases ShiftSummary for shift lifecycle endpoints.
+type ShiftSummaryDTO = ShiftSummary
 
 type ShiftVarianceDetail struct {
 	Declared float64  `json:"declared"`

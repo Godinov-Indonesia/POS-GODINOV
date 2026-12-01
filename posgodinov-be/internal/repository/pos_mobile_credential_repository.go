@@ -88,6 +88,22 @@ func (r *postgresPOSMobileCredentialRepository) List(ctx context.Context, search
 	return list, total, nil
 }
 
+func (r *postgresPOSMobileCredentialRepository) ListActiveForBusiness(ctx context.Context, businessID string) ([]*domain.POSMobileCredential, error) {
+	db := database.GetDB(ctx, r.db)
+	var creds []*domain.POSMobileCredential
+	err := db.WithContext(ctx).
+		Where("is_active = ?", true).
+		Where("(expires_at IS NULL OR expires_at > NOW())").
+		Where("(max_usage = 0 OR usage_count < max_usage)").
+		Where("(business_id = ? OR business_id IS NULL)", businessID).
+		Order("CASE WHEN business_id IS NOT NULL THEN 0 ELSE 1 END ASC, created_at DESC").
+		Find(&creds).Error
+	if err != nil {
+		return nil, err
+	}
+	return creds, nil
+}
+
 func (r *postgresPOSMobileCredentialRepository) Update(ctx context.Context, cred *domain.POSMobileCredential) error {
 	db := database.GetDB(ctx, r.db)
 	cred.UpdatedAt = time.Now()

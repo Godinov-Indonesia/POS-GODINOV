@@ -64,6 +64,9 @@ func (m *MockPOSRepositoryForShift) GetShiftByID(ctx context.Context, id string)
 	}
 	return m.Shift, nil
 }
+func (m *MockPOSRepositoryForShift) TouchShiftHeartbeat(ctx context.Context, shiftID string) error {
+	return nil
+}
 func (m *MockPOSRepositoryForShift) SaveTransaction(ctx context.Context, trx *domain.Transaction) (bool, error) {
 	return true, nil
 }
@@ -171,8 +174,10 @@ func TestShiftReconcileService_GetDetail(t *testing.T) {
 	})
 
 	t.Run("ReviewEvent reject return requires notes and recalculates negative variance", func(t *testing.T) {
+		reconcileRepo.LastUpdated = nil
 		posRepo.Shift = &domain.Shift{
 			ID:             "shf_rev",
+			Status:         domain.ShiftStatusClosed,
 			OpeningBalance: 200000,
 			DeclaredCash:   650000,
 		}
@@ -181,7 +186,7 @@ func TestShiftReconcileService_GetDetail(t *testing.T) {
 			CashRefund: 0, // retur 50rb ditolak -> tidak lagi mengurangi kas sah
 		}
 		reconcileRepo.Detail = &domain.ShiftDetailResponse{
-			ShiftSummary: domain.ShiftSummary{ShiftID: "shf_rev", OutletID: "out_01"},
+			ShiftSummary: domain.ShiftSummary{ShiftID: "shf_rev", OutletID: "out_01", Status: domain.ShiftStatusClosed},
 		}
 
 		if _, err := svc.ReviewEvent(ctx, "biz_01", "out_01", "shf_rev", "usr_owner", &domain.ReviewShiftEventRequest{
@@ -203,6 +208,30 @@ func TestShiftReconcileService_GetDetail(t *testing.T) {
 		}
 		if reconcileRepo.LastUpdated == nil || reconcileRepo.LastUpdated.CashVariance != -50000 {
 			t.Fatalf("expected CashVariance -50000 after rejected return, got %+v", reconcileRepo.LastUpdated)
+		}
+	})
+
+	t.Run("ReviewEvent on OPEN shift does not run Reconcile (R3 blind-close guard)", func(t *testing.T) {
+		reconcileRepo.LastUpdated = nil
+		posRepo.Shift = &domain.Shift{
+			ID:             "shf_open",
+			Status:         domain.ShiftStatusOpen,
+			OpeningBalance: 200000,
+		}
+		reconcileRepo.Detail = &domain.ShiftDetailResponse{
+			ShiftSummary: domain.ShiftSummary{ShiftID: "shf_open", OutletID: "out_01", Status: domain.ShiftStatusOpen},
+		}
+
+		if _, err := svc.ReviewEvent(ctx, "biz_01", "out_01", "shf_open", "usr_owner", &domain.ReviewShiftEventRequest{
+			EntityType: "RETURN",
+			EntityID:   "ret_2",
+			Decision:   "APPROVED",
+			Notes:      "Sesuai",
+		}); err != nil {
+			t.Fatalf("unexpected review error: %v", err)
+		}
+		if reconcileRepo.LastUpdated != nil {
+			t.Fatalf("expected Reconcile NOT to persist expected totals for OPEN shift, got %+v", reconcileRepo.LastUpdated)
 		}
 	})
 }

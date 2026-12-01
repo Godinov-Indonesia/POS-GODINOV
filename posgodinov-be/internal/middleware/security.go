@@ -81,7 +81,7 @@ func SetupCORS(appEnv string, allowedOrigins string, menuRootDomain ...string) *
 			"X-Staff-Id",
 			"X-POS-Contract-Version",
 		},
-		ExposedHeaders:   []string{"Link"},
+		ExposedHeaders:   []string{"Link", "Content-Disposition"},
 		AllowCredentials: true,
 		MaxAge:           300, // Preflight request cache for 5 minutes
 	})

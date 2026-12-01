@@ -3,12 +3,14 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"gorm.io/gorm"
 
 	"posgodinov-backend/internal/domain"
 	"posgodinov-backend/internal/middleware"
+	"posgodinov-backend/internal/service"
 	"posgodinov-backend/pkg/response"
 	"posgodinov-backend/pkg/token"
 )
@@ -122,4 +124,49 @@ func (h *ShiftReconcileHandler) ReviewEvent(w http.ResponseWriter, r *http.Reque
 	}
 
 	response.Success(w, http.StatusOK, "Review kejadian shift tersimpan", detail)
+}
+
+// EmergencyClose menutup paksa shift yang masih OPEN oleh admin outlet.
+func (h *ShiftReconcileHandler) EmergencyClose(w http.ResponseWriter, r *http.Request) {
+	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "Token tidak valid", nil)
+		return
+	}
+
+	outletID := r.PathValue("outlet_id")
+	shiftID := r.PathValue("shift_id")
+	if outletID == "" || shiftID == "" {
+		response.Error(w, http.StatusBadRequest, "Parameter outlet_id atau shift_id tidak boleh kosong", nil)
+		return
+	}
+
+	var req domain.EmergencyCloseRequest
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			response.Error(w, http.StatusBadRequest, "Format JSON penutupan darurat tidak valid", nil)
+			return
+		}
+	}
+
+	actorID := payload.ID
+	if actorID == "" {
+		actorID = payload.Email
+	}
+
+	summary, err := h.service.EmergencyClose(r.Context(), payload.ID, outletID, shiftID, actorID, req.Reason)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			response.Error(w, http.StatusNotFound, "Shift tidak ditemukan", nil)
+			return
+		}
+		if errors.Is(err, service.ErrShiftAlreadyClosed) {
+			response.Error(w, http.StatusConflict, "Shift sudah ditutup", map[string]string{"code": "SHIFT_ALREADY_CLOSED"})
+			return
+		}
+		response.Error(w, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Shift berhasil ditutup darurat", summary)
 }

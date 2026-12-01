@@ -126,6 +126,59 @@ func (s *posMobileCredentialService) List(
 	return s.repo.List(ctx, search, isActive, page, limit)
 }
 
+func (s *posMobileCredentialService) GetBusinessCredentials(
+	_ context.Context,
+	businessID string,
+) (*domain.BusinessPOSCredentialsResponse, error) {
+	bizID := strings.TrimSpace(businessID)
+	if bizID == "" {
+		return nil, errors.New("business ID tidak boleh kosong")
+	}
+
+	// context.Background(): pos_mobile_credentials berada di landlord DB, bukan tenant DB.
+	creds, err := s.repo.ListActiveForBusiness(context.Background(), bizID)
+	if err != nil {
+		return nil, fmt.Errorf("gagal memuat kredensial pos mobile bisnis: %w", err)
+	}
+
+	dtos := make([]domain.BusinessCredentialDTO, 0, len(creds))
+	var firstTenantCode, firstGlobalCode string
+	for _, c := range creds {
+		if c == nil {
+			continue
+		}
+		scope := domain.POSCredentialScopeGlobal
+		if c.BusinessID != nil && *c.BusinessID != "" {
+			scope = domain.POSCredentialScopeTenant
+			if firstTenantCode == "" {
+				firstTenantCode = c.Code
+			}
+		} else if firstGlobalCode == "" {
+			firstGlobalCode = c.Code
+		}
+		dtos = append(dtos, domain.BusinessCredentialDTO{
+			ID:         c.ID,
+			Code:       c.Code,
+			Label:      c.Label,
+			Notes:      c.Notes,
+			Scope:      scope,
+			UsageCount: c.UsageCount,
+			MaxUsage:   c.MaxUsage,
+			ExpiresAt:  c.ExpiresAt,
+		})
+	}
+
+	primaryCode := firstTenantCode
+	if primaryCode == "" {
+		primaryCode = firstGlobalCode
+	}
+
+	return &domain.BusinessPOSCredentialsResponse{
+		Credentials: dtos,
+		PrimaryCode: primaryCode,
+	}, nil
+}
+
 func (s *posMobileCredentialService) Update(
 	ctx context.Context,
 	adminID, id string,

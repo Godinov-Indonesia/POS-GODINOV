@@ -191,11 +191,54 @@ func (s *shiftReconcileService) ReviewEvent(
 		return nil, err
 	}
 	if needReconcile {
-		if _, rErr := s.Reconcile(ctx, shiftID); rErr != nil {
-			return nil, rErr
+		shift, sErr := s.posRepo.GetShiftByID(ctx, shiftID)
+		if sErr != nil {
+			return nil, sErr
+		}
+		if shift != nil && shift.Status == domain.ShiftStatusClosed {
+			if _, rErr := s.Reconcile(ctx, shiftID); rErr != nil {
+				return nil, rErr
+			}
 		}
 	}
 	return s.GetDetail(ctx, businessID, outletID, shiftID)
+}
+
+// ErrShiftAlreadyClosed menandakan shift yang diminta sudah berstatus CLOSED.
+var ErrShiftAlreadyClosed = errors.New("shift sudah ditutup")
+
+// EmergencyClose menutup paksa shift yang masih OPEN oleh admin outlet,
+// merekonsiliasi kas pada server, dan mengembalikan ringkasan shift terbaru.
+func (s *shiftReconcileService) EmergencyClose(
+	ctx context.Context,
+	businessID, outletID, shiftID, actorID, reason string,
+) (*domain.ShiftSummaryDTO, error) {
+	if businessID == "" || outletID == "" || shiftID == "" {
+		return nil, errors.New("parameter penutupan darurat shift tidak lengkap")
+	}
+
+	closer, ok := s.reconcileRepo.(domain.ShiftEmergencyCloser)
+	if !ok {
+		return nil, errors.New("repositori tidak mendukung penutupan darurat shift")
+	}
+
+	if err := closer.EmergencyCloseShift(ctx, businessID, outletID, shiftID, actorID, reason); err != nil {
+		if err.Error() == "shift sudah ditutup" {
+			return nil, ErrShiftAlreadyClosed
+		}
+		return nil, err
+	}
+
+	if _, err := s.Reconcile(ctx, shiftID); err != nil {
+		return nil, err
+	}
+
+	detail, err := s.GetDetail(ctx, businessID, outletID, shiftID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &detail.ShiftSummary, nil
 }
 
 // exceeds menilai satu selisih terhadap ambang.

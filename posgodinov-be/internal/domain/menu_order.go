@@ -2,9 +2,12 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 )
+
+var ErrMenuOrderShiftConflict = errors.New("order QR sedang ditangani oleh shift kasir lain")
 
 const (
 	MenuPaymentQRIS         = "QRIS"
@@ -71,6 +74,10 @@ type MenuOrder struct {
 	PaidAt           *time.Time       `json:"paid_at,omitempty" gorm:"column:paid_at"`
 	AcknowledgedBy   *string          `json:"acknowledged_by,omitempty" gorm:"column:acknowledged_by"`
 	AcknowledgedAt   *time.Time       `json:"acknowledged_at,omitempty" gorm:"column:acknowledged_at"`
+	AssignedShiftID  *string          `json:"assigned_shift_id,omitempty" gorm:"column:assigned_shift_id"`
+	AssignedDeviceID *string          `json:"assigned_device_id,omitempty" gorm:"column:assigned_device_id"`
+	AssignedStaffID  *string          `json:"assigned_staff_id,omitempty" gorm:"column:assigned_staff_id"`
+	AssignedAt       *time.Time       `json:"assigned_at,omitempty" gorm:"column:assigned_at"`
 	CreatedAt        time.Time        `json:"created_at,omitzero" gorm:"column:created_at"`
 	UpdatedAt        time.Time        `json:"updated_at,omitzero" gorm:"column:updated_at"`
 	Items            []*MenuOrderItem `json:"items,omitempty" gorm:"foreignKey:MenuOrderID"`
@@ -213,8 +220,10 @@ type CreatePublicMenuOrderRequest struct {
 // ── POS Queue DTOs ──────────────────────────────────────────────────────────
 
 type AcknowledgeMenuOrderRequest struct {
-	Action  string `json:"action"` // ACCEPT | COMPLETE | MARK_PAID | CANCEL
-	StaffID string `json:"staff_id"`
+	Action   string `json:"action"` // ACCEPT | COMPLETE | MARK_PAID | CANCEL
+	StaffID  string `json:"staff_id"`
+	ShiftID  string `json:"shift_id"`
+	DeviceID string `json:"device_id"`
 }
 
 type MenuOrderRepository interface {
@@ -230,7 +239,12 @@ type MenuOrderRepository interface {
 	GetOrderByID(ctx context.Context, orderID string) (*MenuOrder, error)
 	GetOrderByGatewayRef(ctx context.Context, gatewayRef string) (*MenuOrder, error)
 	UpdateOrderStatus(ctx context.Context, order *MenuOrder) error
+	UpdateOrderStatusForShift(ctx context.Context, order *MenuOrder, shiftID string) error
 	ListPOSQueueByOutlet(ctx context.Context, outletID string) ([]*MenuOrder, error)
+	AssignLeastLoadedShift(ctx context.Context, outletID string) (*Shift, error)
+	TouchOpenShiftHeartbeat(ctx context.Context, outletID, shiftID string) error
+	ClaimAvailablePOSOrders(ctx context.Context, outletID, shiftID, deviceID string) error
+	ListPOSQueueByShift(ctx context.Context, outletID, shiftID string) ([]*MenuOrder, error)
 }
 
 type MenuOrderService interface {
@@ -249,6 +263,6 @@ type MenuOrderService interface {
 	HandleMenuPaymentWebhook(ctx context.Context, r *http.Request) error
 
 	// POS Cashier
-	ListPOSQueue(ctx context.Context, businessID, outletID string) ([]*MenuOrder, error)
+	ListPOSQueue(ctx context.Context, businessID, outletID, shiftID, deviceID string) ([]*MenuOrder, error)
 	AcknowledgePOSOrder(ctx context.Context, businessID, outletID, orderID string, req *AcknowledgeMenuOrderRequest) (*MenuOrder, error)
 }

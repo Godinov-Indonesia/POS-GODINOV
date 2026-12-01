@@ -19,6 +19,12 @@ func NewOutletRepository(db *gorm.DB) domain.OutletRepository {
 }
 
 func (r *postgresOutletRepository) Create(ctx context.Context, outlet *domain.Outlet) error {
+	if outlet.ReceiptPrefix == "" {
+		outlet.ReceiptPrefix = domain.DefaultReceiptPrefix
+	}
+	if len(outlet.ReceiptTemplate) == 0 {
+		outlet.ReceiptTemplate = domain.JSONB("{}")
+	}
 	db := database.GetDB(ctx, r.db)
 	return db.WithContext(ctx).Create(outlet).Error
 }
@@ -67,4 +73,35 @@ func (r *postgresOutletRepository) UpdateMenuSettings(ctx context.Context, outle
 		Model(&domain.Outlet{}).
 		Where("id = ?", outletID).
 		Update("menu_pay_at_counter_enabled", allowPayAtCounter).Error
+}
+
+func (r *postgresOutletRepository) UpdateReceiptSettings(ctx context.Context, outletID, prefix string, template domain.JSONB) error {
+	db := database.GetDB(ctx, r.db)
+	updates := map[string]any{"receipt_prefix": prefix}
+	if len(template) > 0 {
+		updates["receipt_template"] = template
+	}
+	res := db.WithContext(ctx).
+		Model(&domain.Outlet{}).
+		Where("id = ?", outletID).
+		Updates(updates)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errors.New("outlet not found")
+	}
+	return nil
+}
+
+func (r *postgresOutletRepository) UpdateAllReceiptSettingsByBusiness(ctx context.Context, businessID, prefix string, template domain.JSONB) error {
+	db := database.GetDB(ctx, r.db)
+	updates := map[string]any{"receipt_prefix": prefix}
+	if len(template) > 0 {
+		updates["receipt_template"] = template
+	}
+	return db.WithContext(ctx).
+		Model(&domain.Outlet{}).
+		Where("business_id = ? AND is_deleted = false", businessID).
+		Updates(updates).Error
 }

@@ -69,8 +69,11 @@ type Shift struct {
 	ClosedBy *string `json:"closed_by" gorm:"column:closed_by"`
 
 	// ── v2 · Gerbang & penguncian sesi (butir 10 & 12) ──────────────────────
-	MasterDataVersion *int64 `json:"master_data_version" gorm:"column:master_data_version"`
-	DeviceID          string `json:"device_id" gorm:"column:device_id"`
+	MasterDataVersion *int64    `json:"master_data_version" gorm:"column:master_data_version"`
+	DeviceID          string    `json:"device_id" gorm:"column:device_id"`
+	LastHeartbeatAt   time.Time `json:"last_heartbeat_at,omitzero" gorm:"column:last_heartbeat_at;default:CURRENT_TIMESTAMP"`
+	AutoClosed        bool      `json:"auto_closed" gorm:"column:auto_closed;default:false"`
+	AutoCloseReason   *string   `json:"auto_close_reason,omitempty" gorm:"column:auto_close_reason"`
 }
 
 type Transaction struct {
@@ -245,6 +248,7 @@ type ProductWaste struct {
 type POSRepository interface {
 	SaveShift(ctx context.Context, shift *Shift) error
 	GetShiftByID(ctx context.Context, id string) (*Shift, error)
+	TouchShiftHeartbeat(ctx context.Context, shiftID string) error
 
 	SaveTransaction(ctx context.Context, trx *Transaction) (bool, error)
 	GetTransactionByID(ctx context.Context, id string) (*Transaction, error)
@@ -262,4 +266,11 @@ type POSRepository interface {
 
 	SaveProductWaste(ctx context.Context, waste *ProductWaste) (bool, error)
 	GetProductWasteByID(ctx context.Context, id string) (*ProductWaste, error)
+}
+
+// ShiftLockRepository membaca shift OPEN per staff atau perangkat untuk
+// menegakkan penguncian paralel kasir ([Workstream I]).
+type ShiftLockRepository interface {
+	GetOpenShiftByStaff(ctx context.Context, staffID string) (*Shift, error)
+	GetOpenShiftByDevice(ctx context.Context, outletID, deviceID string) (*Shift, error)
 }
