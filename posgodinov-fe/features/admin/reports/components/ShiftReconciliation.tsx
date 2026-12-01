@@ -1,18 +1,22 @@
 'use client'
 
-import { AlertTriangle, EyeOff, FileText, ShieldAlert, Wallet } from 'lucide-react'
+import { AlertTriangle, Clock, EyeOff, FileText, ShieldAlert, UserCheck, Wallet } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import * as React from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Banner, EmptyState, SkeletonTable } from '@/components/ui/feedback'
+import { FilterButton } from '@/components/ui/filter-button'
 import { Money } from '@/components/ui/money'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
 import { toastApiError } from '@/components/ui/toaster'
-import { FilterButton } from '@/components/ui/filter-button'
 import { DateRangePicker } from '@/features/admin/reports/components/DateRangePicker'
-import { ShiftDetailDrawer } from '@/features/admin/reports/components/ShiftDetailDrawer'
-import { useDateRange, useShiftReconciliation } from '@/features/admin/reports/hooks/useReports'
+import {
+  useDateRange,
+  useReportPlanPolicy,
+  useShiftReconciliation,
+} from '@/features/admin/reports/hooks/useReports'
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
 import type { ShiftReconciliationView } from '@/lib/api/endpoints/reports'
@@ -28,11 +32,6 @@ import { formatDateTimeId, isRangeWithinLimit } from '@/lib/time'
  * Blind Closing menyembunyikan `expected_*` dan selisih dari kasir — bukan dari
  * pemilik. Justru sebaliknya: menyembunyikannya dari kasir hanya berguna bila
  * ada yang membacanya di tempat lain.
- *
- * Layar ini berada di bundle Admin, di balik token Business. Batas itu bukan
- * sekadar organisasi berkas: `no-restricted-imports` melarang Admin menyentuh
- * database lokal POS dan sebaliknya ([05 §1.1.4]), sehingga tidak ada jalan
- * bagi angka ini merembes ke perangkat kasir lewat impor yang tidak sengaja.
  */
 export function ShiftReconciliation() {
   return (
@@ -47,10 +46,11 @@ export function ShiftReconciliation() {
 }
 
 function ReconciliationContent({ outletId }: { outletId: string }) {
+  const router = useRouter()
   const [range, setRange] = useDateRange(7)
   const [onlyFlagged, setOnlyFlagged] = React.useState(false)
-  const [selectedShiftId, setSelectedShiftId] = React.useState<string | null>(null)
-  const { data, isPending, error } = useShiftReconciliation(outletId, range)
+  const { maxHistoryDays } = useReportPlanPolicy()
+  const { data, isPending, error } = useShiftReconciliation(outletId, range, maxHistoryDays)
 
   React.useEffect(() => {
     if (error) toastApiError(error, 'Gagal memuat rekonsiliasi shift')
@@ -60,6 +60,11 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
   const flaggedCount = allRows.filter((r) => r.flagged).length
   const totalPendingReview = allRows.reduce((acc, r) => acc + r.pendingReviewCount, 0)
   const displayRows = onlyFlagged ? allRows.filter((r) => r.flagged) : allRows
+  const rangeValid = isRangeWithinLimit(range, maxHistoryDays)
+
+  const openShiftDetail = (shiftId: string) => {
+    router.push(`/admin/reports/shift-reconciliation/${shiftId}?outlet=${encodeURIComponent(outletId)}`)
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -84,13 +89,12 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
             </span>
           )}
         </div>
-        <DateRangePicker value={range} onChange={setRange} inlinePresets />
+        <DateRangePicker value={range} onChange={setRange} maxDays={maxHistoryDays} inlinePresets />
       </div>
 
-
-      {!isRangeWithinLimit(range) ? (
+      {!rangeValid ? (
         <Banner tone="warning" title="Rentang terlalu panjang">
-          Persempit rentang menjadi maksimal 7 hari.
+          Persempit rentang menjadi maksimal {maxHistoryDays ?? 30} hari (atau upgrade ke Pro untuk riwayat tanpa batas).
         </Banner>
       ) : null}
 
@@ -111,7 +115,7 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
         </Banner>
       ) : null}
 
-      {isPending ? (
+      {!rangeValid ? null : isPending ? (
         <SkeletonTable rows={6} />
       ) : displayRows.length === 0 ? (
         <EmptyState
@@ -120,7 +124,7 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
           description={
             onlyFlagged
               ? 'Seluruh shift pada periode ini berada dalam ambang toleransi yang aman.'
-              : 'Shift muncul di sini setelah kasir menutupnya dan perangkatnya tersinkron.'
+              : 'Shift muncul di sini setelah kasir membuka atau menutupnya dan perangkatnya tersinkron.'
           }
         />
       ) : (
@@ -141,22 +145,50 @@ function ReconciliationContent({ outletId }: { outletId: string }) {
                 <ReconciliationRow
                   key={row.shiftId}
                   row={row}
-                  onSelect={() => setSelectedShiftId(row.shiftId)}
+                  onSelect={() => openShiftDetail(row.shiftId)}
                 />
               ))}
             </TBody>
           </Table>
         </div>
       )}
-
-      {/* ── Drawer Detail Shift ─────────────────────────────────────────── */}
-      <ShiftDetailDrawer
-        outletId={outletId}
-        shiftId={selectedShiftId}
-        onClose={() => setSelectedShiftId(null)}
-      />
     </div>
   )
+}
+
+function renderShiftStatusBadge(row: ShiftReconciliationView) {
+  if (row.status === 'OPEN') {
+    return (
+      <Badge tone="info" icon={Clock}>
+        Sedang Berjalan
+      </Badge>
+    )
+  }
+  if (row.status === 'CLOSED' && row.autoCloseReason === 'EMERGENCY_ADMIN') {
+    return (
+      <Badge tone="danger" icon={ShieldAlert}>
+        Tutup Darurat (Admin)
+      </Badge>
+    )
+  }
+  if (row.status === 'CLOSED' && row.autoClosed) {
+    return (
+      <Badge tone="warning" icon={ShieldAlert}>
+        Tutup Otomatis (Server &gt;3 Hari)
+      </Badge>
+    )
+  }
+  if (row.status === 'CLOSED' && row.reconciledAt === null) {
+    return <Badge tone="neutral">Menunggu Rekonsiliasi</Badge>
+  }
+  if (row.status === 'CLOSED' && row.flagged) {
+    return (
+      <Badge tone="danger" icon={AlertTriangle}>
+        Selisih / Perlu Audit
+      </Badge>
+    )
+  }
+  return <Badge tone="success">Aman</Badge>
 }
 
 function ReconciliationRow({
@@ -166,17 +198,31 @@ function ReconciliationRow({
   row: ShiftReconciliationView
   onSelect: () => void
 }) {
+  const isEmergencyClosed =
+    row.status === 'CLOSED' && row.autoCloseReason === 'EMERGENCY_ADMIN'
+  const closedByOther =
+    row.status === 'CLOSED' && Boolean(row.closedBy) && row.closedBy !== row.staffId
+  const closedByAdminLabel = closedByOther
+    ? row.closedByName || 'Admin / Supervisor'
+    : isEmergencyClosed
+      ? row.closedByName || 'Pemilik / Admin'
+      : null
+
   return (
     <TR
       onClick={onSelect}
-      className={row.flagged ? 'bg-danger-subtle cursor-pointer hover:opacity-90' : 'cursor-pointer hover:bg-surface-hover/60'}
+      className={
+        row.flagged
+          ? 'bg-danger-subtle cursor-pointer hover:opacity-90'
+          : 'cursor-pointer hover:bg-bg-muted/60'
+      }
     >
       <TD>
         <div className="flex flex-col">
           <span className="font-medium text-fg">{row.staffName || '—'}</span>
           <span className="text-xs text-fg-muted">
             {formatDateTimeId(row.openedAt)}
-            {row.closedAt ? ` → ${formatDateTimeId(row.closedAt)}` : ' → belum ditutup'}
+            {row.closedAt ? ` → ${formatDateTimeId(row.closedAt)}` : ' → sedang berjalan'}
           </span>
           <span className="font-mono text-xs text-fg-subtle">{row.deviceId}</span>
         </div>
@@ -203,29 +249,24 @@ function ReconciliationRow({
 
       <TD>
         <div className="flex flex-col items-start gap-1">
-          {row.reconciledAt === null ? (
-            <Badge tone="neutral">Belum direkonsiliasi</Badge>
-          ) : row.flagged ? (
-            <Badge tone="danger">Perlu ditinjau</Badge>
-          ) : (
-            <Badge tone="success">Dalam ambang</Badge>
-          )}
+          {renderShiftStatusBadge(row)}
+
+          {closedByAdminLabel ? (
+            <Badge tone="neutral" icon={UserCheck}>
+              Ditutup oleh {closedByAdminLabel}
+            </Badge>
+          ) : null}
 
           {row.pendingReviewCount > 0 ? (
             <Badge tone="warning">Review Asinkron ({row.pendingReviewCount})</Badge>
           ) : null}
 
-          {!row.blindClose ? (
-            <Badge tone="warning">
-              <ShieldAlert className="size-3" aria-hidden="true" />
-              Tutup paksa
-            </Badge>
-          ) : (
+          {row.blindClose ? (
             <span className="flex items-center gap-1 text-xs text-fg-subtle">
               <EyeOff className="size-3" aria-hidden="true" />
               Blind close
             </span>
-          )}
+          ) : null}
         </div>
       </TD>
 
@@ -239,7 +280,7 @@ function ReconciliationRow({
           }}
           className="inline-flex items-center gap-1 text-pos-xs"
         >
-          <FileText className="size-3.5" />
+          <FileText className="size-3.5" aria-hidden="true" />
           Rincian
         </Button>
       </TD>

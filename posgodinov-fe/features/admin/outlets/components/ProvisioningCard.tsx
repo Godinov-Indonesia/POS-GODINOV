@@ -18,16 +18,32 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import * as React from 'react'
+import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Banner, Skeleton } from '@/components/ui/feedback'
+import { Select } from '@/components/ui/input'
 import { useOutlets } from '@/features/admin/outlets/hooks/useOutlets'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
+import {
+  getBusinessPosCredentials,
+  type PosCredentialItem,
+} from '@/lib/api/endpoints/pos-credentials'
 import { BASE_URL } from '@/lib/api/http'
 import { useSessionStore } from '@/lib/auth/session-store'
+import { queryKeys } from '@/lib/query/keys'
 import { cn } from '@/lib/utils/cn'
+
+export function useBusinessPosCredentials() {
+  return useQuery({
+    queryKey: queryKeys.posCredentials(),
+    queryFn: getBusinessPosCredentials,
+    staleTime: 60_000,
+    retry: 1,
+  })
+}
 
 type PublicLandingData = {
   settings?: {
@@ -62,6 +78,24 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
     staleTime: 5 * 60 * 1000,
     retry: 1,
   })
+
+  const {
+    data: credentialsData,
+    isPending: isCredsPending,
+    error: credsError,
+  } = useBusinessPosCredentials()
+
+  const credentials = credentialsData?.credentials ?? []
+  const primaryCode = credentialsData?.primary_code ?? ''
+  const [selectedCredId, setSelectedCredId] = React.useState<string>('')
+
+  const activeCredential =
+    (selectedCredId ? credentials.find((c) => c.id === selectedCredId) : undefined) ??
+    (primaryCode ? credentials.find((c) => c.code === primaryCode) : undefined) ??
+    credentials[0] ??
+    null
+
+  const activeKeyCode = activeCredential?.code || primaryCode || ''
 
   const posUrl = landingData?.settings?.apk_pos_url ?? ''
   const soUrl = landingData?.settings?.apk_so_url ?? ''
@@ -100,7 +134,7 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
         />
       </div>
 
-      {/* Ringkasan Kredensial Cepat — hanya 2 serial yang disalin ke form Tautkan Perangkat */}
+      {/* Ringkasan Kredensial Cepat — Key App (Langkah 2) & Serial Penautan (Langkah 3) */}
       <Card data-tour="provisioning-credentials" className="border-accent/30 bg-accent-subtle/30">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -108,23 +142,35 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
               <Link2 className="size-5 text-accent" aria-hidden="true" />
               Kredensial Penautan Perangkat
             </CardTitle>
-            <Badge tone="info">Dipakai di Langkah 3</Badge>
+            <Badge tone="info">Dipakai di Langkah 2 &amp; 3</Badge>
           </div>
           <CardDescription>
-            Salin <strong>Serial Business</strong> dan <strong>Serial Outlet</strong> berikut ke layar{' '}
-            <strong>Tautkan Perangkat</strong> di aplikasi Android, lalu masukkan kata sandi akun pemilik bisnis.
+            Salin <strong>Key App</strong> (Langkah 2), lalu masukkan{' '}
+            <strong>Serial Business</strong>, <strong>Serial Outlet</strong>, dan kata sandi akun
+            pemilik bisnis pada layar <strong>Tautkan Perangkat</strong> (Langkah 3).
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <CopyRow label="1. Serial Business" value={serialBusiness} />
-          <CopyRow label="2. Serial Outlet" value={serialOutlet} />
-          <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3">
-            <div className="flex min-w-0 flex-col">
-              <span className="text-pos-xs text-fg-muted">3. Password Business</span>
-              <span className="text-pos-sm font-medium text-fg">Kata sandi login akun ini</span>
+        <CardContent className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <CopyRow label="Serial Business" value={serialBusiness} />
+            <CopyRow label="Serial Outlet" value={serialOutlet} />
+            <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3">
+              <div className="flex min-w-0 flex-col">
+                <span className="text-pos-xs text-fg-muted">Password Business</span>
+                <span className="text-pos-sm font-medium text-fg">Kata sandi login akun ini</span>
+              </div>
+              <Lock className="ml-auto size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
             </div>
-            <Lock className="ml-auto size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
           </div>
+
+          <KeyAppCredentialBox
+            loading={isCredsPending}
+            error={credsError}
+            credentials={credentials}
+            activeCredential={activeCredential}
+            activeKeyCode={activeKeyCode}
+            onSelectCredential={setSelectedCredId}
+          />
         </CardContent>
       </Card>
 
@@ -187,14 +233,25 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
           badge={<Badge tone="info">Khusus App Kasir</Badge>}
           description="Muncul satu kali saat App Kasir pertama kali dibuka sebelum penautan outlet."
         >
+          <div className="mb-3">
+            <KeyAppCredentialBox
+              loading={isCredsPending}
+              error={credsError}
+              credentials={credentials}
+              activeCredential={activeCredential}
+              activeKeyCode={activeKeyCode}
+              onSelectCredential={setSelectedCredId}
+            />
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex items-start gap-2.5 rounded-lg border border-border bg-bg-muted p-3 text-pos-xs">
               <KeyRound className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
               <div className="flex flex-col gap-1">
                 <span className="font-semibold text-fg">Masukkan Serial Key (8–24 karakter)</span>
                 <span className="text-fg-muted">
-                  Ketik atau tekan tombol <strong>Tempel</strong> pada kartu <strong>Key App</strong>{' '}
-                  memakai lisensi terminal dari administrator platform, lalu tekan <strong>Verifikasi</strong>.
+                  Salin <strong>Key App</strong> di atas, lalu tekan tombol <strong>Tempel</strong>{' '}
+                  pada layar aktivasi di aplikasi kasir dan tekan <strong>Verifikasi</strong>.
                 </span>
               </div>
             </div>
@@ -375,6 +432,136 @@ function ApkAppCard({
   )
 }
 
+function KeyAppCredentialBox({
+  loading,
+  error,
+  credentials,
+  activeCredential,
+  activeKeyCode,
+  onSelectCredential,
+}: {
+  loading: boolean
+  error: unknown
+  credentials: PosCredentialItem[]
+  activeCredential: PosCredentialItem | null
+  activeKeyCode: string
+  onSelectCredential: (id: string) => void
+}) {
+  const [copied, setCopied] = React.useState(false)
+
+  if (loading) {
+    return <Skeleton className="h-20 w-full" />
+  }
+
+  if (error) {
+    return (
+      <Banner tone="warning">
+        Gagal memuat Key App dari server. Silakan muat ulang halaman atau hubungi administrator
+        platform.
+      </Banner>
+    )
+  }
+
+  if (!activeKeyCode) {
+    return (
+      <Banner tone="warning" icon={KeyRound} title="Belum ada Key App aktif">
+        Bisnis ini belum memiliki lisensi Key App aktif untuk App Kasir. Hubungi administrator
+        platform untuk menerbitkan Key App terlebih dahulu.
+      </Banner>
+    )
+  }
+
+  const copyKey = async () => {
+    try {
+      await navigator.clipboard.writeText(activeKeyCode)
+      setCopied(true)
+      toast.success('Key App disalin')
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      toast.error('Gagal menyalin Key App')
+    }
+  }
+
+  const isGlobal = activeCredential?.scope === 'GLOBAL'
+  const quotaText =
+    activeCredential && typeof activeCredential.max_usage === 'number' && activeCredential.max_usage > 0
+      ? `Kuota: ${activeCredential.usage_count}/${activeCredential.max_usage} perangkat`
+      : activeCredential
+        ? `Terpakai: ${activeCredential.usage_count}x (Tanpa batas)`
+        : null
+  const expiryText = activeCredential?.expires_at
+    ? `Berlaku s/d ${new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(activeCredential.expires_at))}`
+    : 'Tanpa kedaluwarsa'
+
+  return (
+    <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <KeyRound className="size-4 text-accent" aria-hidden="true" />
+          <span className="text-pos-xs font-semibold text-fg-muted">
+            Key App {activeCredential?.label ? `(${activeCredential.label})` : '(Lisensi Kasir)'}
+          </span>
+          <Badge tone={isGlobal ? 'neutral' : 'info'}>
+            {isGlobal ? 'Global' : 'Khusus Bisnis'}
+          </Badge>
+        </div>
+
+        {credentials.length > 1 ? (
+          <Select
+            aria-label="Pilih Key App"
+            value={activeCredential?.id ?? ''}
+            onChange={(e) => onSelectCredential(e.target.value)}
+            className="h-9 w-auto min-w-44 text-pos-xs"
+          >
+            {credentials.map((cred) => (
+              <option key={cred.id} value={cred.id}>
+                {cred.label ? `${cred.label} — ` : ''}
+                {cred.code} ({cred.scope === 'GLOBAL' ? 'Global' : 'Khusus Bisnis'})
+              </option>
+            ))}
+          </Select>
+        ) : null}
+      </div>
+
+      <div className="flex items-center gap-3 rounded-md border border-border bg-bg-muted px-3 py-2">
+        <span className="truncate font-mono text-pos-md font-bold tracking-wide text-fg">
+          {activeKeyCode}
+        </span>
+        <Button
+          variant="neutral"
+          size="sm"
+          className="ml-auto shrink-0"
+          onClick={copyKey}
+          aria-label="Salin Key App"
+        >
+          {copied ? (
+            <>
+              <Check className="size-4 text-success-text" aria-hidden="true" />
+              <span>Tersalin</span>
+            </>
+          ) : (
+            <>
+              <Copy className="size-4" aria-hidden="true" />
+              <span>Salin Key</span>
+            </>
+          )}
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-pos-xs text-fg-muted">
+        {quotaText ? <span>{quotaText}</span> : null}
+        <span>{expiryText}</span>
+        {activeCredential?.notes ? <span className="text-fg-subtle">{activeCredential.notes}</span> : null}
+      </div>
+    </div>
+  )
+}
+
 function CopyRow({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = React.useState(false)
 
@@ -382,6 +569,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
     try {
       await navigator.clipboard.writeText(value)
       setCopied(true)
+      toast.success(`${label} disalin`)
       setTimeout(() => setCopied(false), 1500)
     } catch {
       // Clipboard API butuh secure context; kegagalan di sini tidak fatal.

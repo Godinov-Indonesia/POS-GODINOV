@@ -1,6 +1,7 @@
 'use client'
 
-import { AlertTriangle, Calendar, Check, Clock, RotateCcw, X } from 'lucide-react'
+import { AlertTriangle, Calendar, Check, Clock, X } from 'lucide-react'
+import Link from 'next/link'
 import * as React from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -21,7 +22,8 @@ import { cn } from '@/lib/utils/cn'
 export type DateRangeFilterProps = {
   value: DateRange
   onChange: (range: DateRange) => void
-  maxDays?: number
+  /** Batas maksimal hari sesuai paket. `null` atau `<= 0` berarti tanpa batas (Pro/Enterprise). */
+  maxDays?: number | null
   align?: 'left' | 'right'
   className?: string
   /**
@@ -34,8 +36,7 @@ export type DateRangeFilterProps = {
 /**
  * Filter rentang tanggal reusable dengan popover modern — docs/05 §1.8.3.
  *
- * Menggantikan DateRangePicker lama dengan UI yang kompak, elegan,
- * dan terproteksi batas keras backend (maks 7 hari).
+ * Mengikuti batas paket langganan: Free (30 hari), Pro/Enterprise (tanpa batas).
  */
 export function DateRangeFilter({
   value,
@@ -52,17 +53,36 @@ export function DateRangeFilter({
   const [draftStart, setDraftStart] = React.useState(value.start)
   const [draftEnd, setDraftEnd] = React.useState(value.end)
 
-  // Sinkronkan draft ketika value dari luar berubah
-  React.useEffect(() => {
-    setDraftStart(value.start)
-    setDraftEnd(value.end)
-  }, [value.start, value.end])
+  const togglePopover = () => {
+    setIsOpen((prev) => {
+      const next = !prev
+      if (next) {
+        setDraftStart(value.start)
+        setDraftEnd(value.end)
+      }
+      return next
+    })
+  }
+
+  const isUnlimited = maxDays === null || maxDays <= 0
+  const effectiveMaxDays = isUnlimited ? null : maxDays
+  const minAllowedDate =
+    !isUnlimited && effectiveMaxDays !== null ? lastNDays(effectiveMaxDays).start : undefined
+
+  const visiblePresets = React.useMemo(
+    () =>
+      REPORT_PRESETS.filter(
+        (preset) => !preset.proOnly || isUnlimited || (effectiveMaxDays !== null && effectiveMaxDays >= 90),
+      ),
+    [isUnlimited, effectiveMaxDays],
+  )
 
   // Hitung durasi saat ini & draft
   const currentDays = rangeLengthDays(value)
   const draftDays = rangeLengthDays({ start: draftStart, end: draftEnd })
   const isDraftInvalid = draftDays < 1
-  const isDraftOverLimit = draftDays > maxDays
+  const isDraftOverLimit = effectiveMaxDays !== null && draftDays > effectiveMaxDays
+  const isCurrentOverLimit = effectiveMaxDays !== null && currentDays > effectiveMaxDays
 
   // Identifikasi preset aktif
   const activePreset = React.useMemo(() => {
@@ -72,11 +92,19 @@ export function DateRangeFilter({
     const sevenDays = lastNDays(7)
     if (value.start === sevenDays.start && value.end === sevenDays.end) return '7 Hari'
 
+    const thirtyDays = lastNDays(30)
+    if (value.start === thirtyDays.start && value.end === thirtyDays.end) return '30 Hari'
+
     const mtd = monthToDate()
     if (value.start === mtd.start && value.end === mtd.end) return 'Bulan Ini'
 
+    if (isUnlimited || (effectiveMaxDays !== null && effectiveMaxDays >= 90)) {
+      const ninetyDays = lastNDays(90)
+      if (value.start === ninetyDays.start && value.end === ninetyDays.end) return '90 Hari'
+    }
+
     return 'Kustom'
-  }, [value.start, value.end])
+  }, [value.start, value.end, isUnlimited, effectiveMaxDays])
 
   // Tutup saat klik di luar
   React.useEffect(() => {
@@ -109,7 +137,15 @@ export function DateRangeFilter({
   }
 
   const handleSelectPreset = (days: number | null) => {
-    const next = days === null ? monthToDate() : lastNDays(days)
+    let next = days === null ? monthToDate() : lastNDays(days)
+    if (
+      days === null &&
+      !isUnlimited &&
+      effectiveMaxDays !== null &&
+      rangeLengthDays(next) > effectiveMaxDays
+    ) {
+      next = { start: lastNDays(effectiveMaxDays).start, end: next.end }
+    }
     setDraftStart(next.start)
     setDraftEnd(next.end)
     onChange(next)
@@ -124,7 +160,7 @@ export function DateRangeFilter({
       {/* Preset cepat inline (jika diaktifkan) */}
       {inlinePresets && (
         <div className="hidden sm:flex items-center gap-1 rounded-lg border border-border bg-bg-muted/70 p-0.5">
-          {REPORT_PRESETS.map((preset) => {
+          {visiblePresets.map((preset) => {
             const isActive = activePreset === preset.label
             return (
               <button
@@ -153,11 +189,11 @@ export function DateRangeFilter({
         badge={`${currentDays} hr`}
         hasDropdown
         isOpen={isOpen}
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={togglePopover}
         aria-label="Pilih rentang tanggal filter"
         title="Buka filter rentang tanggal"
         className={cn(
-          currentDays > maxDays &&
+          isCurrentOverLimit &&
             'border-warning text-warning-text bg-warning-subtle hover:border-warning',
         )}
       />
@@ -178,7 +214,11 @@ export function DateRangeFilter({
               <Clock className="size-4 text-accent" aria-hidden="true" />
               <div>
                 <h3 className="text-pos-sm font-semibold text-fg">Filter Rentang Tanggal</h3>
-                <p className="text-[11px] text-fg-muted">Maks. {maxDays} hari per kueri</p>
+                <p className="text-[11px] text-fg-muted">
+                  {isUnlimited
+                    ? 'Riwayat penuh aktif (Pro / Enterprise)'
+                    : `Maks. ${effectiveMaxDays} hari per kueri (Gratis)`}
+                </p>
               </div>
             </div>
             <button
@@ -196,8 +236,8 @@ export function DateRangeFilter({
             <label className="text-[11px] font-semibold uppercase tracking-wider text-fg-subtle mb-2 block">
               Pilihan Cepat
             </label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {REPORT_PRESETS.map((preset) => {
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              {visiblePresets.map((preset) => {
                 const isActive = activePreset === preset.label
                 return (
                   <button
@@ -233,6 +273,7 @@ export function DateRangeFilter({
                 <Input
                   type="date"
                   value={draftStart}
+                  min={minAllowedDate}
                   max={draftEnd}
                   onChange={(e) => setDraftStart(e.target.value)}
                   className="h-9 text-pos-xs px-2"
@@ -243,7 +284,11 @@ export function DateRangeFilter({
                 <Input
                   type="date"
                   value={draftEnd}
-                  min={draftStart}
+                  min={
+                    minAllowedDate && draftStart && draftStart < minAllowedDate
+                      ? minAllowedDate
+                      : draftStart
+                  }
                   onChange={(e) => setDraftEnd(e.target.value)}
                   className="h-9 text-pos-xs px-2"
                 />
@@ -260,13 +305,21 @@ export function DateRangeFilter({
                 Tanggal akhir mendahului tanggal mulai.
               </p>
             ) : isDraftOverLimit ? (
-              <p
+              <div
                 role="alert"
-                className="flex items-center gap-1.5 text-pos-xs text-warning-text rounded-md bg-warning-subtle p-2"
+                className="flex flex-col gap-1 text-pos-xs text-warning-text rounded-md bg-warning-subtle p-2"
               >
-                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                Rentang {draftDays} hari melebihi batas {maxDays} hari sistem.
-              </p>
+                <span className="flex items-center gap-1.5">
+                  <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                  Rentang {draftDays} hari melebihi batas {effectiveMaxDays} hari paket Anda.
+                </span>
+                <Link
+                  href="/admin/subscription"
+                  className="font-semibold underline hover:opacity-80 pl-5"
+                >
+                  Upgrade ke Pro untuk riwayat tanpa batas
+                </Link>
+              </div>
             ) : (
               <p className="flex items-center gap-1.5 text-pos-xs text-fg-muted p-1">
                 <Check className="size-3.5 text-success" aria-hidden="true" />

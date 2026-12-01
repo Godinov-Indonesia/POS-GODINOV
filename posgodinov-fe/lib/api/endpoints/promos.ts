@@ -29,6 +29,14 @@ function buildQueryString(params: Record<string, string | number | undefined>): 
   return str ? `?${str}` : ''
 }
 
+function normalizeClockTime(raw?: string | null): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const match = trimmed.match(/^(\d{2}:\d{2})/)
+  return match ? match[1] : trimmed.slice(0, 5)
+}
+
 function convertRewardToMinor(reward: PromoRewardDto): PromoRewardDto {
   if (reward.type === 'PERCENT' || reward.type === 'FREE') return reward
   return { ...reward, value: toMinor(reward.value) }
@@ -43,11 +51,23 @@ function convertRuleBoundary(type: PromoType, rule: PromoRuleDto, toWire: boolea
   if (type === 'CODE') {
     const r = rule as PromoRuleCodeDto
     const fn = toWire ? toMajor : toMinor
+    const maxDisc =
+      toWire && (r.discount_type === 'AMOUNT' || r.max_discount == null || r.max_discount <= 0)
+        ? null
+        : r.max_discount != null
+          ? fn(r.max_discount)
+          : null
+    const minPurch =
+      toWire && (r.min_purchase == null || r.min_purchase <= 0)
+        ? null
+        : r.min_purchase != null
+          ? fn(r.min_purchase)
+          : null
     return {
       ...r,
       value: r.discount_type === 'AMOUNT' ? fn(r.value) : r.value,
-      max_discount: r.max_discount != null ? fn(r.max_discount) : null,
-      min_purchase: r.min_purchase != null ? fn(r.min_purchase) : null,
+      max_discount: maxDisc,
+      min_purchase: minPurch,
     }
   }
   const conv = toWire ? convertRewardToMajor : convertRewardToMinor
@@ -71,8 +91,8 @@ export function toPromoView(dto: PromoDto): PromoView {
     start_at: dto.start_at,
     end_at: dto.end_at ?? null,
     active_days: dto.active_days,
-    start_time: dto.start_time ?? null,
-    end_time: dto.end_time ?? null,
+    start_time: normalizeClockTime(dto.start_time),
+    end_time: normalizeClockTime(dto.end_time),
     status: dto.status,
     all_outlets: dto.all_outlets,
     outlet_ids: (dto.outlets ?? []).map((o) => o.outlet_id),
@@ -93,8 +113,8 @@ export function toPackageView(dto: PromoPackageDto): PromoPackageView {
     start_at: dto.start_at,
     end_at: dto.end_at ?? null,
     active_days: dto.active_days,
-    start_time: dto.start_time ?? null,
-    end_time: dto.end_time ?? null,
+    start_time: normalizeClockTime(dto.start_time),
+    end_time: normalizeClockTime(dto.end_time),
     status: dto.status,
     all_outlets: dto.all_outlets,
     outlet_ids: (dto.outlets ?? []).map((o) => o.outlet_id),
@@ -127,6 +147,12 @@ export async function createPromo(input: CreatePromoRequest): Promise<PromoView>
   const wire: CreatePromoRequest = {
     ...input,
     rule: convertRuleBoundary(input.type, input.rule, true),
+    max_applications:
+      input.max_applications != null && input.max_applications >= 1 ? input.max_applications : null,
+    quota: input.quota != null && input.quota >= 1 ? input.quota : null,
+    start_time: normalizeClockTime(input.start_time),
+    end_time: normalizeClockTime(input.end_time),
+    products: input.type === 'CODE' ? [] : input.products,
   }
   const dto = await adminRequest<PromoDto>('/v1/business/promos', {
     method: 'POST',
@@ -143,6 +169,12 @@ export async function updatePromo(
   const wire: UpdatePromoRequest = {
     ...input,
     rule: convertRuleBoundary(type, input.rule, true),
+    max_applications:
+      input.max_applications != null && input.max_applications >= 1 ? input.max_applications : null,
+    quota: input.quota != null && input.quota >= 1 ? input.quota : null,
+    start_time: normalizeClockTime(input.start_time),
+    end_time: normalizeClockTime(input.end_time),
+    products: type === 'CODE' ? [] : input.products,
   }
   const dto = await adminRequest<PromoDto>(`/v1/business/promos/${id}`, {
     method: 'PUT',
@@ -190,7 +222,12 @@ export async function createPackage(
   input: Omit<CreatePackageRequest, 'price'> & { price_minor: number },
 ): Promise<PromoPackageView> {
   const { price_minor, ...rest } = input
-  const wire: CreatePackageRequest = { ...rest, price: toMajor(price_minor) }
+  const wire: CreatePackageRequest = {
+    ...rest,
+    price: toMajor(price_minor),
+    start_time: normalizeClockTime(rest.start_time),
+    end_time: normalizeClockTime(rest.end_time),
+  }
   const dto = await adminRequest<PromoPackageDto>('/v1/business/promo-packages', {
     method: 'POST',
     body: JSON.stringify(wire),
@@ -203,7 +240,12 @@ export async function updatePackage(
   input: Omit<UpdatePackageRequest, 'price'> & { price_minor: number },
 ): Promise<PromoPackageView> {
   const { price_minor, ...rest } = input
-  const wire: UpdatePackageRequest = { ...rest, price: toMajor(price_minor) }
+  const wire: UpdatePackageRequest = {
+    ...rest,
+    price: toMajor(price_minor),
+    start_time: normalizeClockTime(rest.start_time),
+    end_time: normalizeClockTime(rest.end_time),
+  }
   const dto = await adminRequest<PromoPackageDto>(`/v1/business/promo-packages/${id}`, {
     method: 'PUT',
     body: JSON.stringify(wire),

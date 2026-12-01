@@ -23,11 +23,16 @@ export const queryKeys = {
   categories: (o: string) => [...queryKeys.outletScope(o), 'categories'] as const,
   products: (o: string) => [...queryKeys.outletScope(o), 'products'] as const,
   rawMaterials: (o: string) => [...queryKeys.outletScope(o), 'raw-materials'] as const,
+  receiptSettings: (o: string) => [...queryKeys.outletScope(o), 'receipt-settings'] as const,
+  restockRecommendations: (o: string, shiftId?: string | null) =>
+    [...queryKeys.outletScope(o), 'restock-recommendations', shiftId || 'latest'] as const,
 
   reportDashboard: (o: string, range: DateRange) =>
     [...queryKeys.outletScope(o), 'reports', 'dashboard', range.start, range.end] as const,
   reportTransactions: (o: string, range: DateRange) =>
     [...queryKeys.outletScope(o), 'reports', 'transactions', range.start, range.end] as const,
+  reportBookkeeping: (o: string, range: DateRange) =>
+    [...queryKeys.outletScope(o), 'reports', 'bookkeeping', range.start, range.end] as const,
   reportRestock: (o: string) => [...queryKeys.outletScope(o), 'reports', 'restock'] as const,
   reportWaste: (o: string) => [...queryKeys.outletScope(o), 'reports', 'waste'] as const,
   reportShiftReconciliation: (o: string, range: DateRange) =>
@@ -40,6 +45,7 @@ export const queryKeys = {
   soFormDetail: (o: string, formId: string) =>
     [...queryKeys.outletScope(o), 'so-forms', 'detail', formId] as const,
 
+  posCredentials: () => ['business', 'pos-credentials'] as const,
   subscription: () => ['subscription'] as const,
   promos: (filter?: PromoFilterParams) => ['promos', filter ?? {}] as const,
   promoDetail: (id: string) => ['promos', 'detail', id] as const,

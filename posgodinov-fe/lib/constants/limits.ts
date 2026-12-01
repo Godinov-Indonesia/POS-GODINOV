@@ -6,20 +6,22 @@
  */
 
 /**
- * Tidak ada paginasi di endpoint laporan mana pun ([03 §11.2]). UI menegakkan
- * batas keras 7 hari ([04 §0 #7]).
+ * Batas rentang laporan bawaan untuk paket Gratis (30 hari).
+ * Paket Pro / Enterprise tidak dibatasi di sisi server (`history_days_limit <= 0`).
  */
-export const REPORT_MAX_RANGE_DAYS = 7
+export const REPORT_MAX_RANGE_DAYS = 30
 
 /**
  * Preset **"Semua waktu" sengaja tidak disediakan.** Menghilangkan filter
  * tanggal berarti menarik seluruh riwayat dalam satu response.
  */
 export const REPORT_PRESETS = [
-  { label: 'Hari Ini', days: 1 },
-  { label: '7 Hari', days: 7 },
-  /** Dihitung dari tanggal 1; diperingatkan bila melebihi 7 hari. */
-  { label: 'Bulan Ini', days: null },
+  { label: 'Hari Ini', days: 1, proOnly: false },
+  { label: '7 Hari', days: 7, proOnly: false },
+  { label: '30 Hari', days: 30, proOnly: false },
+  /** Dihitung dari tanggal 1; diperingatkan bila melebihi batas paket. */
+  { label: 'Bulan Ini', days: null, proOnly: false },
+  { label: '90 Hari', days: 90, proOnly: true },
 ] as const
 
 export type ReportPreset = (typeof REPORT_PRESETS)[number]

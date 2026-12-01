@@ -4,59 +4,102 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as React from 'react'
 
 import {
+  exportBookkeepingExcel,
+  getBookkeeping,
+} from '@/lib/api/endpoints/bookkeeping'
+import {
+  emergencyCloseShift,
   getDashboard,
   getShiftDetail,
   listShiftReconciliation,
   listTransactionReport,
   reviewShiftEvent,
+  type EmergencyCloseShiftInput,
   type ReviewShiftEventInput,
 } from '@/lib/api/endpoints/reports'
+import { getSubscription } from '@/lib/api/endpoints/subscription'
+import { REPORT_MAX_RANGE_DAYS } from '@/lib/constants/limits'
 import { queryKeys } from '@/lib/query/keys'
 import { isRangeWithinLimit, lastNDays, type DateRange } from '@/lib/time'
 
-/** Default 7 hari — sama dengan batas keras, sehingga selalu sah. */
+/** Kebijakan batas riwayat & ekspor laporan dari paket langganan aktif. */
+export function useReportPlanPolicy() {
+  const query = useQuery({
+    queryKey: queryKeys.subscription(),
+    queryFn: getSubscription,
+    staleTime: 60_000,
+  })
+
+  const policy = query.data?.effective_policy ?? query.data?.policy
+  const planFeatures = query.data?.subscription?.plan?.features
+
+  const rawHistoryLimit =
+    policy?.numeric_limits?.history_days_limit ??
+    planFeatures?.find((f) => f.feature_key === 'history_days_limit')?.limit_value
+
+  const isUnlimitedHistory = typeof rawHistoryLimit === 'number' && rawHistoryLimit <= 0
+  const maxHistoryDays: number | null = isUnlimitedHistory
+    ? null
+    : typeof rawHistoryLimit === 'number' && rawHistoryLimit > 0
+      ? rawHistoryLimit
+      : REPORT_MAX_RANGE_DAYS
+
+  const canExportReports =
+    policy?.boolean_flags?.export_reports ??
+    planFeatures?.find((f) => f.feature_key === 'export_reports')?.is_enabled ??
+    false
+
+  return {
+    maxHistoryDays,
+    isUnlimitedHistory,
+    canExportReports,
+    planName: policy?.plan_name ?? query.data?.subscription?.plan_name ?? 'Gratis',
+    planCode: policy?.plan_code ?? query.data?.subscription?.plan_code ?? 'FREE',
+    isPending: query.isPending,
+  }
+}
+
+/** Default 7 hari — cepat dimuat dan selalu sah pada semua paket. */
 export function useDateRange(initialDays = 7) {
   return React.useState<DateRange>(() => lastNDays(initialDays))
 }
 
-export function useDashboard(outletId: string | null, range: DateRange) {
+export function useDashboard(
+  outletId: string | null,
+  range: DateRange,
+  maxDays: number | null = REPORT_MAX_RANGE_DAYS,
+) {
   return useQuery({
     queryKey: queryKeys.reportDashboard(outletId ?? '', range),
     queryFn: () => getDashboard(outletId!, range),
-    // Rentang di luar batas TIDAK dikirim: request-nya sah menurut backend,
-    // tetapi responsnya berpotensi puluhan megabita ([03 §11.2]).
-    enabled: !!outletId && isRangeWithinLimit(range),
+    enabled: !!outletId && isRangeWithinLimit(range, maxDays),
   })
 }
 
-export function useTransactionReport(outletId: string | null, range: DateRange) {
+export function useTransactionReport(
+  outletId: string | null,
+  range: DateRange,
+  maxDays: number | null = REPORT_MAX_RANGE_DAYS,
+) {
   return useQuery({
     queryKey: queryKeys.reportTransactions(outletId ?? '', range),
     queryFn: () => listTransactionReport(outletId!, range),
-    enabled: !!outletId && isRangeWithinLimit(range),
+    enabled: !!outletId && isRangeWithinLimit(range, maxDays),
   })
 }
 
-/**
- * Rekonsiliasi shift — butir 9 ([11 §M15.3]).
- *
- * Memakai batas rentang yang sama dengan laporan transaksi. Alasannya berbeda,
- * dan lebih longgar: barisnya satu per shift, bukan satu per transaksi beserta
- * itemnya. Batasnya dipertahankan agar seluruh layar laporan berperilaku sama —
- * pemilik yang belajar "maksimal 7 hari" di satu layar tidak perlu menemukan
- * aturan berbeda di layar berikutnya.
- */
-export function useShiftReconciliation(outletId: string | null, range: DateRange) {
+export function useShiftReconciliation(
+  outletId: string | null,
+  range: DateRange,
+  maxDays: number | null = REPORT_MAX_RANGE_DAYS,
+) {
   return useQuery({
     queryKey: queryKeys.reportShiftReconciliation(outletId ?? '', range),
     queryFn: () => listShiftReconciliation(outletId!, range),
-    enabled: !!outletId && isRangeWithinLimit(range),
+    enabled: !!outletId && isRangeWithinLimit(range, maxDays),
   })
 }
 
-/**
- * Mengambil rincian mendalam satu shift (on-demand / lazy-loading saat drawer dibuka).
- */
 export function useShiftDetail(outletId: string | null, shiftId: string | null) {
   return useQuery({
     queryKey: queryKeys.reportShiftDetail(outletId ?? '', shiftId ?? ''),
@@ -73,7 +116,45 @@ export function useReviewShiftEvent(outletId: string, shiftId: string | null) {
       if (shiftId) {
         queryClient.setQueryData(queryKeys.reportShiftDetail(outletId, shiftId), updatedDetail)
       }
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reports'] })
+      void queryClient.invalidateQueries({
+        queryKey: [...queryKeys.outletScope(outletId), 'reports'],
+      })
     },
+  })
+}
+
+export function useEmergencyCloseShift(outletId: string, shiftId: string | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input?: EmergencyCloseShiftInput) =>
+      emergencyCloseShift(outletId, shiftId!, input),
+    onSuccess: () => {
+      if (shiftId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.reportShiftDetail(outletId, shiftId),
+        })
+      }
+      void queryClient.invalidateQueries({
+        queryKey: [...queryKeys.outletScope(outletId), 'reports'],
+      })
+    },
+  })
+}
+
+export function useBookkeeping(
+  outletId: string | null,
+  range: DateRange,
+  maxDays: number | null = REPORT_MAX_RANGE_DAYS,
+) {
+  return useQuery({
+    queryKey: queryKeys.reportBookkeeping(outletId ?? '', range),
+    queryFn: () => getBookkeeping(outletId!, range),
+    enabled: !!outletId && isRangeWithinLimit(range, maxDays),
+  })
+}
+
+export function useExportBookkeepingExcel(outletId: string) {
+  return useMutation({
+    mutationFn: (range: DateRange) => exportBookkeepingExcel(outletId, range),
   })
 }

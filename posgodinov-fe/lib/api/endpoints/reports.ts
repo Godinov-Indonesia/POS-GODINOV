@@ -5,9 +5,9 @@
  *
  * 1. **Tidak ada paginasi.** `/reports/transactions` mengembalikan setiap
  *    transaksi dalam rentang beserta seluruh item-nya; outlet sibuk dengan
- *    rentang sebulan dapat menghasilkan payload puluhan megabita. Karena itu
- *    `start_date`/`end_date` **selalu** dikirim dan UI membatasinya 7 hari
- *    ([05 §1.8.3]).
+ *    rentang panjang dapat menghasilkan payload besar. Karena itu
+ *    `start_date`/`end_date` **selalu** dikirim dan UI menegakkan batas paket
+ *    (30 hari untuk Gratis, tanpa batas untuk Pro/Enterprise).
  * 2. **Filter memakai `created_at`** (waktu tiba di server), bukan
  *    `client_created_at` (waktu transaksi sesungguhnya). Pada sistem
  *    offline-first ini berdampak nyata: penjualan Senin yang baru tersinkron
@@ -168,6 +168,11 @@ type ShiftReconciliationDto = {
   flagged: boolean
   variance_threshold: number
   pending_review_count?: number
+  closed_by?: string | null
+  closed_by_name?: string | null
+  auto_closed?: boolean
+  auto_close_reason?: string | null
+  last_heartbeat_at?: IsoDateTime | null
   client_opened_at: IsoDateTime
   client_closed_at: IsoDateTime | null
   reconciled_at: IsoDateTime | null
@@ -175,6 +180,7 @@ type ShiftReconciliationDto = {
 
 export type ShiftReconciliationView = {
   shiftId: string
+  staffId: string
   staffName: string
   deviceId: string
   status: string
@@ -193,6 +199,11 @@ export type ShiftReconciliationView = {
   flagged: boolean
   varianceThresholdMinor: number
   pendingReviewCount: number
+  closedBy: string | null
+  closedByName: string | null
+  autoClosed: boolean
+  autoCloseReason: string | null
+  lastHeartbeatAt: IsoDateTime | null
   openedAt: IsoDateTime
   closedAt: IsoDateTime | null
   reconciledAt: IsoDateTime | null
@@ -218,6 +229,7 @@ export const listShiftReconciliation = async (
 
   return rows.map((r) => ({
     shiftId: r.shift_id,
+    staffId: r.staff_id,
     staffName: r.staff_name,
     deviceId: r.device_id,
     status: r.status,
@@ -235,6 +247,11 @@ export const listShiftReconciliation = async (
     flagged: r.flagged,
     varianceThresholdMinor: toMinor(r.variance_threshold),
     pendingReviewCount: r.pending_review_count ?? 0,
+    closedBy: r.closed_by ?? null,
+    closedByName: r.closed_by_name ?? null,
+    autoClosed: Boolean(r.auto_closed),
+    autoCloseReason: r.auto_close_reason ?? null,
+    lastHeartbeatAt: r.last_heartbeat_at ?? null,
     openedAt: r.client_opened_at,
     closedAt: r.client_closed_at,
     reconciledAt: r.reconciled_at,
@@ -252,6 +269,11 @@ export type ShiftDetailDto = {
     device_id: string
     status: string
     blind_close: boolean
+    closed_by?: string | null
+    closed_by_name?: string | null
+    auto_closed?: boolean
+    auto_close_reason?: string | null
+    last_heartbeat_at?: IsoDateTime | null
     opened_at: IsoDateTime
     closed_at: IsoDateTime | null
     reconciled_at: IsoDateTime | null
@@ -375,6 +397,11 @@ export type ShiftDetailView = {
     deviceId: string
     status: string
     blindClose: boolean
+    closedBy: string | null
+    closedByName: string | null
+    autoClosed: boolean
+    autoCloseReason: string | null
+    lastHeartbeatAt: IsoDateTime | null
     openedAt: IsoDateTime
     closedAt: IsoDateTime | null
     reconciledAt: IsoDateTime | null
@@ -503,6 +530,11 @@ function mapShiftDetailDto(dto: ShiftDetailDto): ShiftDetailView {
       deviceId: dto.shift_summary.device_id,
       status: dto.shift_summary.status,
       blindClose: dto.shift_summary.blind_close,
+      closedBy: dto.shift_summary.closed_by ?? null,
+      closedByName: dto.shift_summary.closed_by_name ?? null,
+      autoClosed: Boolean(dto.shift_summary.auto_closed),
+      autoCloseReason: dto.shift_summary.auto_close_reason ?? null,
+      lastHeartbeatAt: dto.shift_summary.last_heartbeat_at ?? null,
       openedAt: dto.shift_summary.opened_at,
       closedAt: dto.shift_summary.closed_at,
       reconciledAt: dto.shift_summary.reconciled_at,
@@ -659,4 +691,24 @@ export async function reviewShiftEvent(
     },
   )
   return mapShiftDetailDto(dto)
+}
+
+export type EmergencyCloseShiftInput = {
+  reason?: string
+}
+
+export async function emergencyCloseShift(
+  outletId: OutletId,
+  shiftId: string,
+  input?: EmergencyCloseShiftInput,
+): Promise<unknown> {
+  return adminRequest<unknown>(
+    `/v1/business/outlets/${outletId}/shifts/${shiftId}/emergency-close`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        reason: input?.reason?.trim() || undefined,
+      }),
+    },
+  )
 }

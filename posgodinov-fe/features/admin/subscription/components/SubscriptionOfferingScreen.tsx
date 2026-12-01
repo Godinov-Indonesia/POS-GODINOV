@@ -23,6 +23,7 @@ import { toastApiError } from '@/components/ui/toaster'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
 import { checkoutSubscription, getSubscription } from '@/lib/api/endpoints/subscription'
 import { formatIdr } from '@/lib/money'
+import { queryKeys } from '@/lib/query/keys'
 import type {
   CheckoutSubscriptionResponse,
   SaaSPlan,
@@ -41,6 +42,7 @@ const FEATURE_LABELS: Record<string, string> = {
   stock_opname_collaborative: 'Stock Opname Kolaboratif (Blind SO)',
   dual_stock_auto_unpack: 'Konversi Stok Gudang Otomatis (Dual-Stock)',
   custom_branding: 'Kustomisasi Struk & Branding Toko',
+  custom_receipt: 'Desain Struk Kustom & Tanpa Watermark',
   api_webhook_access: 'Akses Integrasi API & Webhook',
   no_ads: 'Dashboard Bebas Iklan & Banner Promo',
   promo_engine: 'Mesin Promo Otomatis, Kupon & Paket Bundling',
@@ -66,6 +68,8 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'f6', plan_id: 'plan_free', feature_key: 'export_reports', is_enabled: false, limit_value: 0 },
       { id: 'f7', plan_id: 'plan_free', feature_key: 'staff_transfer', is_enabled: false, limit_value: 0 },
       { id: 'f8', plan_id: 'plan_free', feature_key: 'no_ads', is_enabled: false, limit_value: 0 },
+      { id: 'f9', plan_id: 'plan_free', feature_key: 'custom_receipt', is_enabled: false, limit_value: 0 },
+      { id: 'f10', plan_id: 'plan_free', feature_key: 'promo_engine', is_enabled: false, limit_value: 0 },
     ],
   },
   {
@@ -89,6 +93,8 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'p8', plan_id: 'plan_pro_monthly', feature_key: 'stock_opname_collaborative', is_enabled: true, limit_value: 0 },
       { id: 'p9', plan_id: 'plan_pro_monthly', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
       { id: 'p10', plan_id: 'plan_pro_monthly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
+      { id: 'p11', plan_id: 'plan_pro_monthly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
+      { id: 'p12', plan_id: 'plan_pro_monthly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
     ],
   },
   {
@@ -112,6 +118,8 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'py8', plan_id: 'plan_pro_yearly', feature_key: 'stock_opname_collaborative', is_enabled: true, limit_value: 0 },
       { id: 'py9', plan_id: 'plan_pro_yearly', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
       { id: 'py10', plan_id: 'plan_pro_yearly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
+      { id: 'py11', plan_id: 'plan_pro_yearly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
+      { id: 'py12', plan_id: 'plan_pro_yearly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
     ],
   },
   {
@@ -137,6 +145,8 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'e10', plan_id: 'plan_enterprise', feature_key: 'custom_branding', is_enabled: true, limit_value: 0 },
       { id: 'e11', plan_id: 'plan_enterprise', feature_key: 'api_webhook_access', is_enabled: true, limit_value: 0 },
       { id: 'e12', plan_id: 'plan_enterprise', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
+      { id: 'e13', plan_id: 'plan_enterprise', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
+      { id: 'e14', plan_id: 'plan_enterprise', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
     ],
   },
   {
@@ -162,6 +172,8 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'ey10', plan_id: 'plan_enterprise_yearly', feature_key: 'custom_branding', is_enabled: true, limit_value: 0 },
       { id: 'ey11', plan_id: 'plan_enterprise_yearly', feature_key: 'api_webhook_access', is_enabled: true, limit_value: 0 },
       { id: 'ey12', plan_id: 'plan_enterprise_yearly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
+      { id: 'ey13', plan_id: 'plan_enterprise_yearly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
+      { id: 'ey14', plan_id: 'plan_enterprise_yearly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
     ],
   },
 ]
@@ -240,12 +252,18 @@ export function SubscriptionOfferingScreen() {
     })
   }, [allPlans, billingCycle])
 
+  const invalidateSubscriptionCaches = () => {
+    void queryClient.invalidateQueries({ queryKey: ['subscription-info'] })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.subscription() })
+    void queryClient.invalidateQueries({ queryKey: ['outlet'] })
+  }
+
   const checkoutMut = useMutation({
     mutationFn: checkoutSubscription,
     onSuccess: (res) => {
       if (res.status === 'PAID') {
         toast.success('Selamat! Paket langganan bisnis Anda berhasil di-upgrade.')
-        void queryClient.invalidateQueries({ queryKey: ['subscription-info'] })
+        invalidateSubscriptionCaches()
         setSelectedPlan(null)
         setCheckoutResult(null)
       } else {
@@ -265,6 +283,9 @@ export function SubscriptionOfferingScreen() {
   }
 
   const closeModal = () => {
+    if (checkoutResult) {
+      invalidateSubscriptionCaches()
+    }
     setSelectedPlan(null)
     setCheckoutResult(null)
   }

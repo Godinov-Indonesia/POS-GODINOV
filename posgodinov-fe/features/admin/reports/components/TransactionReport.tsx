@@ -10,7 +10,11 @@ import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
 import { toastApiError } from '@/components/ui/toaster'
 import { useProducts } from '@/features/admin/products/hooks/useProducts'
 import { DateRangePicker } from '@/features/admin/reports/components/DateRangePicker'
-import { useDateRange, useTransactionReport } from '@/features/admin/reports/hooks/useReports'
+import {
+  useDateRange,
+  useReportPlanPolicy,
+  useTransactionReport,
+} from '@/features/admin/reports/hooks/useReports'
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '@/lib/constants/payment'
@@ -28,7 +32,8 @@ export function TransactionReport() {
 
 function ReportContent({ outletId }: { outletId: string }) {
   const [range, setRange] = useDateRange(7)
-  const { data, isPending, error } = useTransactionReport(outletId, range)
+  const { maxHistoryDays } = useReportPlanPolicy()
+  const { data, isPending, error } = useTransactionReport(outletId, range, maxHistoryDays)
   const { data: products } = useProducts(outletId)
   const [expanded, setExpanded] = React.useState<string | null>(null)
 
@@ -43,7 +48,7 @@ function ReportContent({ outletId }: { outletId: string }) {
     [products],
   )
 
-  const rangeValid = isRangeWithinLimit(range)
+  const rangeValid = isRangeWithinLimit(range, maxHistoryDays)
 
   return (
     <div className="flex flex-col gap-4">
@@ -54,12 +59,14 @@ function ReportContent({ outletId }: { outletId: string }) {
         <span className="text-pos-xs text-fg-muted font-medium">
           {data ? `Total ${data.length} transaksi pada periode terpilih` : 'Memuat data transaksi…'}
         </span>
-        <DateRangePicker value={range} onChange={setRange} inlinePresets />
+        <DateRangePicker value={range} onChange={setRange} maxDays={maxHistoryDays} inlinePresets />
       </div>
 
 
       {!rangeValid ? (
-        <Banner tone="warning">Persempit rentang tanggal untuk memuat data.</Banner>
+        <Banner tone="warning">
+          Persempit rentang tanggal menjadi maksimal {maxHistoryDays ?? 30} hari untuk memuat data.
+        </Banner>
       ) : isPending ? (
         <SkeletonTable />
       ) : !data?.length ? (

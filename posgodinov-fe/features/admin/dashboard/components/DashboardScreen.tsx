@@ -21,6 +21,7 @@ import { DateRangePicker } from '@/features/admin/reports/components/DateRangePi
 import {
   useDashboard,
   useDateRange,
+  useReportPlanPolicy,
   useShiftReconciliation,
   useTransactionReport,
 } from '@/features/admin/reports/hooks/useReports'
@@ -67,25 +68,26 @@ export function DashboardScreen() {
 function DashboardContent({ outletId }: { outletId: string }) {
   const [range, setRange] = useDateRange(7)
   const activeOutlet = useActiveOutlet()
+  const { maxHistoryDays } = useReportPlanPolicy()
 
   // 1. Core Dashboard Stats
   const {
     data: dashboard,
     isPending: isDashboardPending,
     error: dashboardError,
-  } = useDashboard(outletId, range)
+  } = useDashboard(outletId, range, maxHistoryDays)
 
   // 2. Transactions Report (Payment distribution & categories)
   const {
     data: transactions,
     isPending: isTxPending,
-  } = useTransactionReport(outletId, range)
+  } = useTransactionReport(outletId, range, maxHistoryDays)
 
   // 3. Shift Reconciliations (Cashier minus detection)
   const {
     data: shiftReconciliations,
     isPending: isShiftPending,
-  } = useShiftReconciliation(outletId, range)
+  } = useShiftReconciliation(outletId, range, maxHistoryDays)
 
   // 4. Raw Materials (Stock inventory health & asset value)
   const {
@@ -111,7 +113,7 @@ function DashboardContent({ outletId }: { outletId: string }) {
     if (dashboardError) toastApiError(dashboardError, 'Gagal memuat dashboard')
   }, [dashboardError])
 
-  const rangeValid = isRangeWithinLimit(range)
+  const rangeValid = isRangeWithinLimit(range, maxHistoryDays)
 
   // Negative Opnames Count for Metrics Badge
   const negativeOpnameCount = React.useMemo(() => {
@@ -140,14 +142,19 @@ function DashboardContent({ outletId }: { outletId: string }) {
             </p>
           </div>
           <div data-tour="dashboard-date-range">
-            <DateRangePicker value={range} onChange={setRange} inlinePresets />
+            <DateRangePicker
+              value={range}
+              onChange={setRange}
+              maxDays={maxHistoryDays}
+              inlinePresets
+            />
           </div>
         </div>
 
 
         {!rangeValid ? (
           <Banner tone="warning">
-            Persempit rentang tanggal untuk memuat data dashboard (maksimal 7 hari).
+            Persempit rentang tanggal untuk memuat data dashboard (maksimal {maxHistoryDays ?? 30} hari pada paket Gratis).
           </Banner>
         ) : (
           <div data-tour="dashboard-charts">

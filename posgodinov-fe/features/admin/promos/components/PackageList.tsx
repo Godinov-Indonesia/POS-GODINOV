@@ -1,10 +1,12 @@
 'use client'
 
 import { History, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
+import Link from 'next/link'
 import * as React from 'react'
 import { toast } from 'sonner'
 
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/dialog'
 import { EmptyState, SkeletonTable } from '@/components/ui/feedback'
 import { Input, Select } from '@/components/ui/input'
 import { Money } from '@/components/ui/money'
@@ -12,7 +14,6 @@ import { Switch } from '@/components/ui/switch'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
 import { toastApiError } from '@/components/ui/toaster'
 import { useOutlets } from '@/features/admin/outlets/hooks/useOutlets'
-import { PackageFormSheet } from '@/features/admin/promos/components/PackageFormSheet'
 import { PromoPlanGateBanner } from '@/features/admin/promos/components/PromoPlanGateBanner'
 import { PromoRevisionsSheet } from '@/features/admin/promos/components/PromoRevisionsSheet'
 import {
@@ -22,9 +23,8 @@ import {
   usePromoEngineAccess,
   useUpdatePackageStatus,
 } from '@/features/admin/promos/hooks/usePromos'
-import { formatActiveDays } from '@/features/admin/promos/lib/promo-helpers'
+import { formatActiveDays, formatPromoDateId } from '@/features/admin/promos/lib/promo-helpers'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
-import { formatDateId } from '@/lib/time'
 import type { PromoPackageView } from '@/lib/types/domain'
 
 const PAGE_SIZE = 20
@@ -47,8 +47,7 @@ export function PackageList() {
   const toggleStatus = useUpdatePackageStatus()
   const deletePackage = useDeletePackage()
 
-  const [formOpen, setFormOpen] = React.useState(false)
-  const [editing, setEditing] = React.useState<PromoPackageView | null>(null)
+  const [pendingDelete, setPendingDelete] = React.useState<PromoPackageView | null>(null)
   const [revisionId, setRevisionId] = React.useState<string | null>(null)
   const revisionsQuery = usePackageRevisions(revisionId)
 
@@ -65,10 +64,12 @@ export function PackageList() {
     }
   }
 
-  const handleDelete = async (pkg: PromoPackageView) => {
+  const confirmDelete = async () => {
+    if (!pendingDelete) return
     try {
-      await deletePackage.mutateAsync(pkg.id)
+      await deletePackage.mutateAsync(pendingDelete.id)
       toast.success('Paket promo dihapus.')
+      setPendingDelete(null)
     } catch (err) {
       toastApiError(err, 'Gagal menghapus paket promo')
     }
@@ -83,17 +84,19 @@ export function PackageList() {
         title="Paket Bundling"
         description="Buat menu paket harga tetap dengan pemotongan stok bahan baku komponen otomatis."
         action={
-          <Button
-            variant="primary"
-            data-tour="packages-create-btn"
-            disabled={!hasAccess}
-            onClick={() => {
-              setEditing(null)
-              setFormOpen(true)
-            }}
-          >
-            <Plus className="size-4" /> Buat Paket
-          </Button>
+          hasAccess ? (
+            <Link
+              href="/admin/promo-packages/new"
+              data-tour="packages-create-btn"
+              className={buttonVariants({ variant: 'primary' })}
+            >
+              <Plus className="size-4" aria-hidden="true" /> Buat Paket
+            </Link>
+          ) : (
+            <Button variant="primary" data-tour="packages-create-btn" disabled>
+              <Plus className="size-4" aria-hidden="true" /> Buat Paket
+            </Button>
+          )
         }
       />
 
@@ -153,83 +156,86 @@ export function PackageList() {
       ) : (
         <>
           <div data-tour="packages-table">
-          <Table>
-            <THead>
-              <TR>
-                <TH>Nama Paket</TH>
-                <TH numeric>Harga Paket</TH>
-                <TH>Komponen</TH>
-                <TH>Outlet</TH>
-                <TH>Jadwal</TH>
-                <TH>Status</TH>
-                <TH className="text-right">Aksi</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {packages.map((pkg) => (
-                <TR key={pkg.id}>
-                  <TD className="font-semibold text-fg">{pkg.name}</TD>
-                  <TD numeric>
-                    <Money minor={pkg.price_minor} size="sm" />
-                  </TD>
-                  <TD className="text-pos-xs text-fg-muted">{pkg.items.length} item</TD>
-                  <TD className="text-pos-xs text-fg-muted">
-                    {pkg.all_outlets ? 'Semua Outlet' : `${pkg.outlet_ids.length} Outlet`}
-                  </TD>
-                  <TD>
-                    <div className="flex flex-col text-pos-xs text-fg-muted">
-                      <span>
-                        {formatDateId(pkg.start_at.slice(0, 10))} –{' '}
-                        {pkg.end_at ? formatDateId(pkg.end_at.slice(0, 10)) : '∞'}
-                      </span>
-                      <span>{formatActiveDays(pkg.active_days)}</span>
-                    </div>
-                  </TD>
-                  <TD>
-                    <Switch
-                      checked={pkg.status === 'ACTIVE'}
-                      disabled={!hasAccess}
-                      onCheckedChange={(checked) => void handleToggleStatus(pkg, checked)}
-                      aria-label={`Ubah status ${pkg.name}`}
-                    />
-                  </TD>
-                  <TD className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setRevisionId(pkg.id)}
-                        title="Riwayat Revisi"
-                      >
-                        <History className="size-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!hasAccess}
-                        onClick={() => {
-                          setEditing(pkg)
-                          setFormOpen(true)
-                        }}
-                        title="Edit"
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!hasAccess}
-                        onClick={() => void handleDelete(pkg)}
-                        title="Hapus"
-                      >
-                        <Trash2 className="size-4 text-danger" />
-                      </Button>
-                    </div>
-                  </TD>
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Nama Paket</TH>
+                  <TH numeric>Harga Paket</TH>
+                  <TH>Komponen</TH>
+                  <TH>Outlet</TH>
+                  <TH>Jadwal</TH>
+                  <TH>Status</TH>
+                  <TH className="text-right">Aksi</TH>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
+              </THead>
+              <TBody>
+                {packages.map((pkg) => (
+                  <TR key={pkg.id}>
+                    <TD className="font-semibold text-fg">{pkg.name}</TD>
+                    <TD numeric>
+                      <Money minor={pkg.price_minor} size="sm" />
+                    </TD>
+                    <TD className="text-pos-xs text-fg-muted">{pkg.items.length} item</TD>
+                    <TD className="text-pos-xs text-fg-muted">
+                      {pkg.all_outlets ? 'Semua Outlet' : `${pkg.outlet_ids.length} Outlet`}
+                    </TD>
+                    <TD>
+                      <div className="flex flex-col text-pos-xs text-fg-muted">
+                        <span>
+                          {formatPromoDateId(pkg.start_at)} –{' '}
+                          {pkg.end_at ? formatPromoDateId(pkg.end_at) : '∞'}
+                        </span>
+                        <span>{formatActiveDays(pkg.active_days)}</span>
+                      </div>
+                    </TD>
+                    <TD>
+                      <Switch
+                        checked={pkg.status === 'ACTIVE'}
+                        disabled={!hasAccess}
+                        onCheckedChange={(checked) => void handleToggleStatus(pkg, checked)}
+                        aria-label={`Ubah status ${pkg.name}`}
+                      />
+                    </TD>
+                    <TD className="text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setRevisionId(pkg.id)}
+                          title="Riwayat Revisi"
+                        >
+                          <History className="size-4" aria-hidden="true" />
+                        </Button>
+                        {hasAccess ? (
+                          <Link
+                            href={`/admin/promo-packages/${pkg.id}/edit`}
+                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                            title="Edit"
+                            aria-label={`Edit ${pkg.name}`}
+                          >
+                            <Pencil className="size-4" aria-hidden="true" />
+                          </Link>
+                        ) : (
+                          <Button size="sm" variant="ghost" disabled title="Edit">
+                            <Pencil className="size-4" aria-hidden="true" />
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={!hasAccess}
+                          onClick={() => setPendingDelete(pkg)}
+                          title="Hapus"
+                          aria-label={`Hapus ${pkg.name}`}
+                        >
+                          <Trash2 className="size-4 text-danger" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
           </div>
 
           {total > PAGE_SIZE ? (
@@ -260,7 +266,15 @@ export function PackageList() {
         </>
       )}
 
-      <PackageFormSheet open={formOpen} onClose={() => setFormOpen(false)} editing={editing} />
+      <ConfirmDialog
+        open={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => void confirmDelete()}
+        pending={deletePackage.isPending}
+        title={`Hapus paket ${pendingDelete?.name ?? ''}?`}
+        description="Paket bundling yang dihapus tidak lagi tampil di daftar menu kasir. Riwayat transaksi terdahulu tetap aman."
+      />
+
       <PromoRevisionsSheet
         open={!!revisionId}
         onClose={() => setRevisionId(null)}

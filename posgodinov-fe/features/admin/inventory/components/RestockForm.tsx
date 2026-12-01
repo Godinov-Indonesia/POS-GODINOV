@@ -6,14 +6,16 @@ import * as React from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Banner, Skeleton } from '@/components/ui/feedback'
+import { Skeleton } from '@/components/ui/feedback'
 import { Input, NumericInput, Select } from '@/components/ui/input'
 import { Money } from '@/components/ui/money'
 import { toast, toastApiError } from '@/components/ui/toaster'
 import { useCreateRestockBulk } from '@/features/admin/inventory/hooks/useInventoryOps'
 import { useRawMaterials } from '@/features/admin/inventory/hooks/useRawMaterials'
+import { RestockRecommendationsPanel } from '@/features/admin/inventory/components/RestockRecommendationsPanel'
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
+import type { RestockRecommendationItemView } from '@/lib/api/endpoints/restock-recommendations'
 import { formatIdr, toMajor, toMinor } from '@/lib/money'
 
 type Row = {
@@ -43,13 +45,21 @@ const num = (raw: string): number => {
 export function RestockForm() {
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title="Restock Bahan Baku"
-        description="Pembelian bahan baku. Menambah stok dan menghitung ulang HPP."
-      />
+      <div className="print:hidden">
+        <PageHeader
+          title="Restock Bahan Baku"
+          description="Pembelian bahan baku. Menambah stok dan menghitung ulang HPP."
+        />
+      </div>
       <OutletGuard>{(outletId) => <RestockInner outletId={outletId} />}</OutletGuard>
     </div>
   )
+}
+
+const formatPackageCostInput = (costPerPackageMinor: number): string => {
+  if (costPerPackageMinor <= 0) return ''
+  const major = Math.round(costPerPackageMinor) / 100
+  return String(Math.round(major * 100) / 100)
 }
 
 function RestockInner({ outletId }: { outletId: string }) {
@@ -72,6 +82,58 @@ function RestockInner({ outletId }: { outletId: string }) {
 
   const update = (key: string, patch: Partial<Row>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+
+  const applyRecommendedItems = React.useCallback(
+    (items: RestockRecommendationItemView[]) => {
+      if (!items.length) return
+
+      setRows((prev) => {
+        const existingFilled = prev.filter((r) => r.raw_material_id)
+        const nextRows = [...existingFilled]
+
+        for (const item of items) {
+          const mat = byId.get(item.rawMaterialId)
+          const hasPkg = mat
+            ? Boolean(mat.package_unit && mat.quantity_per_package && mat.quantity_per_package > 0)
+            : Boolean(item.packageUnit && item.quantityPerPackage > 0)
+          const qpp = mat?.quantity_per_package && mat.quantity_per_package > 0
+            ? mat.quantity_per_package
+            : item.quantityPerPackage > 0
+              ? item.quantityPerPackage
+              : 1
+          const pkgCostMinor =
+            item.costPerPackageMinor > 0
+              ? item.costPerPackageMinor
+              : mat
+                ? Math.round(mat.cost_per_unit_minor * qpp)
+                : 0
+          const costStr = formatPackageCostInput(pkgCostMinor)
+
+          const existingIdx = nextRows.findIndex((r) => r.raw_material_id === item.rawMaterialId)
+          const populated: Row = {
+            key: existingIdx >= 0 ? nextRows[existingIdx]!.key : newRow().key,
+            raw_material_id: item.rawMaterialId,
+            unit_type: hasPkg ? 'package' : 'unit',
+            quantity: String(item.recommendedPackages),
+            cost_per_unit: costStr,
+            supplier_name: existingIdx >= 0 ? nextRows[existingIdx]!.supplier_name : '',
+          }
+
+          if (existingIdx >= 0) {
+            nextRows[existingIdx] = populated
+          } else {
+            nextRows.push(populated)
+          }
+        }
+
+        return nextRows.length > 0 ? nextRows : [newRow()]
+      })
+
+      setError(null)
+      toast.success(`${items.length} rekomendasi restock dimasukkan ke form`)
+    },
+    [byId],
+  )
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -123,7 +185,10 @@ function RestockInner({ outletId }: { outletId: string }) {
   if (isPending) return <Skeleton className="h-96 w-full" />
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
+      <RestockRecommendationsPanel outletId={outletId} onApplyToForm={applyRecommendedItems} />
+
+      <form onSubmit={submit} className="flex flex-col gap-4 print:hidden">
       <Card data-tour="restock-rows-area">
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle>Daftar pembelian</CardTitle>
@@ -343,5 +408,6 @@ function RestockInner({ outletId }: { outletId: string }) {
         </Button>
       </div>
     </form>
+    </div>
   )
 }

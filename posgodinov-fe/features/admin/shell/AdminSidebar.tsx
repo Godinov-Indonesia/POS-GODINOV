@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  BookOpen,
   Boxes,
   ClipboardCheck,
   FileBarChart,
@@ -12,6 +13,7 @@ import {
   PanelLeftOpen,
   Plus,
   Receipt,
+  ReceiptText,
   Store,
   Tag,
   Tags,
@@ -84,8 +86,25 @@ const NAV: NavGroup[] = [
         icon: Wallet,
         tourId: 'nav-reports-shift',
       },
+      {
+        href: '/admin/reports/bookkeeping',
+        label: 'Pembukuan',
+        icon: BookOpen,
+        tourId: 'nav-reports-bookkeeping',
+      },
       { href: '/admin/reports/restock', label: 'Restock', icon: FileBarChart, tourId: 'nav-reports-restock' },
       { href: '/admin/reports/waste', label: 'Waste', icon: Trash2, tourId: 'nav-reports-waste' },
+    ],
+  },
+  {
+    title: 'Pengaturan',
+    items: [
+      {
+        href: '/admin/settings/receipt',
+        label: 'Desain Struk',
+        icon: ReceiptText,
+        tourId: 'nav-settings-receipt',
+      },
     ],
   },
 ]

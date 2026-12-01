@@ -55,42 +55,81 @@ export type DateRange = {
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
+const JAKARTA_TZ = 'Asia/Jakarta'
 
-/** `YYYY-MM-DD` menurut zona waktu lokal perangkat, bukan UTC. */
+function jakartaDateParts(date: Date = new Date()): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: JAKARTA_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value ?? '0')
+  return { year: get('year'), month: get('month'), day: get('day') }
+}
+
+function formatUtcDateKey(utcMs: number): string {
+  const d = new Date(utcMs)
+  const y = d.getUTCFullYear()
+  const m = `${d.getUTCMonth() + 1}`.padStart(2, '0')
+  const day = `${d.getUTCDate()}`.padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function parseUtcDayMs(dateStr: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim())
+  if (!match) return Number.NaN
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+}
+
+/** `YYYY-MM-DD` menurut zona waktu Asia/Jakarta (WIB). */
 export function toDateKey(date: Date): string {
-  const y = date.getFullYear()
-  const m = `${date.getMonth() + 1}`.padStart(2, '0')
-  const d = `${date.getDate()}`.padStart(2, '0')
-  return `${y}-${m}-${d}`
+  const { year, month, day } = jakartaDateParts(date)
+  return `${year}-${`${month}`.padStart(2, '0')}-${`${day}`.padStart(2, '0')}`
 }
 
 export function todayKey(): string {
   return toDateKey(new Date())
 }
 
-/** Rentang `days` hari yang berakhir hari ini (inklusif). `days = 1` → hanya hari ini. */
+/** Rentang `days` hari yang berakhir hari ini (inklusif, WIB). `days = 1` → hanya hari ini. */
 export function lastNDays(days: number): DateRange {
-  const end = new Date()
-  const start = new Date(end.getTime() - (days - 1) * MS_PER_DAY)
-  return { start: toDateKey(start), end: toDateKey(end) }
+  const { year, month, day } = jakartaDateParts(new Date())
+  const endUtc = Date.UTC(year, month - 1, day)
+  const startUtc = Date.UTC(year, month - 1, day - (days - 1))
+  return { start: formatUtcDateKey(startUtc), end: formatUtcDateKey(endUtc) }
 }
 
-/** Dari tanggal 1 bulan berjalan sampai hari ini — bisa melebihi batas 7 hari. */
+/** Dari tanggal 1 bulan berjalan sampai hari ini (WIB) — bisa melebihi batas 30 hari pada bulan 31 hari. */
 export function monthToDate(): DateRange {
-  const now = new Date()
-  return { start: toDateKey(new Date(now.getFullYear(), now.getMonth(), 1)), end: toDateKey(now) }
+  const { year, month, day } = jakartaDateParts(new Date())
+  const startUtc = Date.UTC(year, month - 1, 1)
+  const endUtc = Date.UTC(year, month - 1, day)
+  return { start: formatUtcDateKey(startUtc), end: formatUtcDateKey(endUtc) }
 }
 
 /** Selisih hari inklusif: `2026-08-10` → `2026-08-10` bernilai 1. */
 export function rangeLengthDays(range: DateRange): number {
-  const start = new Date(`${range.start}T00:00:00`).getTime()
-  const end = new Date(`${range.end}T00:00:00`).getTime()
+  if (!range.start || !range.end) return 0
+  const start = parseUtcDayMs(range.start)
+  const end = parseUtcDayMs(range.end)
+  if (Number.isNaN(start) || Number.isNaN(end)) return 0
   return Math.floor((end - start) / MS_PER_DAY) + 1
 }
 
-export function isRangeWithinLimit(range: DateRange): boolean {
+/**
+ * Memeriksa apakah rentang tanggal valid dan masuk batas hari paket.
+ * `maxDays === null` atau `maxDays <= 0` berarti tanpa batas (Pro / Enterprise).
+ */
+export function isRangeWithinLimit(
+  range: DateRange,
+  maxDays: number | null = REPORT_MAX_RANGE_DAYS,
+): boolean {
   const length = rangeLengthDays(range)
-  return length >= 1 && length <= REPORT_MAX_RANGE_DAYS
+  if (length < 1) return false
+  if (maxDays === null || maxDays <= 0) return true
+  return length <= maxDays
 }
 
 /** Waktu tampil ringkas untuk struk & riwayat, mis. `10 Agu 2026 14.05`. */

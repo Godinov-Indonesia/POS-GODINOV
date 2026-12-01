@@ -1,18 +1,19 @@
 'use client'
 
 import { History, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
+import Link from 'next/link'
 import * as React from 'react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/dialog'
 import { EmptyState, SkeletonTable } from '@/components/ui/feedback'
 import { Input, Select } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
 import { toastApiError } from '@/components/ui/toaster'
 import { useOutlets } from '@/features/admin/outlets/hooks/useOutlets'
-import { PromoFormSheet } from '@/features/admin/promos/components/PromoFormSheet'
 import { PromoPlanGateBanner } from '@/features/admin/promos/components/PromoPlanGateBanner'
 import { PromoRevisionsSheet } from '@/features/admin/promos/components/PromoRevisionsSheet'
 import {
@@ -25,10 +26,10 @@ import {
 import {
   PROMO_TYPE_LABELS,
   formatActiveDays,
+  formatPromoDateId,
   formatPromoRuleSummary,
 } from '@/features/admin/promos/lib/promo-helpers'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
-import { formatDateId } from '@/lib/time'
 import type { PromoView } from '@/lib/types/domain'
 
 const PAGE_SIZE = 20
@@ -53,8 +54,7 @@ export function PromoList() {
   const toggleStatus = useUpdatePromoStatus()
   const deletePromo = useDeletePromo()
 
-  const [formOpen, setFormOpen] = React.useState(false)
-  const [editing, setEditing] = React.useState<PromoView | null>(null)
+  const [pendingDelete, setPendingDelete] = React.useState<PromoView | null>(null)
   const [revisionId, setRevisionId] = React.useState<string | null>(null)
   const revisionsQuery = usePromoRevisions(revisionId)
 
@@ -71,10 +71,12 @@ export function PromoList() {
     }
   }
 
-  const handleDelete = async (promo: PromoView) => {
+  const confirmDelete = async () => {
+    if (!pendingDelete) return
     try {
-      await deletePromo.mutateAsync(promo.id)
+      await deletePromo.mutateAsync(pendingDelete.id)
       toast.success('Promo dihapus.')
+      setPendingDelete(null)
     } catch (err) {
       toastApiError(err, 'Gagal menghapus promo')
     }
@@ -89,17 +91,19 @@ export function PromoList() {
         title="Promo & Kupon"
         description="Kelola diskon kode voucher, promo item/kategori, beli X gratis Y, dan combo."
         action={
-          <Button
-            variant="primary"
-            data-tour="promos-create-btn"
-            disabled={!hasAccess}
-            onClick={() => {
-              setEditing(null)
-              setFormOpen(true)
-            }}
-          >
-            <Plus className="size-4" /> Buat Promo
-          </Button>
+          hasAccess ? (
+            <Link
+              href="/admin/promos/new"
+              data-tour="promos-create-btn"
+              className={buttonVariants({ variant: 'primary' })}
+            >
+              <Plus className="size-4" aria-hidden="true" /> Buat Promo
+            </Link>
+          ) : (
+            <Button variant="primary" data-tour="promos-create-btn" disabled>
+              <Plus className="size-4" aria-hidden="true" /> Buat Promo
+            </Button>
+          )
         }
       />
 
@@ -174,105 +178,130 @@ export function PromoList() {
       ) : (
         <>
           <div data-tour="promos-table">
-          <Table>
-            <THead>
-              <TR>
-                <TH>Promo</TH>
-                <TH>Tipe & Aturan</TH>
-                <TH>Outlet</TH>
-                <TH>Jadwal</TH>
-                <TH>Kuota</TH>
-                <TH>Status</TH>
-                <TH className="text-right">Aksi</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {promos.map((p, idx) => (
-                <TR key={p.id}>
-                  <TD>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-semibold text-fg">{p.name}</span>
-                      {p.code ? (
-                        <span className="w-fit rounded bg-bg-muted px-1.5 py-0.5 font-mono text-pos-xs text-accent">
-                          {p.code}
-                        </span>
-                      ) : null}
-                    </div>
-                  </TD>
-                  <TD>
-                    <div className="flex flex-col gap-1">
-                      <Badge tone="neutral">{PROMO_TYPE_LABELS[p.type]}</Badge>
-                      <span className="text-pos-xs text-fg-muted">
-                        {formatPromoRuleSummary(p.type, p.rule)}
-                      </span>
-                    </div>
-                  </TD>
-                  <TD className="text-pos-xs text-fg-muted">
-                    {p.all_outlets ? 'Semua Outlet' : `${p.outlet_ids.length} Outlet`}
-                  </TD>
-                  <TD>
-                    <div className="flex flex-col text-pos-xs text-fg-muted">
-                      <span>
-                        {formatDateId(p.start_at.slice(0, 10))} –{' '}
-                        {p.end_at ? formatDateId(p.end_at.slice(0, 10)) : '∞'}
-                      </span>
-                      <span>{formatActiveDays(p.active_days)}</span>
-                    </div>
-                  </TD>
-                  <TD className="font-mono text-pos-xs">
-                    {p.quota != null ? `${p.used_count}/${p.quota}` : `${p.used_count}/∞`}
-                  </TD>
-                  <TD>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        checked={p.status === 'ACTIVE'}
-                        disabled={!hasAccess || p.status === 'QUOTA_EXHAUSTED'}
-                        onCheckedChange={(checked) => void handleToggleStatus(p, checked)}
-                        aria-label={`Ubah status ${p.name}`}
-                      />
-                      {p.status === 'QUOTA_EXHAUSTED' ? (
-                        <Badge tone="warning">Habis</Badge>
-                      ) : null}
-                    </div>
-                  </TD>
-                  <TD className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        data-tour={idx === 0 ? 'promo-row-revisions-btn' : undefined}
-                        onClick={() => setRevisionId(p.id)}
-                        title="Riwayat Revisi"
-                      >
-                        <History className="size-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!hasAccess}
-                        onClick={() => {
-                          setEditing(p)
-                          setFormOpen(true)
-                        }}
-                        title="Edit"
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!hasAccess}
-                        onClick={() => void handleDelete(p)}
-                        title="Hapus"
-                      >
-                        <Trash2 className="size-4 text-danger" />
-                      </Button>
-                    </div>
-                  </TD>
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Promo</TH>
+                  <TH>Tipe & Aturan</TH>
+                  <TH>Outlet</TH>
+                  <TH>Jadwal</TH>
+                  <TH>Kuota</TH>
+                  <TH>Status</TH>
+                  <TH className="text-right">Aksi</TH>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
+              </THead>
+              <TBody>
+                {promos.map((p, idx) => {
+                  const isStillExhausted =
+                    p.status === 'QUOTA_EXHAUSTED' && p.quota != null && p.used_count >= p.quota
+                  const quotaHint =
+                    'Kuota promo telah habis. Edit promo dan naikkan kuota (atau kosongkan kuota) untuk mengaktifkan kembali.'
+
+                  return (
+                    <TR key={p.id}>
+                      <TD>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-semibold text-fg">{p.name}</span>
+                          {p.code ? (
+                            <span className="w-fit rounded bg-bg-muted px-1.5 py-0.5 font-mono text-pos-xs text-accent">
+                              {p.code}
+                            </span>
+                          ) : null}
+                        </div>
+                      </TD>
+                      <TD>
+                        <div className="flex flex-col gap-1">
+                          <Badge tone="neutral">{PROMO_TYPE_LABELS[p.type]}</Badge>
+                          <span className="text-pos-xs text-fg-muted">
+                            {formatPromoRuleSummary(p.type, p.rule)}
+                          </span>
+                        </div>
+                      </TD>
+                      <TD className="text-pos-xs text-fg-muted">
+                        {p.all_outlets ? 'Semua Outlet' : `${p.outlet_ids.length} Outlet`}
+                      </TD>
+                      <TD>
+                        <div className="flex flex-col text-pos-xs text-fg-muted">
+                          <span>
+                            {formatPromoDateId(p.start_at)} –{' '}
+                            {p.end_at ? formatPromoDateId(p.end_at) : '∞'}
+                          </span>
+                          <span>{formatActiveDays(p.active_days)}</span>
+                        </div>
+                      </TD>
+                      <TD className="font-mono text-pos-xs">
+                        {p.quota != null ? `${p.used_count}/${p.quota}` : `${p.used_count}/∞`}
+                      </TD>
+                      <TD>
+                        <div className="flex flex-col gap-1">
+                          <div
+                            className="flex items-center gap-2"
+                            title={isStillExhausted ? quotaHint : undefined}
+                          >
+                            <Switch
+                              checked={p.status === 'ACTIVE'}
+                              disabled={!hasAccess || isStillExhausted}
+                              onCheckedChange={(checked) => void handleToggleStatus(p, checked)}
+                              aria-label={`Ubah status ${p.name}`}
+                            />
+                            {p.status === 'QUOTA_EXHAUSTED' ? (
+                              <Badge tone="warning" title={quotaHint}>
+                                Habis
+                              </Badge>
+                            ) : null}
+                          </div>
+                          {isStillExhausted && hasAccess ? (
+                            <Link
+                              href={`/admin/promos/${p.id}/edit`}
+                              className="text-pos-xs text-accent underline"
+                            >
+                              Naikkan kuota
+                            </Link>
+                          ) : null}
+                        </div>
+                      </TD>
+                      <TD className="text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            data-tour={idx === 0 ? 'promo-row-revisions-btn' : undefined}
+                            onClick={() => setRevisionId(p.id)}
+                            title="Riwayat Revisi"
+                          >
+                            <History className="size-4" aria-hidden="true" />
+                          </Button>
+                          {hasAccess ? (
+                            <Link
+                              href={`/admin/promos/${p.id}/edit`}
+                              className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                              title="Edit"
+                              aria-label={`Edit ${p.name}`}
+                            >
+                              <Pencil className="size-4" aria-hidden="true" />
+                            </Link>
+                          ) : (
+                            <Button size="sm" variant="ghost" disabled title="Edit">
+                              <Pencil className="size-4" aria-hidden="true" />
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={!hasAccess}
+                            onClick={() => setPendingDelete(p)}
+                            title="Hapus"
+                            aria-label={`Hapus ${p.name}`}
+                          >
+                            <Trash2 className="size-4 text-danger" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </TD>
+                    </TR>
+                  )
+                })}
+              </TBody>
+            </Table>
           </div>
 
           {total > PAGE_SIZE ? (
@@ -303,7 +332,15 @@ export function PromoList() {
         </>
       )}
 
-      <PromoFormSheet open={formOpen} onClose={() => setFormOpen(false)} editing={editing} />
+      <ConfirmDialog
+        open={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => void confirmDelete()}
+        pending={deletePromo.isPending}
+        title={`Hapus promo ${pendingDelete?.name ?? ''}?`}
+        description="Promo yang dihapus tidak lagi berlaku pada kasir maupun menu pemesanan. Riwayat transaksi terdahulu tetap aman."
+      />
+
       <PromoRevisionsSheet
         open={!!revisionId}
         onClose={() => setRevisionId(null)}

@@ -1,0 +1,160 @@
+import { adminRequest } from '@/lib/api/admin-client'
+import { toMinor } from '@/lib/money'
+import type { IsoDateTime, OutletId } from '@/lib/types/api'
+
+export type RestockRecommendationItemDto = {
+  raw_material_id: string
+  raw_material_name?: string
+  name?: string
+  sku?: string | null
+  unit: string
+  package_unit?: string | null
+  quantity_per_package?: number | null
+  deducted_base_units?: number
+  deducted_quantity?: number
+  deducted_packages?: number
+  remainder_loose_units?: number
+  recommended_packages: number
+  current_stock?: number
+  current_package_stock?: number
+  current_loose_stock?: number
+  cost_per_unit?: number
+  estimated_package_cost?: number
+  cost_per_package?: number
+  estimated_total_cost?: number
+}
+
+export type RestockRecommendationsDto = {
+  outlet_name?: string | null
+  scope_label?: string | null
+  shift_ids?: string[] | null
+  shift_id?: string | null
+  shift_opened_at?: IsoDateTime | null
+  shift_closed_at?: IsoDateTime | null
+  shift_staff_name?: string | null
+  excluded_below_package_count?: number
+  total_estimated_cost?: number
+  items?: RestockRecommendationItemDto[] | null
+  recommendations?: RestockRecommendationItemDto[] | null
+}
+
+export type RestockRecommendationItemView = {
+  rawMaterialId: string
+  name: string
+  sku: string | null
+  unit: string
+  packageUnit: string
+  quantityPerPackage: number
+  deductedBaseUnits: number
+  deductedPackages: number
+  remainderLooseUnits: number
+  recommendedPackages: number
+  currentStock: number
+  currentPackageStock: number
+  currentLooseStock: number
+  costPerUnitMinor: number
+  costPerPackageMinor: number
+  estimatedTotalCostMinor: number
+}
+
+export type RestockRecommendationsView = {
+  outletName: string | null
+  scopeLabel: string | null
+  shiftIds: string[]
+  shiftId: string | null
+  shiftOpenedAt: IsoDateTime | null
+  shiftClosedAt: IsoDateTime | null
+  shiftStaffName: string | null
+  excludedBelowPackageCount: number
+  totalEstimatedCostMinor: number
+  items: RestockRecommendationItemView[]
+}
+
+export type RestockRecommendationsParams = {
+  shiftId?: string | null
+  startDate?: string
+  endDate?: string
+}
+
+export async function getRestockRecommendations(
+  outletId: OutletId,
+  params?: RestockRecommendationsParams,
+): Promise<RestockRecommendationsView> {
+  const sp = new URLSearchParams()
+  if (params?.shiftId) {
+    sp.set('shift_id', params.shiftId)
+  } else if (params?.startDate && params?.endDate) {
+    sp.set('start_date', params.startDate)
+    sp.set('end_date', params.endDate)
+  }
+  const qs = sp.toString() ? `?${sp.toString()}` : ''
+
+  const dto = await adminRequest<RestockRecommendationsDto | null>(
+    `/v1/business/outlets/${outletId}/restock-recommendations${qs}`,
+  )
+
+  const rawItems = dto?.items ?? dto?.recommendations ?? []
+  const items: RestockRecommendationItemView[] = rawItems.map((item) => {
+    const qpp =
+      item.quantity_per_package != null && item.quantity_per_package > 0
+        ? item.quantity_per_package
+        : 1
+    const packageUnit = item.package_unit || item.unit
+    const deductedBaseUnits = item.deducted_base_units ?? item.deducted_quantity ?? 0
+    const deductedPackages = item.deducted_packages ?? (qpp > 0 ? deductedBaseUnits / qpp : 0)
+    const remainderLooseUnits = item.remainder_loose_units ?? 0
+    const currentPackageStock = item.current_package_stock ?? 0
+    const currentLooseStock = item.current_loose_stock ?? 0
+    const currentStock =
+      item.current_package_stock != null || item.current_loose_stock != null
+        ? currentPackageStock * qpp + currentLooseStock
+        : (item.current_stock ?? 0)
+    const costPerUnitMinor = toMinor(item.cost_per_unit ?? 0)
+    const rawPkgCost = item.estimated_package_cost ?? item.cost_per_package
+    const costPerPackageMinor =
+      rawPkgCost != null ? toMinor(rawPkgCost) : Math.round(costPerUnitMinor * qpp)
+    const estimatedTotalCostMinor =
+      item.estimated_total_cost != null
+        ? toMinor(item.estimated_total_cost)
+        : Math.round(item.recommended_packages * costPerPackageMinor)
+
+    return {
+      rawMaterialId: item.raw_material_id,
+      name: item.raw_material_name ?? item.name ?? '',
+      sku: item.sku ?? null,
+      unit: item.unit,
+      packageUnit,
+      quantityPerPackage: qpp,
+      deductedBaseUnits,
+      deductedPackages,
+      remainderLooseUnits,
+      recommendedPackages: item.recommended_packages,
+      currentStock,
+      currentPackageStock,
+      currentLooseStock,
+      costPerUnitMinor,
+      costPerPackageMinor,
+      estimatedTotalCostMinor,
+    }
+  })
+
+  const totalEstimatedCostMinor =
+    dto?.total_estimated_cost != null
+      ? toMinor(dto.total_estimated_cost)
+      : items.reduce((sum, item) => sum + item.estimatedTotalCostMinor, 0)
+
+  const shiftIds = dto?.shift_ids ?? (dto?.shift_id ? [dto.shift_id] : [])
+
+  return {
+    outletName: dto?.outlet_name ?? null,
+    scopeLabel: dto?.scope_label ?? null,
+    shiftIds,
+    shiftId: dto?.shift_ids?.[0] ?? dto?.shift_id ?? null,
+    shiftOpenedAt: dto?.shift_opened_at ?? null,
+    shiftClosedAt: dto?.shift_closed_at ?? null,
+    shiftStaffName: dto?.shift_staff_name ?? null,
+    excludedBelowPackageCount: dto?.excluded_below_package_count ?? 0,
+    totalEstimatedCostMinor,
+    items,
+  }
+}

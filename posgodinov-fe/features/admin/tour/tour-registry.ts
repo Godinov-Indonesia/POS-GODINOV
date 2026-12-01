@@ -130,6 +130,14 @@ export const ADMIN_SHELL_TOUR_STEPS: TourStep[] = [
       'Bandingkan setoran kas/EDC/QRIS kasir vs ekspektasi sistem dan review kejadian void/retur/override.',
   },
   {
+    id: 'nav-reports-bookkeeping',
+    target: 'nav-reports-bookkeeping',
+    area: 'sidebar',
+    title: 'Pembukuan & Laba Rugi',
+    description:
+      'Rekap penjualan kotor, diskon, estimasi HPP, belanja restock, waste, dan ekspor jurnal harian ke Excel.',
+  },
+  {
     id: 'nav-reports-restock',
     target: 'nav-reports-restock',
     area: 'sidebar',
@@ -144,6 +152,14 @@ export const ADMIN_SHELL_TOUR_STEPS: TourStep[] = [
     title: 'Laporan Riwayat Waste',
     description:
       'Tinjau histori pencatatan bahan baku terbuang beserta alasan kerusakannya.',
+  },
+  {
+    id: 'nav-settings-receipt',
+    target: 'nav-settings-receipt',
+    area: 'sidebar',
+    title: 'Pengaturan Desain Struk',
+    description:
+      'Atur prefix kode transaksi, logo, header/footer, dan tampilan struk thermal per outlet.',
   },
   {
     id: 'header-tour',
@@ -204,7 +220,7 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
           area: 'main',
           title: 'Filter Rentang Tanggal',
           description:
-            'Pilih preset cepat (Hari ini, 7 hari) atau rentang tanggal kustom (maksimal 7 hari per muatan).',
+            'Pilih preset cepat (Hari Ini, 7 Hari, 30 Hari) atau rentang kustom (hingga 30 hari di Gratis, tanpa batas di Pro).',
         },
         {
           id: 'dashboard-charts',
@@ -753,6 +769,14 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
       tourKey: 'page:inventory-restock',
       steps: [
         {
+          id: 'restock-recommendations-panel',
+          target: 'restock-recommendations-panel',
+          area: 'main',
+          title: 'Rekomendasi Restock & Daftar Belanja PDF',
+          description:
+            'Lihat saran jumlah kemasan restock dari shift tertutup, cetak Daftar Belanja PDF A4, atau masukkan langsung ke form.',
+        },
+        {
           id: 'restock-add-row-btn',
           target: 'restock-add-row-btn',
           area: 'main',
@@ -938,7 +962,8 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
           target: 'report-tx-date-picker',
           area: 'main',
           title: 'Pilih Rentang Tanggal Laporan',
-          description: 'Pilih periode transaksi (maksimal 7 hari) menggunakan preset cepat atau kalender.',
+          description:
+            'Pilih periode transaksi (hingga 30 hari untuk Gratis, tanpa batas untuk Pro) menggunakan preset cepat atau kalender.',
         },
         {
           id: 'report-tx-table',
@@ -967,9 +992,72 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
           id: 'report-shift-table',
           target: 'report-shift-table',
           area: 'main',
-          title: 'Buka Rincian & Review Kejadian Kasir',
+          title: 'Buka Halaman Detail & Review Shift',
           description:
-            'Lihat perbandingan deklarasi kasir vs ekspektasi sistem, lalu klik Rincian untuk menyetujui/menolak void & retur.',
+            'Lihat perbandingan deklarasi kasir vs ekspektasi sistem, lalu klik Rincian untuk membuka halaman detail shift dan menyetujui/menolak void & retur.',
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => /^\/admin\/reports\/shift-reconciliation\/[^/]+$/.test(p),
+    entry: {
+      tourKey: 'page:report-shift-detail',
+      steps: [
+        {
+          id: 'shift-detail-summary',
+          target: 'shift-detail-summary',
+          area: 'main',
+          title: 'Ringkasan Kas, EDC, QRIS & Operasional',
+          description:
+            'Bandingkan deklarasi kasir dengan hitungan sistem per metode pembayaran beserta saldo awal dan penjualan bersih.',
+        },
+        {
+          id: 'shift-detail-tabs',
+          target: 'shift-detail-tabs',
+          area: 'main',
+          title: 'Tab Audit & Peninjauan Shift',
+          description:
+            'Telusuri Perlu Review (Setujui/Tolak void & retur), Transaksi, Void, Struk & Audit, Waste, dan Retur.',
+        },
+        {
+          id: 'shift-emergency-close-btn',
+          target: 'shift-emergency-close-btn',
+          area: 'main',
+          title: 'Tutup Shift Darurat',
+          description:
+            'Khusus shift berstatus Sedang Berjalan: tutup shift dari server bila tablet kasir bermasalah.',
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => p === '/admin/reports/bookkeeping',
+    entry: {
+      tourKey: 'page:report-bookkeeping',
+      steps: [
+        {
+          id: 'bookkeeping-toolbar',
+          target: 'bookkeeping-toolbar',
+          area: 'main',
+          title: 'Rentang Pembukuan & Ekspor Excel',
+          description:
+            'Pilih rentang 30 hari hingga 1 tahun (Pro/Enterprise) dan unduh laporan pembukuan dalam format Excel (.xlsx).',
+        },
+        {
+          id: 'bookkeeping-summary',
+          target: 'bookkeeping-summary',
+          area: 'main',
+          title: 'Ringkasan Penjualan, Est. HPP & Laba Kotor',
+          description:
+            'Tinjau penjualan kotor, diskon, retur, estimasi HPP moving-average, restock, waste, dan selisih kas.',
+        },
+        {
+          id: 'bookkeeping-ledger',
+          target: 'bookkeeping-ledger',
+          area: 'main',
+          title: 'Jurnal Harian Pembukuan',
+          description: 'Rincian pergerakan transaksi dan biaya operasional per hari pada rentang terpilih.',
         },
       ],
     },
@@ -1085,36 +1173,6 @@ export const SUB_TOURS: Record<string, TourStep[]> = {
       area: 'main',
       title: 'Riwayat Recount Form SO',
       description: 'Menampilkan jejak form opname sebelumnya dan alasan pembukaan hitung ulang.',
-    },
-  ],
-  'shift-drawer': [
-    {
-      id: 'shift-drawer-tabs',
-      target: 'shift-drawer-tabs',
-      area: 'main',
-      title: 'Tab Rincian Operasional Shift',
-      description:
-        'Navigasi antar tab Antrean Review (Void/Retur/Override), Transaksi, Void Log, Struk & Audit, Limbah, dan Retur.',
-    },
-  ],
-  'promo-sheet': [
-    {
-      id: 'promo-sheet-body',
-      target: 'promo-sheet-body',
-      area: 'main',
-      title: 'Formulir Aturan & Jadwal Promo',
-      description:
-        'Atur tipe promo, kode voucher/aturan diskon, batas kuota, target outlet, serta hari & jam aktif promo.',
-    },
-  ],
-  'package-sheet': [
-    {
-      id: 'package-sheet-body',
-      target: 'package-sheet-body',
-      area: 'main',
-      title: 'Formulir Paket Bundling',
-      description:
-        'Tentukan harga paket, pilih komponen menu & jumlahnya, serta atur outlet dan jadwal ketersediaan paket.',
     },
   ],
   'staff-archived-dialog': [

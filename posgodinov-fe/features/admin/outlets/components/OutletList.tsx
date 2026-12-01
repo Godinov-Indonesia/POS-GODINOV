@@ -1,6 +1,6 @@
 'use client'
 
-import { Plus, QrCode, Store } from 'lucide-react'
+import { Plus, QrCode, Receipt, Store } from 'lucide-react'
 import Link from 'next/link'
 import * as React from 'react'
 
@@ -91,6 +91,14 @@ export function OutletList() {
                       >
                         <QrCode className="size-3.5" aria-hidden="true" />
                         QR Meja
+                      </Link>
+                      <Link
+                        href={`/admin/outlets/${outlet.id}/receipt`}
+                        data-tour={idx === 0 ? 'outlet-row-receipt-btn' : undefined}
+                        className="inline-flex items-center gap-1 font-medium text-accent underline"
+                      >
+                        <Receipt className="size-3.5" aria-hidden="true" />
+                        Desain Struk
                       </Link>
                       <Link
                         href={`/admin/outlets/${outlet.id}/provisioning`}
