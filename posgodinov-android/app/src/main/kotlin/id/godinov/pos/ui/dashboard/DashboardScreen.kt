@@ -1,5 +1,17 @@
 package id.godinov.pos.ui.dashboard
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -25,11 +38,19 @@ import id.godinov.pos.data.local.CartLineItem
 import id.godinov.pos.data.local.LocalTransactionEntity
 import id.godinov.pos.data.local.ProductEntity
 import id.godinov.pos.data.local.PromoPackageEntity
+import id.godinov.pos.data.local.SavedPrinterProfile
 import id.godinov.pos.data.network.LookupTransactionDetail
 import id.godinov.pos.data.network.MenuOrderDto
 import id.godinov.pos.ui.components.PosSnackbarHost
 import id.godinov.pos.ui.components.SupervisorPinSheet
 import id.godinov.pos.ui.theme.GodinovPosTheme
+
+private enum class DashboardPage {
+    REGISTER,
+    CHECKOUT,
+    PENDING,
+    SETTINGS,
+}
 
 @Composable
 fun DashboardScreen(
@@ -70,7 +91,11 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit = {},
     onDismissSettings: () -> Unit = {},
     onSavePrinterConfig: (id.godinov.pos.data.local.SavedPrinterConfig) -> Unit = {},
+    onSavePrinterProfiles: (List<SavedPrinterProfile>) -> Unit = {},
     onTestPrint: (id.godinov.pos.data.local.SavedPrinterConfig) -> Unit = {},
+    onTestPrintProfile: (SavedPrinterProfile) -> Unit = {},
+    onTestPrintAllEnabled: (List<SavedPrinterProfile>) -> Unit = {},
+    onKickCashDrawer: (SavedPrinterProfile) -> Unit = {},
     onManualSync: () -> Unit = {},
     onAttemptKioskExit: (String) -> Unit = {},
     onMemberQueryChange: (String) -> Unit = {},
@@ -112,27 +137,90 @@ fun DashboardScreen(
 
     Scaffold(
         snackbarHost = { PosSnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            DashboardHeader(
-                businessName = uiState.businessName,
-                outletName = uiState.outletName,
-                activeShift = uiState.activeShift,
-                heldOrdersCount = uiState.heldOrdersCount,
-                unsyncedCount = uiState.unsyncedOutboxCount,
-                onOpenHeldOrders = onOpenHeldOrders,
-                onCloseShift = onCloseShift,
-                onOpenSettings = onOpenSettings,
-            )
-        },
         modifier = modifier.fillMaxSize(),
     ) { innerPadding ->
-        BoxWithConstraints(
+        val activePage =
+            when {
+                uiState.isPaymentSheetOpen -> DashboardPage.CHECKOUT
+                uiState.isHeldListSheetOpen -> DashboardPage.PENDING
+                uiState.isSettingsSheetOpen -> DashboardPage.SETTINGS
+                else -> DashboardPage.REGISTER
+            }
+
+        Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(colorScheme.surface)
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .imePadding(),
         ) {
+            AnimatedContent(
+                targetState = activePage,
+                transitionSpec = {
+                    if (targetState != DashboardPage.REGISTER) {
+                        (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(180)))
+                    } else {
+                        (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(180)))
+                    }.using(SizeTransform(clip = false))
+                },
+                label = "dashboardPageSlide",
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                when (page) {
+                    DashboardPage.CHECKOUT -> {
+                        CheckoutScreen(
+                            uiState = uiState,
+                            onConfirmPayment = onConfirmCheckout,
+                            onDismiss = onDismissCheckout,
+                        )
+                    }
+
+                    DashboardPage.PENDING -> {
+                        PendingOrdersScreen(
+                            uiState = uiState,
+                            onConfirmHoldOrder = onConfirmHoldOrder,
+                            onResumeHeldOrder = onResumeHeldOrder,
+                            onVoidHeldOrder = onVoidHeldOrder,
+                            onDismiss = onDismissHeldOrders,
+                        )
+                    }
+
+                    DashboardPage.SETTINGS -> {
+                        SettingsScreen(
+                            printerProfiles = uiState.printerProfiles,
+                            deviceId = uiState.deviceId,
+                            masterDataVersion = uiState.masterDataVersion,
+                            unsyncedOutboxCount = uiState.unsyncedOutboxCount,
+                            isPrinting = uiState.isPrintingReceipt,
+                            isSyncingManual = uiState.isSyncingManual,
+                            onSavePrinterProfiles = onSavePrinterProfiles,
+                            onTestPrintProfile = onTestPrintProfile,
+                            onTestPrintAllEnabled = onTestPrintAllEnabled,
+                            onKickCashDrawer = onKickCashDrawer,
+                            onManualSync = onManualSync,
+                            onAttemptKioskExit = onAttemptKioskExit,
+                            onDismiss = onDismissSettings,
+                        )
+                    }
+
+                    DashboardPage.REGISTER -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            DashboardHeader(
+                                businessName = uiState.businessName,
+                                outletName = uiState.outletName,
+                                activeShift = uiState.activeShift,
+                                isOnline = uiState.isOnline,
+                                onOpenSettings = onOpenSettings,
+                            )
+                            BoxWithConstraints(
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .background(colorScheme.surface),
+                            ) {
             val isTabletLandscape = maxWidth >= 720.dp
 
             if (isTabletLandscape) {
@@ -164,7 +252,6 @@ fun DashboardScreen(
                                 onOpenCatalog = onOpenCatalog,
                                 registerMode = uiState.registerMode,
                                 isLockedRecall = uiState.cart.isLockedRecall,
-                                qtyDecreasesRemaining = uiState.qtyDecreasesRemaining,
                                 wasteItems = uiState.wasteCartItems,
                                 returnItems = uiState.returnItems,
                                 returnShortCode = uiState.returnShortCode,
@@ -245,7 +332,6 @@ fun DashboardScreen(
                             onOpenCatalog = onOpenCatalog,
                             registerMode = uiState.registerMode,
                             isLockedRecall = uiState.cart.isLockedRecall,
-                            qtyDecreasesRemaining = uiState.qtyDecreasesRemaining,
                             wasteItems = uiState.wasteCartItems,
                             returnItems = uiState.returnItems,
                             returnShortCode = uiState.returnShortCode,
@@ -300,45 +386,31 @@ fun DashboardScreen(
                     )
                 }
             }
+                    }
+                }
+            }
+                }
+            }
+
+            // Full-screen In-Window Catalog Overlay (keeps immersive fullscreen active without exposing system bars)
+            AnimatedVisibility(
+                visible = uiState.isCatalogOpen,
+                enter = slideInVertically(tween(260)) { it / 6 } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(200)) { it / 6 } + fadeOut(tween(160)),
+            ) {
+                CatalogViewSheet(
+                    categories = uiState.catalogCategories,
+                    selectedCategoryId = uiState.selectedCategoryId,
+                    products = uiState.catalogProducts,
+                    packages = uiState.promoPackages,
+                    isLoading = uiState.isCatalogLoading,
+                    onSelectCategory = onSelectCatalogCategory,
+                    onSelectProduct = onSelectCatalogProduct,
+                    onSelectPackage = onSelectCatalogPackage,
+                    onDismiss = onCloseCatalog,
+                )
+            }
         }
-    }
-
-    // Modal Catalog View (Categories + Products with Photos + Promo Packages)
-    if (uiState.isCatalogOpen) {
-        CatalogViewSheet(
-            categories = uiState.catalogCategories,
-            selectedCategoryId = uiState.selectedCategoryId,
-            products = uiState.catalogProducts,
-            packages = uiState.promoPackages,
-            isLoading = uiState.isCatalogLoading,
-            onSelectCategory = onSelectCatalogCategory,
-            onSelectProduct = onSelectCatalogProduct,
-            onSelectPackage = onSelectCatalogPackage,
-            onDismiss = onCloseCatalog,
-        )
-    }
-
-    // Hold Order Sheet
-    if (uiState.isHoldSheetOpen) {
-        HoldOrderSheet(
-            onConfirm = onConfirmHoldOrder,
-            onDismiss = onDismissHoldOrder,
-        )
-    }
-
-    // Held Orders List Sheet
-    if (uiState.isHeldListSheetOpen) {
-        HeldOrdersListSheet(
-            heldOrders = uiState.heldOrders,
-            hasActiveCart = uiState.cart.items.isNotEmpty() && uiState.registerMode == RegisterMode.NORMAL,
-            canHoldActiveOrder = uiState.canHoldActiveOrder,
-            heldOrderMaxCount = uiState.heldOrderMaxCount,
-            heldOrderTtlMinutes = uiState.heldOrderTtlMinutes,
-            onHoldActiveOrder = onHoldOrder,
-            onResumeOrder = onResumeHeldOrder,
-            onVoidHeldOrder = onVoidHeldOrder,
-            onDismiss = onDismissHeldOrders,
-        )
     }
 
     // Void Reason Sheet
@@ -421,16 +493,6 @@ fun DashboardScreen(
         )
     }
 
-    // Payment Sheet
-    if (uiState.isPaymentSheetOpen) {
-        PaymentSheet(
-            grandTotalRupiah = uiState.grandTotalRupiah,
-            isProcessing = uiState.isProcessingPayment,
-            onConfirmPayment = onConfirmCheckout,
-            onDismiss = onDismissCheckout,
-        )
-    }
-
     // Blind Close Shift Sheet
     val shiftForClose = uiState.activeShift
     if (uiState.isCloseShiftSheetOpen && shiftForClose != null) {
@@ -441,24 +503,6 @@ fun DashboardScreen(
             isClosing = uiState.isClosingShift,
             onConfirmClose = onConfirmCloseShift,
             onDismiss = onDismissCloseShift,
-        )
-    }
-
-    // Terminal & Printer Settings Sheet
-    if (uiState.isSettingsSheetOpen) {
-        TerminalSettingsSheet(
-            printerConfig = uiState.printerConfig,
-            deviceId = uiState.deviceId,
-            masterDataVersion = uiState.masterDataVersion,
-            unsyncedOutboxCount = uiState.unsyncedOutboxCount,
-            isPrinting = uiState.isPrintingReceipt,
-            isSyncingManual = uiState.isSyncingManual,
-            onSavePrinterConfig = onSavePrinterConfig,
-            onTestPrint = onTestPrint,
-            onManualSync = onManualSync,
-            onOpenCloseShift = onCloseShift,
-            onAttemptKioskExit = onAttemptKioskExit,
-            onDismiss = onDismissSettings,
         )
     }
 }

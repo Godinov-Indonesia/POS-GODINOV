@@ -10,6 +10,7 @@ import id.godinov.pos.data.local.LocalTransactionEntity
 import id.godinov.pos.data.local.ProductEntity
 import id.godinov.pos.data.local.PromoPackageEntity
 import id.godinov.pos.data.local.SavedPrinterConfig
+import id.godinov.pos.data.local.SavedPrinterProfile
 import id.godinov.pos.data.local.StaffEntity
 import id.godinov.pos.data.network.LookupTransactionDetail
 import id.godinov.pos.data.network.MenuOrderDto
@@ -84,7 +85,12 @@ sealed interface PendingVoidTarget {
         override val requiresSupervisor: Boolean,
     ) : PendingVoidTarget {
         override val title: String = "Hapus / Kurangi Item Keranjang"
-        override val description: String = "${item.productName}: ${item.quantity} -> $qtyAfter item."
+        override val description: String =
+            if (escalatedFromQtyDrop) {
+                "Batas pengurangan jumlah item telah tercapai. ${item.productName}: ${item.quantity} -> $qtyAfter item membutuhkan alasan Void dan otorisasi supervisor."
+            } else {
+                "${item.productName}: ${item.quantity} -> $qtyAfter item."
+            }
     }
 
     data class UnprintedTransaction(
@@ -145,6 +151,7 @@ data class DashboardUiState(
     val activeShift: ActiveShiftSession? = null,
     val deviceId: String = "",
     val printerConfig: SavedPrinterConfig = SavedPrinterConfig(),
+    val printerProfiles: List<SavedPrinterProfile> = emptyList(),
     val masterDataVersion: Long = 1L,
     val blindCloseEnabled: Boolean = true,
     val voidThresholdQty: Int = 5,

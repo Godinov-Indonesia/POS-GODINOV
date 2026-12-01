@@ -359,8 +359,8 @@ internal class CashierLoginViewModel : ViewModel() {
                 current.selectedStaffId?.takeIf { id -> snapshot.staffs.any { it.id == id } }
                     ?: snapshot.staffs.firstOrNull()?.id
             current.copy(
-                businessName = snapshot.businessName,
-                outletName = snapshot.outletName,
+                businessName = snapshot.businessName.ifBlank { current.businessName },
+                outletName = snapshot.outletName.ifBlank { current.outletName },
                 isSyncingMaster = false,
                 staffs = snapshot.staffs,
                 selectedStaffId = preservedSelection,

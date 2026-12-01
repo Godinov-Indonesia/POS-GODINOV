@@ -27,6 +27,7 @@ import id.godinov.pos.data.local.TerminalStorage
 import id.godinov.pos.data.network.MasterDataSnapshot
 import id.godinov.pos.ui.activation.KeyActivationRoute
 import id.godinov.pos.ui.cashier.CashierLoginRoute
+import id.godinov.pos.ui.components.dismissKeyboardOnTap
 import id.godinov.pos.ui.dashboard.DashboardRoute
 import id.godinov.pos.ui.welcome.WelcomeSyncRoute
 import kotlinx.coroutines.launch
@@ -47,7 +48,14 @@ private enum class RootDestination {
  * - Every subsequent app launch opens directly at [CashierLoginRoute].
  */
 @Composable
-fun PosAppRoot(modifier: Modifier = Modifier) {
+fun PosAppRoot(
+    modifier: Modifier = Modifier,
+    isAppPinned: Boolean = true,
+    isPinningSettingEnabled: Boolean = true,
+    onRequestPin: () -> Unit = {},
+    onOpenPinSettings: () -> Unit = {},
+    onRefreshPinStatus: () -> Unit = {},
+) {
     val context = LocalContext.current
     val storage = remember(context) { TerminalStorage(context) }
     val scope = rememberCoroutineScope()
@@ -77,17 +85,32 @@ fun PosAppRoot(modifier: Modifier = Modifier) {
             }
     }
 
-    AnimatedContent(
-        targetState = destination,
-        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) },
-        label = "posRootNavigation",
+    Box(
         modifier =
             modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-    ) { current ->
+                .dismissKeyboardOnTap(),
+    ) {
+        if (!isAppPinned) {
+            AppPinningGate(
+                isPinningSettingEnabled = isPinningSettingEnabled,
+                onRequestPin = onRequestPin,
+                onOpenPinSettings = onOpenPinSettings,
+                onRefreshStatus = onRefreshPinStatus,
+            )
+        } else {
+            AnimatedContent(
+            targetState = destination,
+            transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) },
+            label = "posRootNavigation",
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+        ) { current ->
         when (current) {
             RootDestination.LOADING -> {
                 Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
@@ -184,6 +207,8 @@ fun PosAppRoot(modifier: Modifier = Modifier) {
                     )
                 }
             }
+        }
+        }
         }
     }
 }

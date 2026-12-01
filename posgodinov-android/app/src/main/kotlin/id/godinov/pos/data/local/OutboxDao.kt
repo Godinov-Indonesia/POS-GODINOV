@@ -60,7 +60,7 @@ data class OutboxItemEntity(
 
 @Dao
 interface OutboxDao {
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueue(item: OutboxItemEntity): Long
 
     @Query("SELECT COUNT(*) FROM outbox_queue WHERE status != :excludedStatus")
@@ -117,6 +117,25 @@ interface OutboxDao {
         errorMessage: String?,
         nowMs: Long,
         pendingStatus: String = OutboxStatus.PENDING,
+    )
+
+    @Query(
+        """
+        UPDATE outbox_queue
+        SET status = :failedStatus,
+            attempt_count = attempt_count + 1,
+            last_error_code = :errorCode,
+            last_error_message = :errorMessage,
+            updated_at_ms = :nowMs
+        WHERE id IN (:ids)
+        """,
+    )
+    suspend fun markBatchPermanentFailure(
+        ids: List<Long>,
+        errorCode: String,
+        errorMessage: String,
+        nowMs: Long,
+        failedStatus: String = OutboxStatus.FAILED_PERMANENT,
     )
 
     @Query(

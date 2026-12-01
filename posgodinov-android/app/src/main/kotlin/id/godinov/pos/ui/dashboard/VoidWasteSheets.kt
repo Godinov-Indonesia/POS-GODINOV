@@ -36,7 +36,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import id.godinov.pos.data.local.ProductEntity
+import id.godinov.pos.ui.components.ImmersiveDialogEffect
 import id.godinov.pos.ui.components.PosPrimaryButton
+import id.godinov.pos.ui.components.dismissKeyboardOnTap
 import id.godinov.pos.ui.icons.PosIcons
 
 private val VOID_REASON_OPTIONS =
@@ -73,10 +75,12 @@ internal fun VoidReasonSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colorScheme.surfaceContainerLowest,
     ) {
+        ImmersiveDialogEffect()
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .dismissKeyboardOnTap()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -165,10 +169,12 @@ internal fun WasteSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colorScheme.surfaceContainerLowest,
     ) {
+        ImmersiveDialogEffect()
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .dismissKeyboardOnTap()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

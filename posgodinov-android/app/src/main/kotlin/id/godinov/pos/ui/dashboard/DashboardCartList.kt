@@ -41,7 +41,6 @@ internal fun DashboardCartList(
     onOpenCatalog: () -> Unit,
     registerMode: RegisterMode = RegisterMode.NORMAL,
     isLockedRecall: Boolean = false,
-    qtyDecreasesRemaining: Int = 3,
     wasteItems: List<WasteCartLine> = emptyList(),
     returnItems: List<ReturnCartLine> = emptyList(),
     returnShortCode: String = "",
@@ -89,9 +88,9 @@ internal fun DashboardCartList(
                     Text(
                         text =
                             when {
-                                registerMode == RegisterMode.WASTE -> "MODE WASTE — Pilih produk rusak/buang (Total Tagihan Rp 0)"
-                                registerMode == RegisterMode.RETURN -> "MODE RETUR ($returnShortCode) — Pilih item & selesaikan hingga cetak struk"
-                                else -> "PENDING OTOMATIS — Qty terkunci (hanya tambah item / Void Pending)"
+                                registerMode == RegisterMode.WASTE -> "MODE WASTE: Pilih produk rusak/buang (Total Tagihan Rp 0)"
+                                registerMode == RegisterMode.RETURN -> "MODE RETUR ($returnShortCode): Pilih item & selesaikan hingga cetak struk"
+                                else -> "PENDING OTOMATIS: Qty terkunci (hanya tambah item / Void Pending)"
                             },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = fgColor,
@@ -111,18 +110,6 @@ internal fun DashboardCartList(
                             )
                         }
                     }
-                }
-            } else if (items.isNotEmpty()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = "Sisa kuota kurangi qty sebelum Void: $qtyDecreasesRemaining kali",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (qtyDecreasesRemaining <= 0) colorScheme.error else colorScheme.onSurfaceVariant,
-                    )
                 }
             }
 

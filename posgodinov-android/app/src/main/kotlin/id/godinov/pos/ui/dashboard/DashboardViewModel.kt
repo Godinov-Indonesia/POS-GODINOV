@@ -21,12 +21,14 @@ import id.godinov.pos.data.local.OutboxEntityType
 import id.godinov.pos.data.local.OutboxSyncWorker
 import id.godinov.pos.data.local.PosDatabase
 import id.godinov.pos.data.local.PosSecurityEventType
+import id.godinov.pos.data.local.PrinterRole
 import id.godinov.pos.data.local.ProductEntity
 import id.godinov.pos.data.local.PromoEntity
 import id.godinov.pos.data.local.PromoPackageEntity
 import id.godinov.pos.data.local.PromoPackageItemEntity
 import id.godinov.pos.data.local.PromoProductEntity
 import id.godinov.pos.data.local.SavedPrinterConfig
+import id.godinov.pos.data.local.SavedPrinterProfile
 import id.godinov.pos.data.promo.PromoEvalCartLine
 import id.godinov.pos.data.promo.PromoEvaluationResult
 import id.godinov.pos.data.promo.PromoEvaluator
@@ -43,11 +45,14 @@ import id.godinov.pos.data.network.PosTransactionsApi
 import id.godinov.pos.data.network.ReturnableFetchResult
 import id.godinov.pos.data.network.TransactionLookupResult
 import id.godinov.pos.data.network.fetchMasterData
+import id.godinov.pos.data.network.isCurrentlyOnline
+import id.godinov.pos.data.network.observeIsOnline
 import id.godinov.pos.data.printer.BluetoothThermalPrinter
 import id.godinov.pos.data.printer.EscPosReceiptBuilder
 import id.godinov.pos.data.printer.PrinterResult
 import id.godinov.pos.data.printer.ReceiptLineData
 import id.godinov.pos.data.printer.ReceiptPrintData
+import id.godinov.pos.data.printer.ThermalPrinterManager
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -130,6 +135,7 @@ internal class DashboardViewModel : ViewModel() {
             val storage = TerminalStorage(context)
             cachedDeviceId = withContext(Dispatchers.IO) { storage.getOrCreateDeviceId() }
             val printerConfig = withContext(Dispatchers.IO) { storage.getPrinterConfig() }
+            val printerProfiles = withContext(Dispatchers.IO) { storage.getPrinterProfiles() }
             val meta = withContext(Dispatchers.IO) { db.catalogDao().getSyncMeta() }
             reloadPromoCacheFromRoom(db.catalogDao())
             val bName = meta?.businessName?.ifBlank { null } ?: storage.getBusinessName()
@@ -140,6 +146,7 @@ internal class DashboardViewModel : ViewModel() {
                     outletName = oName,
                     deviceId = cachedDeviceId,
                     printerConfig = printerConfig,
+                    printerProfiles = printerProfiles,
                     promoPackages = cachedPackages,
                     masterDataVersion = meta?.version ?: 1L,
                     blindCloseEnabled = meta?.blindCloseEnabled ?: true,
@@ -155,6 +162,23 @@ internal class DashboardViewModel : ViewModel() {
                     historyScope = meta?.historyScope ?: "ACTIVE_SHIFT",
                     promoEvaluation = evaluatePromosFor(it.cart, it.appliedPromoCode),
                 )
+            }
+            if (bName.isBlank() && isCurrentlyOnline(context)) {
+                val syncRes = fetchMasterData(BuildConfig.API_BASE_URL, terminal.deviceToken)
+                if (syncRes is MasterDataSyncResult.Success) {
+                    storage.saveMasterData(syncRes.snapshot)
+                    val refreshedMeta = withContext(Dispatchers.IO) { db.catalogDao().getSyncMeta() }
+                    val resolvedBName = refreshedMeta?.businessName?.ifBlank { null } ?: storage.getBusinessName()
+                    val resolvedOName = refreshedMeta?.outletName?.ifBlank { null } ?: storage.getOutletName()
+                    if (resolvedBName.isNotBlank() || resolvedOName.isNotBlank()) {
+                        _uiState.update {
+                            it.copy(
+                                businessName = resolvedBName.ifBlank { it.businessName },
+                                outletName = resolvedOName.ifBlank { it.outletName },
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -178,6 +202,15 @@ internal class DashboardViewModel : ViewModel() {
                 launch {
                     store.observeHeldOrders().collectLatest { held ->
                         _uiState.update { it.copy(heldOrders = held, heldOrdersCount = held.size) }
+                    }
+                }
+                launch {
+                    val safeCtx = appContext ?: context.applicationContext
+                    observeIsOnline(safeCtx).collectLatest { online ->
+                        _uiState.update { it.copy(isOnline = online) }
+                        if (online) {
+                            viewModelScope.launch { OutboxSyncWorker.flushPendingNow(safeCtx) }
+                        }
                     }
                 }
                 launch {
@@ -876,16 +909,16 @@ internal class DashboardViewModel : ViewModel() {
                 )
             }
 
-            if (current.printerConfig.macAddress.isNotBlank()) {
-                val slipBytes =
-                    EscPosReceiptBuilder.buildWasteSlipBytes(
-                        outletName = current.outletName,
-                        cashierName = shift.staffName,
-                        reasonCode = current.wasteReasonCode,
-                        items = items.map { it.productName to it.quantity },
-                        paperWidthMm = current.printerConfig.paperWidthMm,
-                    )
-                BluetoothThermalPrinter.printBytes(context, current.printerConfig.macAddress, slipBytes)
+            val wasteTargets =
+                current.printerProfiles.filter { it.role != PrinterRole.KITCHEN }.ifEmpty { current.printerProfiles }
+            ThermalPrinterManager.printToAllEnabled(context, wasteTargets) { profile ->
+                EscPosReceiptBuilder.buildWasteSlipBytes(
+                    outletName = current.outletName,
+                    cashierName = shift.staffName,
+                    reasonCode = current.wasteReasonCode,
+                    items = items.map { it.productName to it.quantity },
+                    paperWidthMm = profile.paperWidthMm,
+                )
             }
 
             _uiState.update {
@@ -980,9 +1013,12 @@ internal class DashboardViewModel : ViewModel() {
     fun onPrintOrReprintLocal(tx: LocalTransactionEntity) {
         val context = appContext ?: return
         val current = _uiState.value
-        val mac = current.printerConfig.macAddress
-        if (mac.isBlank()) {
-            emitMessage("Atur printer Bluetooth di menu Pengaturan (ikon roda gigi) terlebih dahulu.", isError = true)
+        val targets =
+            current.printerProfiles
+                .filter { it.isEnabled && it.address.isNotBlank() && it.role != PrinterRole.KITCHEN }
+                .ifEmpty { current.printerProfiles.filter { it.isEnabled && it.address.isNotBlank() } }
+        if (targets.isEmpty()) {
+            emitMessage("Atur minimal satu printer di menu Pengaturan terlebih dahulu.", isError = true)
             return
         }
         viewModelScope.launch {
@@ -990,61 +1026,67 @@ internal class DashboardViewModel : ViewModel() {
             val isReprint = tx.receiptPrintedAtMs != null
             val reprintNum = if (isReprint) tx.reprintCount + 1 else 0
             val change = (tx.cashReceivedRupiah - tx.totalRupiah).coerceAtLeast(0L)
-            val bytes =
-                EscPosReceiptBuilder.buildReceiptBytes(
-                    ReceiptPrintData(
-                        transactionId = tx.id,
-                        shortCode = tx.shortCode,
-                        businessName = current.businessName,
-                        outletName = current.outletName,
-                        cashierName = tx.staffName,
-                        customerName = tx.customerName,
-                        issuedAtMs = tx.clientCreatedAtMs,
-                        lines =
-                            items.map { item ->
-                                ReceiptLineData(
-                                    productName = item.productName,
-                                    quantity = item.quantity,
-                                    unitPriceRupiah = item.unitPriceRupiah,
-                                    discountRupiah = item.discountRupiah,
-                                )
-                            },
-                        subtotalRupiah = tx.subtotalRupiah,
-                        discountRupiah = tx.discountRupiah,
-                        totalRupiah = tx.totalRupiah,
-                        paymentSummary = tx.paymentMethod,
-                        cashReceivedRupiah = tx.cashReceivedRupiah,
-                        changeRupiah = change,
-                        openCashDrawer = !isReprint && tx.paymentMethod == "CASH",
-                        reprintNumber = reprintNum,
-                    ),
-                    paperWidthMm = current.printerConfig.paperWidthMm,
+            val printData =
+                ReceiptPrintData(
+                    transactionId = tx.id,
+                    shortCode = tx.shortCode,
+                    businessName = current.businessName,
+                    outletName = current.outletName,
+                    cashierName = tx.staffName,
+                    customerName = tx.customerName,
+                    issuedAtMs = tx.clientCreatedAtMs,
+                    lines =
+                        items.map { item ->
+                            ReceiptLineData(
+                                productName = item.productName,
+                                quantity = item.quantity,
+                                unitPriceRupiah = item.unitPriceRupiah,
+                                discountRupiah = item.discountRupiah,
+                            )
+                        },
+                    subtotalRupiah = tx.subtotalRupiah,
+                    discountRupiah = tx.discountRupiah,
+                    totalRupiah = tx.totalRupiah,
+                    paymentSummary = tx.paymentMethod,
+                    cashReceivedRupiah = tx.cashReceivedRupiah,
+                    changeRupiah = change,
+                    openCashDrawer = !isReprint && tx.paymentMethod == "CASH",
+                    reprintNumber = reprintNum,
                 )
-            when (val res = BluetoothThermalPrinter.printBytes(context, mac, bytes)) {
-                is PrinterResult.Success -> {
-                    withContext(Dispatchers.IO) {
-                        localTransactionDao?.recordReceiptPrinted(tx.id, System.currentTimeMillis())
-                    }
-                    if (isReprint) {
-                        SecurityEventLogger.log(
-                            context = context,
-                            eventType = PosSecurityEventType.RECEIPT_REPRINTED,
-                            severity = "INFO",
-                            shiftId = current.activeShift?.shiftId,
-                            staffId = current.activeShift?.staffId,
-                            details =
-                                mapOf(
-                                    "transaction_id" to tx.id,
-                                    "short_code" to tx.shortCode,
-                                    "reprint_number" to reprintNum,
-                                ),
-                            masterDataVersion = current.masterDataVersion,
-                        )
-                    }
-                    refreshLocalHistoryIfAllScope()
-                    emitMessage(if (isReprint) "Cetak ulang #$reprintNum berhasil." else "Struk ${tx.shortCode} dicetak.")
+            val report =
+                ThermalPrinterManager.printToAllEnabled(context, targets) { profile ->
+                    EscPosReceiptBuilder.buildReceiptBytes(
+                        data = printData.copy(openCashDrawer = printData.openCashDrawer && profile.isPrimary),
+                        paperWidthMm = profile.paperWidthMm,
+                        fontDensity = profile.fontDensity,
+                        copies = profile.copies,
+                    )
                 }
-                is PrinterResult.Failure -> emitMessage(res.message, isError = true)
+            if (report.anySuccess) {
+                withContext(Dispatchers.IO) {
+                    localTransactionDao?.recordReceiptPrinted(tx.id, System.currentTimeMillis())
+                }
+                if (isReprint) {
+                    SecurityEventLogger.log(
+                        context = context,
+                        eventType = PosSecurityEventType.RECEIPT_REPRINTED,
+                        severity = "INFO",
+                        shiftId = current.activeShift?.shiftId,
+                        staffId = current.activeShift?.staffId,
+                        details =
+                            mapOf(
+                                "transaction_id" to tx.id,
+                                "short_code" to tx.shortCode,
+                                "reprint_number" to reprintNum,
+                            ),
+                        masterDataVersion = current.masterDataVersion,
+                    )
+                }
+                refreshLocalHistoryIfAllScope()
+                emitMessage(if (isReprint) "Cetak ulang #$reprintNum berhasil." else "Struk ${tx.shortCode} dicetak.")
+            }
+            if (report.failures.isNotEmpty()) {
+                emitMessage("Printer gagal: ${report.summaryErrorMessage}", isError = true)
             }
         }
     }
@@ -1368,8 +1410,10 @@ internal class DashboardViewModel : ViewModel() {
             val returnShortCode = "RTN-${target.shortCode.takeLast(8)}"
 
             var didPrintReceipt = false
-            if (current.printerConfig.macAddress.isNotBlank()) {
-                val receiptBytes =
+            val returnTargets =
+                current.printerProfiles.filter { it.role != PrinterRole.KITCHEN }.ifEmpty { current.printerProfiles }
+            val returnReport =
+                ThermalPrinterManager.printToAllEnabled(context, returnTargets) { profile ->
                     EscPosReceiptBuilder.buildReturnReceiptBytes(
                         returnId = returnId,
                         shortCode = returnShortCode,
@@ -1387,14 +1431,12 @@ internal class DashboardViewModel : ViewModel() {
                                 )
                             },
                         totalRefundRupiah = refundAmount,
-                        paperWidthMm = current.printerConfig.paperWidthMm,
+                        paperWidthMm = profile.paperWidthMm,
                     )
-                when (BluetoothThermalPrinter.printBytes(context, current.printerConfig.macAddress, receiptBytes)) {
-                    is PrinterResult.Success -> didPrintReceipt = true
-                    is PrinterResult.Failure -> {
-                        emitMessage("Retur tersimpan, struk gagal tercetak (cek koneksi printer).", isError = true)
-                    }
                 }
+            didPrintReceipt = returnReport.anySuccess
+            if (returnReport.failures.isNotEmpty()) {
+                emitMessage("Retur tersimpan, sebagian printer gagal: ${returnReport.summaryErrorMessage}", isError = true)
             }
 
             val payload =
@@ -1838,45 +1880,68 @@ internal class DashboardViewModel : ViewModel() {
             val changeNotice = if (changeRupiah > 0L) " (Kembalian: Rp ${formatRupiahNumber(changeRupiah)})" else ""
             emitMessage("Transaksi $shortCode selesai!$changeNotice")
 
-            if (current.printerConfig.autoPrintOnCheckout && current.printerConfig.macAddress.isNotBlank()) {
-                val receiptBytes =
-                    EscPosReceiptBuilder.buildReceiptBytes(
-                        ReceiptPrintData(
-                            transactionId = transactionId,
-                            shortCode = shortCode,
-                            businessName = current.businessName,
-                            outletName = current.outletName,
-                            cashierName = shift.staffName,
-                            customerName = customerName,
-                            issuedAtMs = nowMs,
-                            lines =
-                                localItems.map { item ->
-                                    ReceiptLineData(
-                                        productName = item.productName,
-                                        quantity = item.quantity,
-                                        unitPriceRupiah = item.unitPriceRupiah,
-                                        discountRupiah = item.discountRupiah,
-                                    )
-                                },
-                            subtotalRupiah = current.subtotalRupiah,
-                            discountRupiah = current.discountRupiah,
-                            totalRupiah = totalRupiah,
-                            paymentSummary = summaryMethod,
-                            cashReceivedRupiah = cashReceivedRupiah,
-                            changeRupiah = changeRupiah,
-                            openCashDrawer = tenders.any { it.method == "CASH" },
-                        ),
-                        paperWidthMm = current.printerConfig.paperWidthMm,
-                    )
-                when (val printRes = BluetoothThermalPrinter.printBytes(context, current.printerConfig.macAddress, receiptBytes)) {
-                    is PrinterResult.Success -> {
-                        withContext(Dispatchers.IO) {
-                            localTransactionDao?.recordReceiptPrinted(transactionId, System.currentTimeMillis())
+            if (current.printerProfiles.any { it.isEnabled && it.address.isNotBlank() }) {
+                val receiptLines =
+                    localItems.map { item ->
+                        ReceiptLineData(
+                            productName = item.productName,
+                            quantity = item.quantity,
+                            unitPriceRupiah = item.unitPriceRupiah,
+                            discountRupiah = item.discountRupiah,
+                        )
+                    }
+                val isCash = tenders.any { it.method == "CASH" }
+                val promoNotes =
+                    current.promoEvaluation.appliedPromos.map { promo ->
+                        "${promo.name} (-Rp ${formatRupiahNumber(promo.discountRupiah)})"
+                    }
+                val report =
+                    ThermalPrinterManager.printToAllEnabled(context, current.printerProfiles) { profile ->
+                        if (profile.role == PrinterRole.KITCHEN) {
+                            EscPosReceiptBuilder.buildKitchenTicketBytes(
+                                shortCode = shortCode,
+                                outletName = current.outletName,
+                                cashierName = shift.staffName,
+                                customerName = customerName,
+                                issuedAtMs = nowMs,
+                                lines = receiptLines,
+                                paperWidthMm = profile.paperWidthMm,
+                                fontDensity = profile.fontDensity,
+                                copies = profile.copies,
+                            )
+                        } else {
+                            EscPosReceiptBuilder.buildReceiptBytes(
+                                ReceiptPrintData(
+                                    transactionId = transactionId,
+                                    shortCode = shortCode,
+                                    businessName = current.businessName,
+                                    outletName = current.outletName,
+                                    cashierName = shift.staffName,
+                                    customerName = customerName,
+                                    issuedAtMs = nowMs,
+                                    lines = receiptLines,
+                                    subtotalRupiah = current.subtotalRupiah,
+                                    discountRupiah = current.discountRupiah,
+                                    totalRupiah = totalRupiah,
+                                    paymentSummary = summaryMethod,
+                                    cashReceivedRupiah = cashReceivedRupiah,
+                                    changeRupiah = changeRupiah,
+                                    openCashDrawer = isCash && profile.isPrimary,
+                                    promoNotes = promoNotes,
+                                ),
+                                paperWidthMm = profile.paperWidthMm,
+                                fontDensity = profile.fontDensity,
+                                copies = profile.copies,
+                            )
                         }
                     }
-                    is PrinterResult.Failure -> {
-                        emitMessage("Transaksi tersimpan, printer gagal: ${printRes.message}", isError = true)
+                if (report.anySuccess) {
+                    withContext(Dispatchers.IO) {
+                        localTransactionDao?.recordReceiptPrinted(transactionId, System.currentTimeMillis())
                     }
+                }
+                if (report.failures.isNotEmpty()) {
+                    emitMessage("Transaksi tersimpan, printer gagal: ${report.summaryErrorMessage}", isError = true)
                 }
             }
 
@@ -1923,6 +1988,24 @@ internal class DashboardViewModel : ViewModel() {
         }
     }
 
+    fun onSavePrinterProfiles(profiles: List<SavedPrinterProfile>) {
+        val context = appContext ?: return
+        val firstPrimaryIdx =
+            profiles.indexOfFirst { it.isEnabled && it.isPrimary }.takeIf { it >= 0 }
+                ?: profiles.indexOfFirst { it.isEnabled }
+        val normalized = profiles.mapIndexed { idx, p -> p.copy(isPrimary = idx == firstPrimaryIdx) }
+        viewModelScope.launch {
+            val cfg =
+                withContext(Dispatchers.IO) {
+                    val storage = TerminalStorage(context)
+                    storage.savePrinterProfiles(normalized)
+                    storage.getPrinterConfig()
+                }
+            _uiState.update { it.copy(printerProfiles = normalized, printerConfig = cfg) }
+            emitMessage("Pengaturan printer (${normalized.count { it.isEnabled }} aktif) berhasil disimpan.")
+        }
+    }
+
     fun onTestPrint(config: SavedPrinterConfig) {
         val context = appContext ?: return
         if (_uiState.value.isPrintingReceipt) return
@@ -1943,13 +2026,75 @@ internal class DashboardViewModel : ViewModel() {
         }
     }
 
+    fun onTestPrintProfile(profile: SavedPrinterProfile) {
+        val context = appContext ?: return
+        if (_uiState.value.isPrintingReceipt) return
+        _uiState.update { it.copy(isPrintingReceipt = true) }
+        viewModelScope.launch {
+            val bytes =
+                EscPosReceiptBuilder.buildTestPrintBytes(
+                    outletName = _uiState.value.outletName,
+                    deviceId = _uiState.value.deviceId,
+                    paperWidthMm = profile.paperWidthMm,
+                    printerLabel = profile.name,
+                )
+            val result = ThermalPrinterManager.printToSingle(context, profile, bytes)
+            _uiState.update { it.copy(isPrintingReceipt = false) }
+            when (result) {
+                PrinterResult.Success -> emitMessage("Uji cetak berhasil dikirim ke ${profile.name.ifBlank { profile.address }}.")
+                is PrinterResult.Failure -> emitMessage(result.message, isError = true)
+            }
+        }
+    }
+
+    fun onTestPrintAllEnabled(profiles: List<SavedPrinterProfile>) {
+        val context = appContext ?: return
+        if (_uiState.value.isPrintingReceipt) return
+        val enabledTargets = profiles.filter { it.isEnabled && it.address.isNotBlank() }
+        if (enabledTargets.isEmpty()) {
+            emitMessage("Aktifkan minimal 1 printer terlebih dahulu.", isError = true)
+            return
+        }
+        _uiState.update { it.copy(isPrintingReceipt = true) }
+        viewModelScope.launch {
+            val report =
+                ThermalPrinterManager.printToAllEnabled(context, enabledTargets) { profile ->
+                    EscPosReceiptBuilder.buildTestPrintBytes(
+                        outletName = _uiState.value.outletName,
+                        deviceId = _uiState.value.deviceId,
+                        paperWidthMm = profile.paperWidthMm,
+                        printerLabel = profile.name,
+                    )
+                }
+            _uiState.update { it.copy(isPrintingReceipt = false) }
+            if (report.failures.isEmpty()) {
+                emitMessage("Uji cetak selesai: ${report.successCount}/${report.results.size} printer berhasil.")
+            } else {
+                emitMessage(
+                    "Uji cetak ${report.successCount}/${report.results.size} berhasil. Gagal: ${report.summaryErrorMessage}",
+                    isError = true,
+                )
+            }
+        }
+    }
+
+    fun onKickCashDrawer(profile: SavedPrinterProfile) {
+        val context = appContext ?: return
+        viewModelScope.launch {
+            when (val res = ThermalPrinterManager.kickCashDrawer(context, profile)) {
+                PrinterResult.Success -> emitMessage("Pulsa laci kasir dikirim ke ${profile.name.ifBlank { profile.address }}.")
+                is PrinterResult.Failure -> emitMessage(res.message, isError = true)
+            }
+        }
+    }
+
     fun onManualSync() {
         val context = appContext ?: return
         val terminal = _uiState.value.terminal ?: return
         if (_uiState.value.isSyncingManual) return
         _uiState.update { it.copy(isSyncingManual = true) }
         viewModelScope.launch {
-            OutboxSyncWorker.triggerImmediateSync(context)
+            OutboxSyncWorker.flushPendingNow(context)
             val result = fetchMasterData(BuildConfig.API_BASE_URL, terminal.deviceToken)
             when (result) {
                 is MasterDataSyncResult.Success -> {
@@ -1962,6 +2107,8 @@ internal class DashboardViewModel : ViewModel() {
                         val eval = evaluatePromosFor(it.cart, it.appliedPromoCode)
                         it.copy(
                             isSyncingManual = false,
+                            businessName = meta?.businessName?.ifBlank { it.businessName } ?: it.businessName,
+                            outletName = meta?.outletName?.ifBlank { it.outletName } ?: it.outletName,
                             catalogProducts = catList,
                             promoPackages = cachedPackages,
                             promoEvaluation = eval,
@@ -2159,37 +2306,54 @@ internal class DashboardViewModel : ViewModel() {
                 is MenuOrderAckResult.Success -> {
                     emitMessage("Order ${order.orderCode} (${order.tableLabel}) selesai diproses")
                     fetchMenuQrOrdersQuietly()
-                    if (context != null && current.printerConfig.macAddress.isNotBlank()) {
-                        val receiptBytes =
-                            EscPosReceiptBuilder.buildReceiptBytes(
-                                ReceiptPrintData(
-                                    transactionId = order.id,
+                    if (context != null && current.printerProfiles.any { it.isEnabled && it.address.isNotBlank() }) {
+                        val qrLines =
+                            order.items.map { item ->
+                                ReceiptLineData(
+                                    productName = item.itemName,
+                                    quantity = item.quantity,
+                                    unitPriceRupiah = item.unitPriceRupiah,
+                                    discountRupiah = 0L,
+                                )
+                            }
+                        ThermalPrinterManager.printToAllEnabled(context, current.printerProfiles) { profile ->
+                            if (profile.role == PrinterRole.KITCHEN) {
+                                EscPosReceiptBuilder.buildKitchenTicketBytes(
                                     shortCode = order.orderCode,
-                                    businessName = current.businessName,
                                     outletName = current.outletName,
                                     cashierName = shift?.staffName ?: "Self-Order",
                                     customerName = "${order.customerName} (${order.tableLabel})",
                                     issuedAtMs = System.currentTimeMillis(),
-                                    lines =
-                                        order.items.map { item ->
-                                            ReceiptLineData(
-                                                productName = item.itemName,
-                                                quantity = item.quantity,
-                                                unitPriceRupiah = item.unitPriceRupiah,
-                                                discountRupiah = 0L,
-                                            )
-                                        },
-                                    subtotalRupiah = order.subtotalRupiah,
-                                    discountRupiah = order.discountRupiah,
-                                    totalRupiah = order.totalRupiah,
-                                    paymentSummary = "QRIS Self-Order",
-                                    cashReceivedRupiah = order.totalRupiah,
-                                    changeRupiah = 0L,
-                                    openCashDrawer = false,
-                                ),
-                                paperWidthMm = current.printerConfig.paperWidthMm,
-                            )
-                        BluetoothThermalPrinter.printBytes(context, current.printerConfig.macAddress, receiptBytes)
+                                    lines = qrLines,
+                                    paperWidthMm = profile.paperWidthMm,
+                                    fontDensity = profile.fontDensity,
+                                    copies = profile.copies,
+                                )
+                            } else {
+                                EscPosReceiptBuilder.buildReceiptBytes(
+                                    ReceiptPrintData(
+                                        transactionId = order.id,
+                                        shortCode = order.orderCode,
+                                        businessName = current.businessName,
+                                        outletName = current.outletName,
+                                        cashierName = shift?.staffName ?: "Self-Order",
+                                        customerName = "${order.customerName} (${order.tableLabel})",
+                                        issuedAtMs = System.currentTimeMillis(),
+                                        lines = qrLines,
+                                        subtotalRupiah = order.subtotalRupiah,
+                                        discountRupiah = order.discountRupiah,
+                                        totalRupiah = order.totalRupiah,
+                                        paymentSummary = "QRIS Self-Order",
+                                        cashReceivedRupiah = order.totalRupiah,
+                                        changeRupiah = 0L,
+                                        openCashDrawer = false,
+                                    ),
+                                    paperWidthMm = profile.paperWidthMm,
+                                    fontDensity = profile.fontDensity,
+                                    copies = profile.copies,
+                                )
+                            }
+                        }
                     }
                 }
                 is MenuOrderAckResult.Failure -> emitMessage(res.message, isError = true)

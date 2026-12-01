@@ -29,6 +29,8 @@ fun GodinovPosTheme(
                 onPrimaryFixed = OnPrimaryContainerDark,
                 tertiaryFixed = TertiaryDark,
                 placeholder = PlaceholderDark,
+                onlineDot = OnlineDotDark,
+                offlineDot = OfflineDotDark,
             )
         } else {
             GodinovExtendedColors(
@@ -36,6 +38,8 @@ fun GodinovPosTheme(
                 onPrimaryFixed = OnPrimaryFixed,
                 tertiaryFixed = TertiaryFixed,
                 placeholder = PlaceholderLight,
+                onlineDot = OnlineDotLight,
+                offlineDot = OfflineDotLight,
             )
         }
 

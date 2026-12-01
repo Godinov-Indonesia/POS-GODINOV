@@ -8,6 +8,9 @@ import id.godinov.pos.data.network.PosStaffMember
 import id.godinov.pos.data.network.PosSyncConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
 data class BoundTerminal(
     val deviceToken: String,
@@ -29,6 +32,39 @@ data class SavedPrinterConfig(
     val name: String = "",
     val paperWidthMm: Int = 58,
     val autoPrintOnCheckout: Boolean = false,
+)
+
+object PrinterConnectionType {
+    const val USB = "USB"
+    const val BLUETOOTH = "BLUETOOTH"
+    const val LAN = "LAN"
+    const val WIFI = "WIFI"
+}
+
+object PrinterFontDensity {
+    const val STANDARD = "STANDARD"
+    const val COMPACT = "COMPACT"
+    const val LARGE = "LARGE"
+}
+
+object PrinterRole {
+    const val CASHIER = "CASHIER"
+    const val KITCHEN = "KITCHEN"
+    const val ALL = "ALL"
+}
+
+data class SavedPrinterProfile(
+    val id: String,
+    val name: String,
+    val connectionType: String = PrinterConnectionType.BLUETOOTH,
+    val address: String = "",
+    val baudRate: Int = 115200,
+    val paperWidthMm: Int = 80,
+    val fontDensity: String = PrinterFontDensity.STANDARD,
+    val copies: Int = 1,
+    val role: String = PrinterRole.CASHIER,
+    val isEnabled: Boolean = true,
+    val isPrimary: Boolean = false,
 )
 
 data class StoredTerminalState(
@@ -147,11 +183,13 @@ class TerminalStorage(context: Context) {
                         permissionsCsv = it.permissions.joinToString(separator = ","),
                     )
                 }
+            val resolvedBusinessName = snapshot.businessName.ifBlank { getBusinessName() }
+            val resolvedOutletName = snapshot.outletName.ifBlank { getOutletName() }
             val meta =
                 SyncMetaEntity(
                     version = snapshot.version,
-                    businessName = snapshot.businessName,
-                    outletName = snapshot.outletName,
+                    businessName = resolvedBusinessName,
+                    outletName = resolvedOutletName,
                     syncedAtEpochMs = snapshot.syncedAtEpochMs,
                     masterDataMaxAgeMinutes = snapshot.config.masterDataMaxAgeMinutes,
                     voidThresholdQty = snapshot.config.voidThresholdQty,
@@ -232,11 +270,14 @@ class TerminalStorage(context: Context) {
                 packageItemEntities,
             )
             if (snapshot.businessName.isNotBlank() || snapshot.outletName.isNotBlank()) {
-                prefs
-                    .edit()
-                    .putString(KEY_BUSINESS_NAME, AppStorageCipher.encryptString(KEY_BUSINESS_NAME, snapshot.businessName))
-                    .putString(KEY_OUTLET_NAME, AppStorageCipher.encryptString(KEY_OUTLET_NAME, snapshot.outletName))
-                    .commit()
+                val editor = prefs.edit()
+                if (snapshot.businessName.isNotBlank()) {
+                    editor.putString(KEY_BUSINESS_NAME, AppStorageCipher.encryptString(KEY_BUSINESS_NAME, snapshot.businessName))
+                }
+                if (snapshot.outletName.isNotBlank()) {
+                    editor.putString(KEY_OUTLET_NAME, AppStorageCipher.encryptString(KEY_OUTLET_NAME, snapshot.outletName))
+                }
+                editor.commit()
             }
         }
     }
@@ -378,6 +419,77 @@ class TerminalStorage(context: Context) {
             ).commit()
     }
 
+    fun getPrinterProfiles(): List<SavedPrinterProfile> {
+        val raw = readEncryptedString(KEY_PRINTER_PROFILES_JSON)
+        if (!raw.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(raw)
+                return (0 until arr.length()).map { idx ->
+                    val obj = arr.getJSONObject(idx)
+                    SavedPrinterProfile(
+                        id = obj.optString("id"),
+                        name = obj.optString("name"),
+                        connectionType = obj.optString("connectionType", PrinterConnectionType.BLUETOOTH),
+                        address = obj.optString("address"),
+                        baudRate = obj.optInt("baudRate", 115200),
+                        paperWidthMm = obj.optInt("paperWidthMm", 80).let { if (it == 58) 58 else 80 },
+                        fontDensity = obj.optString("fontDensity", PrinterFontDensity.STANDARD),
+                        copies = obj.optInt("copies", 1).coerceIn(1, 5),
+                        role = obj.optString("role", PrinterRole.CASHIER),
+                        isEnabled = obj.optBoolean("isEnabled", true),
+                        isPrimary = obj.optBoolean("isPrimary", false),
+                    )
+                }
+            } catch (_: JSONException) {
+                // Fall back to legacy migration below if stored JSON was corrupted.
+            }
+        }
+        val legacy = getPrinterConfig()
+        if (legacy.macAddress.isNotBlank()) {
+            return listOf(
+                SavedPrinterProfile(
+                    id = "legacy-bt-1",
+                    name = legacy.name.ifBlank { "Printer Bluetooth" },
+                    connectionType = PrinterConnectionType.BLUETOOTH,
+                    address = legacy.macAddress,
+                    paperWidthMm = legacy.paperWidthMm,
+                    isEnabled = true,
+                    isPrimary = true,
+                ),
+            )
+        }
+        return emptyList()
+    }
+
+    fun savePrinterProfiles(profiles: List<SavedPrinterProfile>) {
+        val arr = JSONArray()
+        profiles.forEach { p ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("connectionType", p.connectionType)
+                    put("address", p.address)
+                    put("baudRate", p.baudRate)
+                    put("paperWidthMm", p.paperWidthMm)
+                    put("fontDensity", p.fontDensity)
+                    put("copies", p.copies.coerceIn(1, 5))
+                    put("role", p.role)
+                    put("isEnabled", p.isEnabled)
+                    put("isPrimary", p.isPrimary)
+                },
+            )
+        }
+        val primary = profiles.firstOrNull { it.isEnabled && it.isPrimary } ?: profiles.firstOrNull { it.isEnabled }
+        val editor = prefs.edit()
+        editor.putString(KEY_PRINTER_PROFILES_JSON, AppStorageCipher.encryptString(KEY_PRINTER_PROFILES_JSON, arr.toString()))
+        editor.putString(KEY_PRINTER_MAC, AppStorageCipher.encryptString(KEY_PRINTER_MAC, primary?.address.orEmpty()))
+        editor.putString(KEY_PRINTER_NAME, AppStorageCipher.encryptString(KEY_PRINTER_NAME, primary?.name.orEmpty()))
+        editor.putString(KEY_PRINTER_PAPER_MM, AppStorageCipher.encryptString(KEY_PRINTER_PAPER_MM, (primary?.paperWidthMm ?: 80).toString()))
+        editor.putString(KEY_PRINTER_AUTO, AppStorageCipher.encryptString(KEY_PRINTER_AUTO, if (primary != null) "1" else "0"))
+        editor.commit()
+    }
+
     private fun readActiveShift(): ActiveShiftSession? {
         val staffId = readEncryptedString(KEY_SHIFT_STAFF_ID)?.takeIf { it.isNotBlank() } ?: return null
         val shiftId =
@@ -453,5 +565,6 @@ class TerminalStorage(context: Context) {
         const val KEY_PRINTER_NAME = "printer_name"
         const val KEY_PRINTER_PAPER_MM = "printer_paper_mm"
         const val KEY_PRINTER_AUTO = "printer_auto_print"
+        const val KEY_PRINTER_PROFILES_JSON = "printer_profiles_json_v1"
     }
 }

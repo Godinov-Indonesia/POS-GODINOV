@@ -1,11 +1,13 @@
 package id.godinov.pos.ui.dashboard
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,7 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.godinov.pos.ui.icons.PosIcons
@@ -39,23 +44,30 @@ internal fun DashboardLeftActionRow(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val runAction: (() -> Unit) -> () -> Unit = { action ->
+        {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            action()
+        }
+    }
 
     Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
-        // 1. Menu Pending (Hold Orders) with Badge
         QuickActionButton(
-            title = "Menu Pending",
+            title = "Pending",
             icon = PosIcons.PauseCircle,
             iconBg = colorScheme.primary.copy(alpha = 0.1f),
             iconTint = colorScheme.primary,
             badgeCount = heldOrdersCount,
-            onClick = onOpenMenuPending,
+            onClick = runAction(onOpenMenuPending),
             modifier = Modifier.weight(1f),
         )
 
-        // 2. Order QR Meja (posgodinov-menu queue) with Red Numeric Badge
         QuickActionButton(
             title = "Order QR",
             icon = PosIcons.QrCode2,
@@ -64,51 +76,47 @@ internal fun DashboardLeftActionRow(
             badgeCount = menuQrOrdersCount,
             badgeColor = colorScheme.error,
             badgeTextColor = colorScheme.onError,
-            onClick = onOpenMenuQrOrders,
+            onClick = runAction(onOpenMenuQrOrders),
             modifier = Modifier.weight(1f),
         )
 
-        // 3. Void
         QuickActionButton(
             title = "Void",
             icon = PosIcons.Block,
             iconBg = colorScheme.errorContainer.copy(alpha = 0.35f),
             iconTint = colorScheme.error,
             badgeCount = 0,
-            onClick = onVoid,
+            onClick = runAction(onVoid),
             modifier = Modifier.weight(1f),
         )
 
-        // 4. Waste
         QuickActionButton(
             title = "Waste",
             icon = PosIcons.DeleteOutline,
             iconBg = colorScheme.secondaryContainer.copy(alpha = 0.4f),
             iconTint = colorScheme.secondary,
             badgeCount = 0,
-            onClick = onWaste,
+            onClick = runAction(onWaste),
             modifier = Modifier.weight(1f),
         )
 
-        // 5. History Transaksi
         QuickActionButton(
-            title = "History Transaksi",
+            title = "Riwayat",
             icon = PosIcons.ReceiptLong,
             iconBg = colorScheme.tertiaryContainer.copy(alpha = 0.25f),
             iconTint = colorScheme.tertiary,
             badgeCount = 0,
-            onClick = onOpenHistory,
+            onClick = runAction(onOpenHistory),
             modifier = Modifier.weight(1f),
         )
 
-        // 6. Tutup Shift (replaces Buka Laci at far right)
         QuickActionButton(
             title = "Tutup Shift",
             icon = PosIcons.ManageAccounts,
             iconBg = colorScheme.surfaceContainerHigh,
             iconTint = colorScheme.onSurfaceVariant,
             badgeCount = 0,
-            onClick = onCloseShift,
+            onClick = runAction(onCloseShift),
             modifier = Modifier.weight(1f),
         )
     }
@@ -132,25 +140,21 @@ private fun QuickActionButton(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = colorScheme.surfaceContainerLowest,
-        border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.surfaceContainerHigh.copy(alpha = 0.8f)),
-        shadowElevation = 1.dp,
-        modifier = modifier.height(56.dp),
+        border = BorderStroke(1.dp, colorScheme.surfaceContainerHigh.copy(alpha = 0.8f)),
+        shadowElevation = 2.dp,
+        modifier = modifier.height(76.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f, fill = false),
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(MaterialTheme.shapes.medium)
                             .background(iconBg),
                 ) {
@@ -158,15 +162,18 @@ private fun QuickActionButton(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
 
+                Spacer(modifier = Modifier.height(4.dp))
+
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
                     color = colorScheme.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -175,6 +182,8 @@ private fun QuickActionButton(
                     contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 6.dp, end = 6.dp)
                             .size(22.dp)
                             .clip(CircleShape)
                             .background(badgeColor),

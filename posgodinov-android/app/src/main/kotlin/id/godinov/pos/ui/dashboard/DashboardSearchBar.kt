@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ internal fun DashboardSearchBar(
     val colorScheme = MaterialTheme.colorScheme
     val godinovColors = LocalGodinovColors.current
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     Box(modifier = modifier.fillMaxWidth().zIndex(10f)) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -68,26 +70,30 @@ internal fun DashboardSearchBar(
             ) {
                 // Button Katalog on the LEFT of the search column
                 Surface(
-                    onClick = onOpenCatalog,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
+                        onOpenCatalog()
+                    },
                     shape = MaterialTheme.shapes.large,
                     color = colorScheme.primary,
                     contentColor = colorScheme.onPrimary,
                     shadowElevation = 2.dp,
-                    modifier = Modifier.height(52.dp),
+                    modifier = Modifier.height(60.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                        modifier = Modifier.padding(horizontal = 22.dp),
                     ) {
                         Icon(
                             imageVector = PosIcons.MenuBook,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                         Text(
                             text = "Katalog",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         )
                     }
                 }
@@ -98,7 +104,7 @@ internal fun DashboardSearchBar(
                     color = colorScheme.surfaceContainerLowest,
                     border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.outlineVariant),
                     shadowElevation = 1.dp,
-                    modifier = Modifier.weight(1f).height(52.dp),
+                    modifier = Modifier.weight(1f).height(60.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -128,7 +134,12 @@ internal fun DashboardSearchBar(
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
                                 cursorBrush = SolidColor(colorScheme.primary),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                    },
+                                ),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -178,8 +189,9 @@ internal fun DashboardSearchBar(
                                     Modifier
                                         .fillMaxWidth()
                                         .clickable {
+                                            focusManager.clearFocus(force = true)
+                                            keyboardController?.hide()
                                             onSelectProduct(item)
-                                            focusManager.clearFocus()
                                         }.padding(horizontal = 16.dp, vertical = 12.dp),
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {

@@ -57,10 +57,12 @@ fun SupervisorPinSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colorScheme.surfaceContainerLowest,
     ) {
+        ImmersiveDialogEffect()
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .dismissKeyboardOnTap()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

@@ -39,7 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import id.godinov.pos.data.local.LocalTransactionEntity
 import id.godinov.pos.data.network.LookupTransactionDetail
+import id.godinov.pos.ui.components.ImmersiveDialogEffect
 import id.godinov.pos.ui.components.PosPrimaryButton
+import id.godinov.pos.ui.components.dismissKeyboardOnTap
 import id.godinov.pos.ui.icons.PosIcons
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -115,10 +117,12 @@ internal fun TransactionHistorySheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colorScheme.surfaceContainerLowest,
     ) {
+        ImmersiveDialogEffect()
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .dismissKeyboardOnTap()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -390,10 +394,12 @@ internal fun ReturnOrderSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colorScheme.surfaceContainerLowest,
     ) {
+        ImmersiveDialogEffect()
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .dismissKeyboardOnTap()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

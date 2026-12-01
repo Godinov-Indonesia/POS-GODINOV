@@ -29,14 +29,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.godinov.pos.R
 import id.godinov.pos.data.local.ActiveShiftSession
-import id.godinov.pos.data.local.BoundTerminal
 import id.godinov.pos.ui.icons.PosIcons
+import id.godinov.pos.ui.theme.LocalGodinovColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,14 +50,12 @@ internal fun DashboardHeader(
     businessName: String,
     outletName: String,
     activeShift: ActiveShiftSession?,
-    heldOrdersCount: Int,
-    unsyncedCount: Int,
-    onOpenHeldOrders: () -> Unit,
-    onCloseShift: () -> Unit,
-    onOpenSettings: () -> Unit = onCloseShift,
+    isOnline: Boolean,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = LocalGodinovColors.current
     var currentTimeString by remember { mutableStateOf(getCurrentTimeString()) }
 
     LaunchedEffect(Unit) {
@@ -74,7 +74,6 @@ internal fun DashboardHeader(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            // Left: Real Business & Outlet Name from Master Data
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -94,7 +93,6 @@ internal fun DashboardHeader(
                 }
             }
 
-            // Center: Brand Mark (Official Resource Logo)
             Image(
                 painter = painterResource(id = R.drawable.godinov_pos_logo),
                 contentDescription = "GODINOV POS",
@@ -102,13 +100,11 @@ internal fun DashboardHeader(
                 modifier = Modifier.height(34.dp).align(Alignment.Center),
             )
 
-            // Right: Clock, Cloud Sync, Settings, Cashier details
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.align(Alignment.CenterEnd),
             ) {
-                // Clock widget
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -135,29 +131,28 @@ internal fun DashboardHeader(
                     )
                 }
 
-                // Cloud Sync badge
+                // Connection status indicator dot (green = online, red = offline)
+                val dotColor = if (isOnline) extendedColors.onlineDot else extendedColors.offlineDot
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
-                            .size(36.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(if (unsyncedCount > 0) colorScheme.secondaryContainer else colorScheme.tertiaryContainer.copy(alpha = 0.2f))
-                            .border(
-                                1.dp,
-                                if (unsyncedCount > 0) colorScheme.primary else colorScheme.tertiary,
-                                MaterialTheme.shapes.medium,
-                            ),
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(dotColor.copy(alpha = 0.2f))
+                            .semantics {
+                                contentDescription = if (isOnline) "Online" else "Offline"
+                            },
                 ) {
-                    Icon(
-                        imageVector = if (unsyncedCount > 0) PosIcons.Sensors else PosIcons.CloudDone,
-                        contentDescription = if (unsyncedCount > 0) "$unsyncedCount antrean belum tersinkron" else "Cloud Synced",
-                        tint = if (unsyncedCount > 0) colorScheme.primary else colorScheme.tertiary,
-                        modifier = Modifier.size(18.dp),
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
                     )
                 }
 
-                // Settings icon button
                 IconButton(
                     onClick = onOpenSettings,
                     modifier =
@@ -181,7 +176,6 @@ internal fun DashboardHeader(
                     modifier = Modifier.height(24.dp),
                 )
 
-                // Cashier name & role
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = activeShift?.staffName?.ifBlank { "Kasir Aktif" } ?: "Kasir Aktif",

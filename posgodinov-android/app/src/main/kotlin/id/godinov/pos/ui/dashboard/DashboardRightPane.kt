@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,12 @@ internal fun DashboardRightPane(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val dismissIme = {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+    }
 
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
@@ -119,7 +127,10 @@ internal fun DashboardRightPane(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Surface(
-                    onClick = onConfirmWasteMode,
+                    onClick = {
+                        dismissIme()
+                        onConfirmWasteMode()
+                    },
                     shape = MaterialTheme.shapes.large,
                     color = colorScheme.secondary,
                     contentColor = colorScheme.onSecondary,
@@ -151,7 +162,10 @@ internal fun DashboardRightPane(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Surface(
-                    onClick = onConfirmReturnMode,
+                    onClick = {
+                        dismissIme()
+                        onConfirmReturnMode()
+                    },
                     shape = MaterialTheme.shapes.large,
                     color = colorScheme.error,
                     contentColor = colorScheme.onError,
@@ -208,16 +222,24 @@ internal fun DashboardRightPane(
                         }
 
                         Surface(
-                            onClick = onRemoveMember,
+                            onClick = {
+                                dismissIme()
+                                onRemoveMember()
+                            },
                             shape = MaterialTheme.shapes.small,
                             color = colorScheme.error,
                             contentColor = colorScheme.onError,
+                            modifier = Modifier.height(42.dp),
                         ) {
-                            Text(
-                                text = "Hapus",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            ) {
+                                Text(
+                                    text = "Hapus",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                )
+                            }
                         }
                     }
                 } else {
@@ -250,23 +272,36 @@ internal fun DashboardRightPane(
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
                                 cursorBrush = SolidColor(colorScheme.primary),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = { onSubmitMember(memberInputQuery) }),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        dismissIme()
+                                        onSubmitMember(memberInputQuery)
+                                    },
+                                ),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
 
                         if (memberInputQuery.isNotEmpty()) {
                             Surface(
-                                onClick = { onSubmitMember(memberInputQuery) },
+                                onClick = {
+                                    dismissIme()
+                                    onSubmitMember(memberInputQuery)
+                                },
                                 shape = MaterialTheme.shapes.small,
                                 color = colorScheme.primary,
                                 contentColor = colorScheme.onPrimary,
+                                modifier = Modifier.height(42.dp),
                             ) {
-                                Text(
-                                    text = "Cari",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                ) {
+                                    Text(
+                                        text = "Cari",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    )
+                                }
                             }
                         }
                     }
@@ -315,35 +350,56 @@ internal fun DashboardRightPane(
                                     ),
                                     cursorBrush = SolidColor(colorScheme.primary),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = { onApplyPromoCode(promoCodeInput) }),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            dismissIme()
+                                            onApplyPromoCode(promoCodeInput)
+                                        },
+                                    ),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             if (appliedPromoCode != null) {
                                 Surface(
-                                    onClick = onClearPromoCode,
+                                    onClick = {
+                                        dismissIme()
+                                        onClearPromoCode()
+                                    },
                                     shape = MaterialTheme.shapes.small,
                                     color = colorScheme.errorContainer,
                                     contentColor = colorScheme.onErrorContainer,
+                                    modifier = Modifier.height(42.dp),
                                 ) {
-                                    Text(
-                                        text = "Hapus",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                    ) {
+                                        Text(
+                                            text = "Hapus",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        )
+                                    }
                                 }
                             } else if (promoCodeInput.isNotBlank()) {
                                 Surface(
-                                    onClick = { onApplyPromoCode(promoCodeInput) },
+                                    onClick = {
+                                        dismissIme()
+                                        onApplyPromoCode(promoCodeInput)
+                                    },
                                     shape = MaterialTheme.shapes.small,
                                     color = colorScheme.primary,
                                     contentColor = colorScheme.onPrimary,
+                                    modifier = Modifier.height(42.dp),
                                 ) {
-                                    Text(
-                                        text = "Pakai",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                    ) {
+                                        Text(
+                                            text = "Pakai",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -449,14 +505,17 @@ internal fun DashboardRightPane(
             // 4. Large Gap: pushes CASHOUT button to the absolute bottom!
             Spacer(modifier = Modifier.weight(1f))
 
-            // 5. Large Full-Width CASHOUT Button (height 78dp, font 30sp, letterSpacing 2sp)
+            // 5. Large Full-Width CASHOUT Button (height 84dp, font 30sp, letterSpacing 2sp)
             Surface(
-                onClick = onCheckout,
+                onClick = {
+                    dismissIme()
+                    onCheckout()
+                },
                 shape = MaterialTheme.shapes.large,
                 color = colorScheme.primary,
                 contentColor = colorScheme.onPrimary,
                 shadowElevation = 4.dp,
-                modifier = Modifier.fillMaxWidth().height(78.dp),
+                modifier = Modifier.fillMaxWidth().height(84.dp),
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
                     Text(
