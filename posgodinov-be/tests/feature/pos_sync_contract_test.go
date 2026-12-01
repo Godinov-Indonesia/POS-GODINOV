@@ -84,12 +84,15 @@ func newMockReturnRepo() *mockReturnRepo {
 	}
 }
 
-func (m *mockReturnRepo) Save(ctx context.Context, ret *domain.Return) error {
+func (m *mockReturnRepo) Save(ctx context.Context, ret *domain.Return) (bool, error) {
+	if _, exists := m.saved[ret.ID]; exists {
+		return false, nil
+	}
 	m.saved[ret.ID] = ret
 	for _, it := range ret.Items {
 		m.returned[it.TransactionItemID] += it.Quantity
 	}
-	return nil
+	return true, nil
 }
 
 func (m *mockReturnRepo) GetByID(ctx context.Context, id string) (*domain.Return, error) {

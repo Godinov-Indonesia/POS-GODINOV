@@ -66,14 +66,39 @@ func (r *posRepository) GetShiftByID(ctx context.Context, id string) (*domain.Sh
 	return &s, nil
 }
 
-func (r *posRepository) SaveTransaction(ctx context.Context, trx *domain.Transaction) error {
+func (r *posRepository) SaveTransaction(ctx context.Context, trx *domain.Transaction) (bool, error) {
 	db := database.GetDB(ctx, r.db)
-	// Create transaction with its items. We use OnConflict DoNothing for idempotency on the main transaction level.
-	// If it already exists, we do nothing to prevent double processing.
-	return db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "id"}},
-		DoNothing: true,
-	}).Create(trx).Error
+	// Insert parent row without associations so RowsAffected counts only `transactions`
+	// and ON CONFLICT DO NOTHING leaves child rows untouched on concurrent duplicates.
+	res := db.WithContext(ctx).
+		Omit(clause.Associations).
+		Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoNothing: true,
+		}).
+		Create(trx)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return false, nil
+	}
+	if len(trx.Items) > 0 {
+		for _, item := range trx.Items {
+			if item != nil {
+				item.TransactionID = trx.ID
+			}
+		}
+		if err := db.WithContext(ctx).
+			Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "id"}},
+				DoNothing: true,
+			}).
+			Create(&trx.Items).Error; err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func (r *posRepository) GetTransactionByID(ctx context.Context, id string) (*domain.Transaction, error) {
@@ -104,20 +129,25 @@ func (r *posRepository) GetTransactions(ctx context.Context, outletID string, li
 	return transactions, err
 }
 
-func (r *posRepository) UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) error {
+func (r *posRepository) UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) (bool, error) {
 	db := database.GetDB(ctx, r.db)
-	return db.WithContext(ctx).Model(&domain.Transaction{}).Where("id = ?", id).Updates(map[string]interface{}{
-		"status":       status,
-		"cancel_notes": cancelNotes,
-	}).Error
+	res := db.WithContext(ctx).
+		Model(&domain.Transaction{}).
+		Where("id = ? AND status = ?", id, domain.TxStatusCompleted).
+		Updates(map[string]interface{}{
+			"status":       status,
+			"cancel_notes": cancelNotes,
+		})
+	return res.RowsAffected > 0, res.Error
 }
 
-func (r *posRepository) SaveProductWaste(ctx context.Context, waste *domain.ProductWaste) error {
+func (r *posRepository) SaveProductWaste(ctx context.Context, waste *domain.ProductWaste) (bool, error) {
 	db := database.GetDB(ctx, r.db)
-	return db.WithContext(ctx).Clauses(clause.OnConflict{
+	res := db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "id"}},
 		DoNothing: true,
-	}).Create(waste).Error
+	}).Create(waste)
+	return res.RowsAffected > 0, res.Error
 }
 
 func (r *posRepository) GetProductWasteByID(ctx context.Context, id string) (*domain.ProductWaste, error) {

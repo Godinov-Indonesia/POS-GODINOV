@@ -48,9 +48,12 @@ func (m *MockPOSSyncRepository) GetShiftByID(ctx context.Context, id string) (*d
 	}
 	return nil, errors.New("not found")
 }
-func (m *MockPOSSyncRepository) SaveTransaction(ctx context.Context, trx *domain.Transaction) error {
+func (m *MockPOSSyncRepository) SaveTransaction(ctx context.Context, trx *domain.Transaction) (bool, error) {
+	if _, exists := m.transactions[trx.ID]; exists {
+		return false, nil
+	}
 	m.transactions[trx.ID] = trx
-	return nil
+	return true, nil
 }
 func (m *MockPOSSyncRepository) GetTransactionByID(ctx context.Context, id string) (*domain.Transaction, error) {
 	if t, ok := m.transactions[id]; ok {
@@ -58,8 +61,14 @@ func (m *MockPOSSyncRepository) GetTransactionByID(ctx context.Context, id strin
 	}
 	return nil, errors.New("not found")
 }
-func (m *MockPOSSyncRepository) UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) error {
-	return nil
+func (m *MockPOSSyncRepository) UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) (bool, error) {
+	t, ok := m.transactions[id]
+	if !ok || t.Status != domain.TxStatusCompleted {
+		return false, nil
+	}
+	t.Status = status
+	t.CancelNotes = cancelNotes
+	return true, nil
 }
 func (m *MockPOSSyncRepository) LookupTransaction(ctx context.Context, outletID, code string) (*domain.Transaction, error) {
 	trimmed := strings.TrimSpace(code)
@@ -87,9 +96,12 @@ func (m *MockPOSSyncRepository) GetTransactions(ctx context.Context, outletID st
 // Versi lama membuang argumennya, sehingga uji yang memeriksa baris
 // `product_wastes` turunan retur ([11 §M13.6]) akan selalu melihat peta kosong
 // dan lolos tanpa membuktikan apa pun.
-func (m *MockPOSSyncRepository) SaveProductWaste(ctx context.Context, waste *domain.ProductWaste) error {
+func (m *MockPOSSyncRepository) SaveProductWaste(ctx context.Context, waste *domain.ProductWaste) (bool, error) {
+	if _, exists := m.wastes[waste.ID]; exists {
+		return false, nil
+	}
 	m.wastes[waste.ID] = waste
-	return nil
+	return true, nil
 }
 func (m *MockPOSSyncRepository) GetProductWasteByID(ctx context.Context, id string) (*domain.ProductWaste, error) {
 	if w, ok := m.wastes[id]; ok {

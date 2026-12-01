@@ -90,16 +90,41 @@ func NewReturnRepository(db *gorm.DB) domain.ReturnRepository {
 	return &returnRepository{db: db}
 }
 
-func (r *returnRepository) Save(ctx context.Context, ret *domain.Return) error {
+func (r *returnRepository) Save(ctx context.Context, ret *domain.Return) (bool, error) {
 	db := database.GetDB(ctx, r.db)
 	// DO NOTHING, BUKAN DO UPDATE ([11 §4.8]): retur yang sudah tercatat tidak
 	// boleh ditimpa oleh pengiriman ulang yang membawa nilai berbeda akibat jam
 	// perangkat mundur. Uang sudah kembali ke pelanggan; nominalnya tidak boleh
 	// berubah setelah itu.
-	return db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "id"}},
-		DoNothing: true,
-	}).Create(ret).Error
+	res := db.WithContext(ctx).
+		Omit(clause.Associations).
+		Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoNothing: true,
+		}).
+		Create(ret)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return false, nil
+	}
+	if len(ret.Items) > 0 {
+		for _, item := range ret.Items {
+			if item != nil {
+				item.ReturnID = ret.ID
+			}
+		}
+		if err := db.WithContext(ctx).
+			Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "id"}},
+				DoNothing: true,
+			}).
+			Create(&ret.Items).Error; err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func (r *returnRepository) GetByID(ctx context.Context, id string) (*domain.Return, error) {

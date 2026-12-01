@@ -217,7 +217,8 @@ func (s *posSyncService) GetMasterData(ctx context.Context, businessID, outletID
 
 	var businessName, outletName string
 	if s.businessRepo != nil {
-		if b, bErr := s.businessRepo.GetByID(ctx, businessID); bErr == nil && b != nil {
+		// context.Background(): businesses table lives in landlord DB, not tenant DB.
+		if b, bErr := s.businessRepo.GetByID(context.Background(), businessID); bErr == nil && b != nil {
 			businessName = b.Name
 		}
 	}
@@ -516,8 +517,7 @@ func (s *posSyncService) syncTransactions(ctx context.Context, businessID, outle
 		}
 
 		err := s.txManager.WithTransaction(ctx, func(txCtx context.Context) error {
-			existingTrx, err := s.posRepo.GetTransactionByID(txCtx, trx.ID)
-			if err == nil && existingTrx != nil {
+			handleExisting := func(existingTrx *domain.Transaction) error {
 				if existingTrx.OutletID != "" && existingTrx.OutletID != outletID {
 					return domain.NewSyncFieldError("id", "transaksi milik outlet lain")
 				}
@@ -536,6 +536,30 @@ func (s *posSyncService) syncTransactions(ctx context.Context, businessID, outle
 				return nil // duplikat — idempotensi
 			}
 
+			existingTrx, err := s.posRepo.GetTransactionByID(txCtx, trx.ID)
+			if err == nil && existingTrx != nil {
+				return handleExisting(existingTrx)
+			}
+
+			// Hindari GORM menyisipkan klaim klien mentah; simpan transaksi dulu agar
+			// konflik paralel tidak menjalankan promo, tender, atau mutasi stok ganda.
+			clientPromos := trx.Promos
+			trx.Promos = nil
+
+			inserted, err := s.posRepo.SaveTransaction(txCtx, trx)
+			trx.Promos = clientPromos
+			if err != nil {
+				return err
+			}
+			if !inserted {
+				if domain.IsCancellation(trx.Status) {
+					if existing, gerr := s.posRepo.GetTransactionByID(txCtx, trx.ID); gerr == nil && existing != nil {
+						return handleExisting(existing)
+					}
+				}
+				return nil // duplikat paralel — lewati promo, tender, dan mutasi stok
+			}
+
 			var verifiedPromos []*domain.TransactionPromo
 			var promoEvents []*domain.SecurityEvent
 			if s.promoRepo != nil {
@@ -546,14 +570,7 @@ func (s *posSyncService) syncTransactions(ctx context.Context, businessID, outle
 					return vErr
 				}
 			}
-			// Hindari GORM menyisipkan klaim klien mentah; gunakan verifiedPromos via txPromoRepo.
-			clientPromos := trx.Promos
-			trx.Promos = nil
 
-			if err := s.posRepo.SaveTransaction(txCtx, trx); err != nil {
-				trx.Promos = clientPromos
-				return err
-			}
 			if err := s.persistTenders(txCtx, trx, payments); err != nil {
 				return err
 			}
@@ -812,8 +829,12 @@ func (s *posSyncService) syncWastes(ctx context.Context, businessID, outletID st
 			if err == nil && existingWaste != nil {
 				return nil // duplikat
 			}
-			if err := s.posRepo.SaveProductWaste(txCtx, waste); err != nil {
+			inserted, err := s.posRepo.SaveProductWaste(txCtx, waste)
+			if err != nil {
 				return err
+			}
+			if !inserted {
+				return nil // duplikat paralel — lewati mutasi stok
 			}
 			return s.deductBOMStockForWaste(txCtx, waste)
 		})
@@ -877,20 +898,25 @@ func fallbackDeviceID(deviceID string) string {
 }
 
 func (s *posSyncService) handleCancelTransaction(ctx context.Context, existingTrx *domain.Transaction, reqTrx *domain.Transaction) error {
+	status := reqTrx.Status
+	if status == "" {
+		status = domain.TxStatusCancelled
+	}
+	// Update status guarded by `status = COMPLETED` first so concurrent cancel/void requests cannot restore stock twice.
+	updated, err := s.posRepo.UpdateTransactionStatus(ctx, existingTrx.ID, status, reqTrx.CancelNotes)
+	if err != nil {
+		return err
+	}
+	if !updated {
+		return nil
+	}
+
 	sourceTrx := existingTrx
 	if len(sourceTrx.Items) == 0 && len(reqTrx.Items) > 0 {
 		sourceTrx = reqTrx
 	}
 	// Reverse Deduction menggunakan item transaksi yang tersimpan di server
-	if err := s.deductBOMStock(ctx, sourceTrx, true); err != nil {
-		return err
-	}
-
-	status := reqTrx.Status
-	if status == "" {
-		status = domain.TxStatusCancelled
-	}
-	return s.posRepo.UpdateTransactionStatus(ctx, existingTrx.ID, status, reqTrx.CancelNotes)
+	return s.deductBOMStock(ctx, sourceTrx, true)
 }
 
 // deductBOMStock diteruskan ke [bomStockAdjuster].

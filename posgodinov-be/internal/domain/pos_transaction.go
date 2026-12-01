@@ -246,7 +246,7 @@ type POSRepository interface {
 	SaveShift(ctx context.Context, shift *Shift) error
 	GetShiftByID(ctx context.Context, id string) (*Shift, error)
 
-	SaveTransaction(ctx context.Context, trx *Transaction) error
+	SaveTransaction(ctx context.Context, trx *Transaction) (bool, error)
 	GetTransactionByID(ctx context.Context, id string) (*Transaction, error)
 
 	// LookupTransaction mencari SATU transaksi lewat kode struk atau UUID —
@@ -258,8 +258,8 @@ type POSRepository interface {
 	// membocorkan keberadaan transaksi cabang lain lewat pesan galat.
 	LookupTransaction(ctx context.Context, outletID, code string) (*Transaction, error)
 	GetTransactions(ctx context.Context, outletID string, limit, offset int) ([]*Transaction, error)
-	UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) error
+	UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) (bool, error)
 
-	SaveProductWaste(ctx context.Context, waste *ProductWaste) error
+	SaveProductWaste(ctx context.Context, waste *ProductWaste) (bool, error)
 	GetProductWasteByID(ctx context.Context, id string) (*ProductWaste, error)
 }

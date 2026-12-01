@@ -64,8 +64,8 @@ func (m *MockPOSRepositoryForShift) GetShiftByID(ctx context.Context, id string)
 	}
 	return m.Shift, nil
 }
-func (m *MockPOSRepositoryForShift) SaveTransaction(ctx context.Context, trx *domain.Transaction) error {
-	return nil
+func (m *MockPOSRepositoryForShift) SaveTransaction(ctx context.Context, trx *domain.Transaction) (bool, error) {
+	return true, nil
 }
 func (m *MockPOSRepositoryForShift) GetTransactionByID(ctx context.Context, id string) (*domain.Transaction, error) {
 	return nil, nil
@@ -76,11 +76,11 @@ func (m *MockPOSRepositoryForShift) LookupTransaction(ctx context.Context, outle
 func (m *MockPOSRepositoryForShift) GetTransactions(ctx context.Context, outletID string, limit, offset int) ([]*domain.Transaction, error) {
 	return nil, nil
 }
-func (m *MockPOSRepositoryForShift) UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) error {
-	return nil
+func (m *MockPOSRepositoryForShift) UpdateTransactionStatus(ctx context.Context, id, status, cancelNotes string) (bool, error) {
+	return true, nil
 }
-func (m *MockPOSRepositoryForShift) SaveProductWaste(ctx context.Context, waste *domain.ProductWaste) error {
-	return nil
+func (m *MockPOSRepositoryForShift) SaveProductWaste(ctx context.Context, waste *domain.ProductWaste) (bool, error) {
+	return true, nil
 }
 func (m *MockPOSRepositoryForShift) GetProductWasteByID(ctx context.Context, id string) (*domain.ProductWaste, error) {
 	return nil, nil

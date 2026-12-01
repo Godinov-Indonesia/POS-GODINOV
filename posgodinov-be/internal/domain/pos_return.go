@@ -220,7 +220,7 @@ type ReturnRepository interface {
 	// Save bersifat DO NOTHING pada konflik id, BUKAN DO UPDATE: retur yang
 	// sudah tercatat tidak boleh ditimpa pengiriman ulang yang membawa nilai
 	// berbeda akibat jam perangkat mundur ([11 §4.8]).
-	Save(ctx context.Context, ret *Return) error
+	Save(ctx context.Context, ret *Return) (bool, error)
 	GetByID(ctx context.Context, id string) (*Return, error)
 	ListByOriginalTransaction(ctx context.Context, transactionID string) ([]*Return, error)
 

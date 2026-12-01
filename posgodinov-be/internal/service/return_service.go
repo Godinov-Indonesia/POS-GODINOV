@@ -144,6 +144,10 @@ func (s *returnService) Create(ctx context.Context, businessID, outletID string,
 		if err != nil {
 			return err
 		}
+		// Periksa ulang setelah FOR UPDATE agar duplikat retur penuh paralel tetap idempoten.
+		if existing, err := s.returnRepo.GetByID(txCtx, ret.ID); err == nil && existing != nil {
+			return nil
+		}
 		if err := validateAgainstSnapshot(ret, snapshot); err != nil {
 			return err
 		}
@@ -152,8 +156,12 @@ func (s *returnService) Create(ctx context.Context, businessID, outletID string,
 		if ret.ClientCreatedAt.IsZero() {
 			ret.ClientCreatedAt = s.now().UTC()
 		}
-		if err := s.returnRepo.Save(txCtx, ret); err != nil {
+		inserted, err := s.returnRepo.Save(txCtx, ret)
+		if err != nil {
 			return err
+		}
+		if !inserted {
+			return nil
 		}
 
 		// ── Gerakkan stok & catat pembuangan ─────────────────────────────
@@ -332,7 +340,8 @@ func (s *returnService) recordWasteForReturn(
 		// di laporan; `created_at` tetap diisi server.
 		ClientCreatedAt: ret.ClientCreatedAt,
 	}
-	return s.posRepo.SaveProductWaste(ctx, waste)
+	_, err := s.posRepo.SaveProductWaste(ctx, waste)
+	return err
 }
 
 // shortRef memotong UUID menjadi delapan karakter untuk teks yang dibaca manusia.
