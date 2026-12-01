@@ -38,6 +38,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,7 +87,15 @@ fun WelcomeSyncScreen(
         val isTablet = maxWidth >= 600.dp
         val isShort = maxHeight < 520.dp
         val viewportHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val unlockThresholdPx = with(LocalDensity.current) { 110.dp.toPx() }
+        val unlockThresholdPx =
+            with(LocalDensity.current) { 100.dp.toPx() }.coerceAtMost(viewportHeightPx * 0.25f)
+        val scrollState = rememberScrollState()
+
+        LaunchedEffect(uiState.phase) {
+            if (uiState.phase == WelcomePhase.READY && scrollState.value != 0) {
+                scrollState.scrollTo(0)
+            }
+        }
 
         fun completeUnlock() {
             if (isUnlocking || uiState.phase != WelcomePhase.READY) return
@@ -102,7 +111,7 @@ fun WelcomeSyncScreen(
 
         val swipeModifier =
             if (uiState.phase == WelcomePhase.READY) {
-                Modifier.pointerInput(Unit) {
+                Modifier.pointerInput(uiState.phase, viewportHeightPx) {
                     detectVerticalDragGestures(
                         onVerticalDrag = { change, dragAmount ->
                             if (!isUnlocking) {
@@ -141,7 +150,7 @@ fun WelcomeSyncScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scrollState, enabled = uiState.phase != WelcomePhase.READY)
                         .padding(
                             horizontal = if (isTablet) 32.dp else 20.dp,
                             vertical = if (isShort) 16.dp else 28.dp,
@@ -189,7 +198,7 @@ fun WelcomeSyncScreen(
 
             PosSnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
     }

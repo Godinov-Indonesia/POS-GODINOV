@@ -1,10 +1,12 @@
 package id.godinov.pos.data.network
 
+import android.net.Uri
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
 
 data class MenuOrderItemDto(
@@ -50,31 +52,42 @@ object PosMenuOrdersApi {
     suspend fun fetchQueue(
         baseUrl: String,
         deviceToken: String,
+        shiftId: String? = null,
+        deviceId: String? = null,
     ): MenuOrdersFetchResult =
         withContext(Dispatchers.IO) {
-            val endpoint = "${baseUrl.trimEnd('/')}/v1/pos/menu-orders"
-            try {
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8_000
-                    readTimeout = 10_000
-                    setRequestProperty("Authorization", "Bearer $deviceToken")
-                    setRequestProperty("Accept", "application/json")
+            val queryParams =
+                buildList {
+                    if (!shiftId.isNullOrBlank()) add("shift_id=${Uri.encode(shiftId.trim())}")
+                    if (!deviceId.isNullOrBlank()) add("device_id=${Uri.encode(deviceId.trim())}")
                 }
-                val (code, body) =
-                    try {
-                        val c = conn.responseCode
-                        val stream = if (c in 200..299) conn.inputStream else conn.errorStream
-                        c to stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    } finally {
-                        conn.disconnect()
+            val baseEndpoint = "${baseUrl.trimEnd('/')}/v1/pos/menu-orders"
+            val endpoint =
+                if (queryParams.isEmpty()) baseEndpoint else "$baseEndpoint?${queryParams.joinToString("&")}"
+            var connection: HttpURLConnection? = null
+            try {
+                val conn =
+                    (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8_000
+                        readTimeout = 10_000
+                        setRequestProperty("Authorization", "Bearer $deviceToken")
+                        setRequestProperty("Accept", "application/json")
                     }
+                connection = conn
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
 
-                val root = JSONObject(body)
+                val root = parseJsonOrNull(body)
                 if (code !in 200..299) {
                     return@withContext MenuOrdersFetchResult.Failure(
-                        root.optString("message").ifBlank { "Gagal memuat order QR (HTTP $code)." },
+                        root?.optString("message")?.takeIf { it.isNotBlank() }
+                            ?: "Gagal memuat order QR (HTTP $code).",
                     )
+                }
+                if (root == null) {
+                    return@withContext MenuOrdersFetchResult.Failure("Respons order QR tidak valid.")
                 }
 
                 val arr = root.optJSONArray("data")
@@ -90,8 +103,10 @@ object PosMenuOrdersApi {
                 MenuOrdersFetchResult.Success(list)
             } catch (_: IOException) {
                 MenuOrdersFetchResult.Failure("Server tidak terjangkau.")
-            } catch (e: Exception) {
+            } catch (e: JSONException) {
                 MenuOrdersFetchResult.Failure(e.message ?: "Gagal membaca order QR.")
+            } finally {
+                connection?.disconnect()
             }
         }
 
@@ -101,47 +116,64 @@ object PosMenuOrdersApi {
         orderId: String,
         action: String,
         staffId: String,
+        shiftId: String? = null,
+        deviceId: String? = null,
     ): MenuOrderAckResult =
         withContext(Dispatchers.IO) {
-            val endpoint = "${baseUrl.trimEnd('/')}/v1/pos/menu-orders/$orderId/acknowledge"
+            val encodedOrderId = Uri.encode(orderId.trim())
+            val endpoint = "${baseUrl.trimEnd('/')}/v1/pos/menu-orders/$encodedOrderId/acknowledge"
+            var connection: HttpURLConnection? = null
             try {
                 val payload =
-                    JSONObject().apply {
-                        put("action", action)
-                        put("staff_id", staffId)
-                    }.toString()
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = 8_000
-                    readTimeout = 10_000
-                    setRequestProperty("Authorization", "Bearer $deviceToken")
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Accept", "application/json")
-                    outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                }
-                val (code, body) =
-                    try {
-                        val c = conn.responseCode
-                        val stream = if (c in 200..299) conn.inputStream else conn.errorStream
-                        c to stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    } finally {
-                        conn.disconnect()
+                    JSONObject()
+                        .apply {
+                            put("action", action)
+                            put("staff_id", staffId)
+                            if (!shiftId.isNullOrBlank()) put("shift_id", shiftId.trim())
+                            if (!deviceId.isNullOrBlank()) put("device_id", deviceId.trim())
+                        }.toString()
+                        .toByteArray(Charsets.UTF_8)
+                val conn =
+                    (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        connectTimeout = 8_000
+                        readTimeout = 10_000
+                        setFixedLengthStreamingMode(payload.size)
+                        setRequestProperty("Authorization", "Bearer $deviceToken")
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        setRequestProperty("Accept", "application/json")
                     }
+                connection = conn
+                conn.outputStream.use { it.write(payload) }
 
-                val root = JSONObject(body)
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+
+                val root = parseJsonOrNull(body)
+                if (code == HttpURLConnection.HTTP_CONFLICT) {
+                    val conflictMessage =
+                        root?.optString("message")?.takeIf { it.isNotBlank() }
+                            ?: "Order QR sudah diproses oleh perangkat kasir lain."
+                    return@withContext MenuOrderAckResult.Failure(conflictMessage)
+                }
                 if (code !in 200..299) {
                     return@withContext MenuOrderAckResult.Failure(
-                        root.optString("message").ifBlank { "Gagal memperbarui order QR (HTTP $code)." },
+                        root?.optString("message")?.takeIf { it.isNotBlank() }
+                            ?: "Gagal memperbarui order QR (HTTP $code).",
                     )
                 }
-                val data = root.optJSONObject("data")
-                    ?: return@withContext MenuOrderAckResult.Failure("Respons server tidak lengkap.")
+                val data =
+                    root?.optJSONObject("data")
+                        ?: return@withContext MenuOrderAckResult.Failure("Respons server tidak lengkap.")
                 MenuOrderAckResult.Success(parseOrder(data))
             } catch (_: IOException) {
                 MenuOrderAckResult.Failure("Server tidak terjangkau.")
-            } catch (e: Exception) {
+            } catch (e: JSONException) {
                 MenuOrderAckResult.Failure(e.message ?: "Gagal memperbarui order QR.")
+            } finally {
+                connection?.disconnect()
             }
         }
 
@@ -185,4 +217,15 @@ object PosMenuOrdersApi {
             items = items,
         )
     }
+
+    private fun parseJsonOrNull(raw: String): JSONObject? =
+        if (raw.isBlank()) {
+            null
+        } else {
+            try {
+                JSONObject(raw)
+            } catch (_: JSONException) {
+                null
+            }
+        }
 }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,6 +20,8 @@ import id.godinov.pos.data.local.ActiveShiftSession
 import id.godinov.pos.data.local.BoundTerminal
 import id.godinov.pos.data.network.MasterDataSnapshot
 import id.godinov.pos.ui.components.showPosMessage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Stateful entry point for cashier selection, offline 4-6 digit PIN login, and initial petty cash shift setup. */
 @Composable
@@ -37,6 +40,8 @@ fun CashierLoginRoute(
     val viewModel = remember(owner) { ViewModelProvider(owner)[CashierLoginViewModel::class.java] }
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var toastJob by remember { mutableStateOf<Job?>(null) }
     var showCashierPicker by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(terminal, initialMasterData) {
@@ -50,7 +55,8 @@ fun CashierLoginRoute(
 
     LaunchedEffect(initialFeedbackMessage) {
         if (!initialFeedbackMessage.isNullOrBlank()) {
-            snackbarHostState.showPosMessage(initialFeedbackMessage)
+            toastJob?.cancel()
+            toastJob = scope.launch { snackbarHostState.showPosMessage(initialFeedbackMessage) }
             onFeedbackConsumed()
         }
     }
@@ -59,8 +65,14 @@ fun CashierLoginRoute(
         viewModel.events.collect { event ->
             when (event) {
                 is CashierEvent.PersistMasterData -> onPersistMasterData(event.snapshot)
-                is CashierEvent.PersistShift -> onPersistShift(event.shift)
-                is CashierEvent.ShowMessage -> snackbarHostState.showPosMessage(event.message, event.isError)
+                is CashierEvent.PersistShift -> {
+                    toastJob?.cancel()
+                    onPersistShift(event.shift)
+                }
+                is CashierEvent.ShowMessage -> {
+                    toastJob?.cancel()
+                    toastJob = scope.launch { snackbarHostState.showPosMessage(event.message, event.isError) }
+                }
             }
         }
     }

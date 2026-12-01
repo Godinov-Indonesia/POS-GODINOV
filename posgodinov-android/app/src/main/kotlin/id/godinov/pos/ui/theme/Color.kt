@@ -49,6 +49,8 @@ val OutlineVariantLight = Color(0xFFC3C6D7)
 val PlaceholderLight = Color(0xFF686C7C) // 5.22:1 contrast on #FFFFFF (WCAG AA)
 val OnlineDotLight = Color(0xFF16A34A)
 val OfflineDotLight = Color(0xFFDC2626)
+val WarningContainerLight = Color(0xFFFEF08A)
+val OnWarningContainerLight = Color(0xFF1C1917)
 
 val InverseSurfaceLight = Color(0xFF2D3133)
 val InverseOnSurfaceLight = Color(0xFFEFF1F3)
@@ -93,6 +95,8 @@ val OutlineVariantDark = Color(0xFF434655)
 val PlaceholderDark = Color(0xFF9AA0B0)
 val OnlineDotDark = Color(0xFF4ADE80)
 val OfflineDotDark = Color(0xFFF87171)
+val WarningContainerDark = Color(0xFFFACC15)
+val OnWarningContainerDark = Color(0xFF1C1917)
 
 val GodinovLightColorScheme =
     lightColorScheme(
@@ -176,6 +180,8 @@ data class GodinovExtendedColors(
     val placeholder: Color,
     val onlineDot: Color,
     val offlineDot: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color,
 )
 
 val LocalGodinovColors =
@@ -187,5 +193,7 @@ val LocalGodinovColors =
             placeholder = PlaceholderLight,
             onlineDot = OnlineDotLight,
             offlineDot = OfflineDotLight,
+            warningContainer = WarningContainerLight,
+            onWarningContainer = OnWarningContainerLight,
         )
     }

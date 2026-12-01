@@ -1,20 +1,25 @@
 package id.godinov.pos.ui.dashboard
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.LocalActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import id.godinov.pos.data.local.ActiveShiftSession
 import id.godinov.pos.data.local.BoundTerminal
 import id.godinov.pos.ui.components.showPosMessage
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -35,6 +40,18 @@ fun DashboardRoute(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var toastJob by remember { mutableStateOf<Job?>(null) }
+
+    val receiptLogoBitmap =
+        remember(uiState.receiptLogoPath, uiState.receiptConfig.logoUrl, uiState.receiptLogoVersion) {
+            uiState.receiptLogoPath?.let { path ->
+                try {
+                    BitmapFactory.decodeFile(path)?.asImageBitmap()
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }
+        }
 
     LaunchedEffect(terminal, activeShift) {
         viewModel.initialize(context, terminal, activeShift)
@@ -43,9 +60,16 @@ fun DashboardRoute(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is DashboardEvent.ShowMessage -> snackbarHostState.showPosMessage(event.message, event.isError)
-                DashboardEvent.ShiftClosed -> onCloseShift()
+                is DashboardEvent.ShowMessage -> {
+                    toastJob?.cancel()
+                    toastJob = scope.launch { snackbarHostState.showPosMessage(event.message, event.isError) }
+                }
+                DashboardEvent.ShiftClosed -> {
+                    toastJob?.cancel()
+                    onCloseShift()
+                }
                 DashboardEvent.KioskExitGranted -> {
+                    toastJob?.cancel()
                     activity.let { act ->
                         runCatching { act.stopLockTask() }
                         act.finishAffinity()
@@ -88,8 +112,15 @@ fun DashboardRoute(
         onConfirmCheckout = viewModel::onConfirmCheckout,
         onDismissCheckout = viewModel::onDismissPaymentSheet,
         onCloseShift = viewModel::onOpenCloseShiftSheet,
-        onConfirmCloseShift = viewModel::onConfirmCloseShift,
-        onDismissCloseShift = viewModel::onDismissCloseShiftSheet,
+        onDismissCloseShiftPreCheck = viewModel::onDismissCloseShiftPreCheck,
+        onProceedFromPreCheckToCloseShift = viewModel::onProceedFromPreCheckToCloseShift,
+        onCloseShiftCashChange = viewModel::onCloseShiftCashChange,
+        onCloseShiftEdcChange = viewModel::onCloseShiftEdcChange,
+        onCloseShiftQrisChange = viewModel::onCloseShiftQrisChange,
+        onSubmitCloseShiftLocked = viewModel::onSubmitCloseShiftLocked,
+        onBackFromCloseShiftPage = viewModel::onBackFromCloseShiftPage,
+        onFinishCloseShiftToLogin = viewModel::onFinishCloseShiftToLogin,
+        onDismissThreeDayShiftWarning = viewModel::onDismissThreeDayShiftWarning,
         onOpenSettings = viewModel::onOpenSettingsSheet,
         onDismissSettings = viewModel::onDismissSettingsSheet,
         onSavePrinterConfig = viewModel::onSavePrinterConfig,
@@ -106,8 +137,8 @@ fun DashboardRoute(
         onOpenHistory = viewModel::onOpenHistorySheet,
         onDismissHistory = viewModel::onDismissHistorySheet,
         onLookupTxByCode = viewModel::onLookupTransactionByCode,
+        onSelectHistoryTransaction = viewModel::onSelectHistoryTransaction,
         onPrintOrReprintLocal = viewModel::onPrintOrReprintLocal,
-        onVoidLocalTx = viewModel::onRequestVoidLocalTransaction,
         onStartReturnLocal = viewModel::onStartReturnLocal,
         onStartReturnServer = viewModel::onStartReturnServer,
         onConfirmReturn = viewModel::onSubmitReturn,
@@ -133,6 +164,7 @@ fun DashboardRoute(
         onLoadPayAtCounterMenuOrder = viewModel::onLoadPayAtCounterMenuOrder,
         onCancelMenuQrOrder = viewModel::onCancelMenuQrOrder,
         onDismissMenuQrOrders = viewModel::onDismissMenuQrSheet,
+        receiptLogoBitmap = receiptLogoBitmap,
         modifier = modifier,
     )
 }

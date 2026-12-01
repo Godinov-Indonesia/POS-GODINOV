@@ -1,6 +1,7 @@
 package id.godinov.pos.ui.dashboard
 
 import id.godinov.pos.data.local.CartLineItem
+import id.godinov.pos.data.local.normalizePrefix
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,10 +48,20 @@ internal fun formatIso8601Utc(epochMs: Long): String {
     return sdf.format(Date(epochMs))
 }
 
-internal fun generateReceiptShortCode(txId: String, nowMs: Long): String {
-    val tail = txId.replace("-", "").takeLast(4).uppercase(Locale.US)
-    val sdf = SimpleDateFormat("HHmm", Locale.getDefault())
-    return "GNV-${sdf.format(Date(nowMs))}-$tail"
+internal fun generateReceiptShortCode(
+    transactionId: String,
+    nowMs: Long,
+    prefix: String = "GNV",
+): String {
+    val hexTail =
+        transactionId
+            .replace("-", "")
+            .filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+            .takeLast(4)
+            .uppercase(Locale.US)
+            .padStart(4, '0')
+    val dateStamp = SimpleDateFormat("yyMMdd", Locale.US).format(Date(nowMs))
+    return "${normalizePrefix(prefix)}-$dateStamp-$hexTail"
 }
 
 internal fun buildShiftOpenPayloadJson(

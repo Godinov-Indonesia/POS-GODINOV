@@ -37,11 +37,36 @@ import id.godinov.pos.ui.icons.PosIcons
 import id.godinov.pos.ui.icons.Stars
 
 @Composable
-internal fun CheckoutTopActionBar(
+internal fun CheckoutBackButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = colorScheme.surfaceContainer,
+        shadowElevation = 1.dp,
+        modifier = modifier.height(44.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) {
+            Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Kasir", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
+            Text("Kembali ke Kasir", style = MaterialTheme.typography.titleSmall, color = colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+internal fun CheckoutMethodHeaderRow(
     isSplitMode: Boolean,
     canToggleSplit: Boolean,
     isProcessing: Boolean,
-    onBack: () -> Unit,
     onToggleSplit: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -50,24 +75,11 @@ internal fun CheckoutTopActionBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Surface(
-            onClick = onBack,
-            enabled = !isProcessing,
-            shape = RoundedCornerShape(50),
-            color = colorScheme.surfaceContainer,
-            shadowElevation = 1.dp,
-            modifier = Modifier.height(48.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Kasir", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
-                Text("Kembali ke Kasir", style = MaterialTheme.typography.titleSmall, color = colorScheme.onSurface)
-            }
-        }
-
+        Text(
+            text = if (isSplitMode) "SPLIT PEMBAYARAN" else "METODE PEMBAYARAN",
+            style = MaterialTheme.typography.labelMedium,
+            color = colorScheme.onSurfaceVariant,
+        )
         if (canToggleSplit) {
             FilterChip(
                 selected = isSplitMode,
@@ -213,7 +225,6 @@ internal fun PaymentMethodSelector(
     isWide: Boolean,
     onSelectMethod: (String) -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val options =
         listOf(
             PaymentMethodOption("CASH", "Tunai (Cash)", PosIcons.Payments),
@@ -224,7 +235,6 @@ internal fun PaymentMethodSelector(
     val activeCode = if (selectedMethod == "CREDIT") "DEBIT" else selectedMethod
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        Text("METODE PEMBAYARAN", style = MaterialTheme.typography.labelMedium, color = colorScheme.onSurfaceVariant)
         if (isWide) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 options.forEach { opt ->

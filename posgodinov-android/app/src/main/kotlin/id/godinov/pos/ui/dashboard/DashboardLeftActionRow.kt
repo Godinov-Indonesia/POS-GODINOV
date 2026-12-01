@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,18 +31,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.godinov.pos.ui.icons.MoreHoriz
 import id.godinov.pos.ui.icons.PosIcons
 
 @Composable
 internal fun DashboardLeftActionRow(
     heldOrdersCount: Int,
     menuQrOrdersCount: Int = 0,
+    isMoreMenuOpen: Boolean = false,
     onOpenMenuPending: () -> Unit,
-    onOpenMenuQrOrders: () -> Unit = {},
     onVoid: () -> Unit,
     onWaste: () -> Unit,
     onOpenHistory: () -> Unit,
     onCloseShift: () -> Unit,
+    onToggleMoreMenu: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -65,18 +69,6 @@ internal fun DashboardLeftActionRow(
             iconTint = colorScheme.primary,
             badgeCount = heldOrdersCount,
             onClick = runAction(onOpenMenuPending),
-            modifier = Modifier.weight(1f),
-        )
-
-        QuickActionButton(
-            title = "Order QR",
-            icon = PosIcons.QrCode2,
-            iconBg = colorScheme.errorContainer.copy(alpha = 0.35f),
-            iconTint = colorScheme.error,
-            badgeCount = menuQrOrdersCount,
-            badgeColor = colorScheme.error,
-            badgeTextColor = colorScheme.onError,
-            onClick = runAction(onOpenMenuQrOrders),
             modifier = Modifier.weight(1f),
         )
 
@@ -119,6 +111,120 @@ internal fun DashboardLeftActionRow(
             onClick = runAction(onCloseShift),
             modifier = Modifier.weight(1f),
         )
+
+        QuickActionButton(
+            title = "Lainnya",
+            icon = PosIcons.MoreHoriz,
+            iconBg = if (isMoreMenuOpen) colorScheme.primary.copy(alpha = 0.16f) else colorScheme.primaryContainer.copy(alpha = 0.2f),
+            iconTint = colorScheme.primary,
+            badgeCount = menuQrOrdersCount,
+            badgeColor = colorScheme.error,
+            badgeTextColor = colorScheme.onError,
+            highlighted = isMoreMenuOpen,
+            onClick = runAction(onToggleMoreMenu),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+internal fun DashboardMoreActionMenu(
+    menuQrOrdersCount: Int,
+    appliedPromoCode: String?,
+    onOpenMenuQrOrders: () -> Unit,
+    onOpenVoucherSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        shadowElevation = 8.dp,
+        modifier = modifier.width(248.dp),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(10.dp),
+        ) {
+            MoreMenuRow(
+                title = "Order QR",
+                subtitle = "Antrean pesanan meja",
+                icon = PosIcons.QrCode2,
+                iconBg = colorScheme.errorContainer.copy(alpha = 0.4f),
+                iconTint = colorScheme.error,
+                badgeCount = menuQrOrdersCount,
+                onClick = onOpenMenuQrOrders,
+            )
+            MoreMenuRow(
+                title = "Input Voucher",
+                subtitle = if (!appliedPromoCode.isNullOrBlank()) "Aktif: $appliedPromoCode" else "Masukkan kode promo",
+                icon = PosIcons.Percent,
+                iconBg = colorScheme.primary.copy(alpha = 0.12f),
+                iconTint = colorScheme.primary,
+                badgeCount = 0,
+                onClick = onOpenVoucherSheet,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoreMenuRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
+    badgeCount: Int,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(36.dp).clip(MaterialTheme.shapes.small).background(iconBg),
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (badgeCount > 0) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(22.dp).clip(CircleShape).background(colorScheme.error),
+                ) {
+                    Text(
+                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, color = colorScheme.onError, fontSize = 10.sp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -133,14 +239,15 @@ private fun QuickActionButton(
     modifier: Modifier = Modifier,
     badgeColor: Color = MaterialTheme.colorScheme.primary,
     badgeTextColor: Color = MaterialTheme.colorScheme.onPrimary,
+    highlighted: Boolean = false,
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        color = colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, colorScheme.surfaceContainerHigh.copy(alpha = 0.8f)),
+        color = if (highlighted) colorScheme.primaryContainer.copy(alpha = 0.14f) else colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, if (highlighted) colorScheme.primary else colorScheme.surfaceContainerHigh.copy(alpha = 0.8f)),
         shadowElevation = 2.dp,
         modifier = modifier.height(76.dp),
     ) {

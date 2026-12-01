@@ -13,21 +13,36 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import id.godinov.pos.data.local.ActiveCartState
@@ -43,12 +58,16 @@ import id.godinov.pos.data.network.LookupTransactionDetail
 import id.godinov.pos.data.network.MenuOrderDto
 import id.godinov.pos.ui.components.PosSnackbarHost
 import id.godinov.pos.ui.components.SupervisorPinSheet
+import id.godinov.pos.ui.icons.PosIcons
 import id.godinov.pos.ui.theme.GodinovPosTheme
+import id.godinov.pos.ui.theme.LocalGodinovColors
 
 private enum class DashboardPage {
     REGISTER,
     CHECKOUT,
     PENDING,
+    HISTORY,
+    CLOSE_SHIFT,
     SETTINGS,
 }
 
@@ -86,8 +105,15 @@ fun DashboardScreen(
     onConfirmCheckout: (List<CheckoutTenderLine>) -> Unit,
     onDismissCheckout: () -> Unit,
     onCloseShift: () -> Unit,
-    onConfirmCloseShift: (declaredCash: Long, declaredEdc: Long, declaredQris: Long) -> Unit = { _, _, _ -> },
-    onDismissCloseShift: () -> Unit = {},
+    onDismissCloseShiftPreCheck: () -> Unit = {},
+    onProceedFromPreCheckToCloseShift: () -> Unit = {},
+    onCloseShiftCashChange: (String) -> Unit = {},
+    onCloseShiftEdcChange: (String) -> Unit = {},
+    onCloseShiftQrisChange: (String) -> Unit = {},
+    onSubmitCloseShiftLocked: () -> Unit = {},
+    onBackFromCloseShiftPage: () -> Unit = {},
+    onFinishCloseShiftToLogin: () -> Unit = {},
+    onDismissThreeDayShiftWarning: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onDismissSettings: () -> Unit = {},
     onSavePrinterConfig: (id.godinov.pos.data.local.SavedPrinterConfig) -> Unit = {},
@@ -104,8 +130,8 @@ fun DashboardScreen(
     onOpenHistory: () -> Unit = {},
     onDismissHistory: () -> Unit = {},
     onLookupTxByCode: (String) -> Unit = {},
+    onSelectHistoryTransaction: (LocalTransactionEntity) -> Unit = {},
     onPrintOrReprintLocal: (LocalTransactionEntity) -> Unit = {},
-    onVoidLocalTx: (LocalTransactionEntity) -> Unit = {},
     onStartReturnLocal: (LocalTransactionEntity) -> Unit = {},
     onStartReturnServer: (LookupTransactionDetail) -> Unit = {},
     onConfirmReturn: (String, String, String, String, List<ReturnSubmitItem>) -> Unit = { _, _, _, _, _ -> },
@@ -131,286 +157,292 @@ fun DashboardScreen(
     onLoadPayAtCounterMenuOrder: (MenuOrderDto) -> Unit = {},
     onCancelMenuQrOrder: (MenuOrderDto) -> Unit = {},
     onDismissMenuQrOrders: () -> Unit = {},
+    receiptLogoBitmap: ImageBitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    var isMoreMenuOpen by remember { mutableStateOf(false) }
+    var isVoucherSheetOpen by remember { mutableStateOf(false) }
 
-    Scaffold(
-        snackbarHost = { PosSnackbarHost(hostState = snackbarHostState) },
-        modifier = modifier.fillMaxSize(),
-    ) { innerPadding ->
-        val activePage =
-            when {
-                uiState.isPaymentSheetOpen -> DashboardPage.CHECKOUT
-                uiState.isHeldListSheetOpen -> DashboardPage.PENDING
-                uiState.isSettingsSheetOpen -> DashboardPage.SETTINGS
-                else -> DashboardPage.REGISTER
-            }
+    val activePage =
+        when {
+            uiState.isCloseShiftPageOpen -> DashboardPage.CLOSE_SHIFT
+            uiState.isPaymentSheetOpen -> DashboardPage.CHECKOUT
+            uiState.isHeldListSheetOpen -> DashboardPage.PENDING
+            uiState.isHistorySheetOpen -> DashboardPage.HISTORY
+            uiState.isSettingsSheetOpen -> DashboardPage.SETTINGS
+            else -> DashboardPage.REGISTER
+        }
 
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .imePadding(),
-        ) {
-            AnimatedContent(
-                targetState = activePage,
-                transitionSpec = {
-                    if (targetState != DashboardPage.REGISTER) {
-                        (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(180)))
-                    } else {
-                        (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(180)))
-                    }.using(SizeTransform(clip = false))
-                },
-                label = "dashboardPageSlide",
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                when (page) {
-                    DashboardPage.CHECKOUT -> {
-                        CheckoutScreen(
-                            uiState = uiState,
-                            onConfirmPayment = onConfirmCheckout,
-                            onDismiss = onDismissCheckout,
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(colorScheme.background)
+                .imePadding(),
+    ) {
+        AnimatedContent(
+            targetState = activePage,
+            transitionSpec = {
+                if (targetState != DashboardPage.REGISTER) {
+                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(180)))
+                } else {
+                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(180)))
+                }.using(SizeTransform(clip = false))
+            },
+            label = "dashboardPageSlide",
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            when (page) {
+                DashboardPage.CHECKOUT -> {
+                    CheckoutScreen(
+                        uiState = uiState,
+                        onConfirmPayment = onConfirmCheckout,
+                        onDismiss = onDismissCheckout,
+                        receiptLogoBitmap = receiptLogoBitmap,
+                    )
+                }
+
+                DashboardPage.PENDING -> {
+                    PendingOrdersScreen(
+                        uiState = uiState,
+                        onConfirmHoldOrder = onConfirmHoldOrder,
+                        onResumeHeldOrder = onResumeHeldOrder,
+                        onVoidHeldOrder = onVoidHeldOrder,
+                        onDismiss = onDismissHeldOrders,
+                    )
+                }
+
+                DashboardPage.HISTORY -> {
+                    TransactionHistoryScreen(
+                        historyTransactions = uiState.historyTransactions,
+                        lookupResult = uiState.lookupResult,
+                        isLookingUp = uiState.isLookingUpTx,
+                        lookupError = uiState.lookupError,
+                        onSearchCode = onLookupTxByCode,
+                        onPrintOrReprintLocal = onPrintOrReprintLocal,
+                        onStartReturnLocal = onStartReturnLocal,
+                        onStartReturnServer = onStartReturnServer,
+                        onDismiss = onDismissHistory,
+                        selectedLocalItems = uiState.selectedHistoryItems,
+                        onSelectLocalTransaction = onSelectHistoryTransaction,
+                        businessName = uiState.businessName,
+                        outletName = uiState.outletName,
+                        outletAddress = uiState.outletAddress,
+                        terminalSerial = uiState.terminal?.serialOutlet.orEmpty(),
+                        shiftLabel = uiState.activeShift?.let { "Shift ${it.staffName}" }.orEmpty(),
+                        receiptConfig = uiState.receiptConfig,
+                        logoBitmap = receiptLogoBitmap,
+                        isPrinting = uiState.isPrintingReceipt,
+                    )
+                }
+
+                DashboardPage.CLOSE_SHIFT -> {
+                    val shift = uiState.activeShift
+                    if (shift != null) {
+                        CloseShiftScreen(
+                            activeShift = shift,
+                            model = uiState.closeShiftModel,
+                            onCashDigitsChange = onCloseShiftCashChange,
+                            onEdcDigitsChange = onCloseShiftEdcChange,
+                            onQrisDigitsChange = onCloseShiftQrisChange,
+                            onSubmitCloseShift = onSubmitCloseShiftLocked,
+                            onBackToRegister = onBackFromCloseShiftPage,
+                            onFinishToLogin = onFinishCloseShiftToLogin,
+                            blindCloseEnabled = uiState.blindCloseEnabled,
                         )
                     }
+                }
 
-                    DashboardPage.PENDING -> {
-                        PendingOrdersScreen(
-                            uiState = uiState,
-                            onConfirmHoldOrder = onConfirmHoldOrder,
-                            onResumeHeldOrder = onResumeHeldOrder,
-                            onVoidHeldOrder = onVoidHeldOrder,
-                            onDismiss = onDismissHeldOrders,
+                DashboardPage.SETTINGS -> {
+                    SettingsScreen(
+                        printerProfiles = uiState.printerProfiles,
+                        deviceId = uiState.deviceId,
+                        masterDataVersion = uiState.masterDataVersion,
+                        unsyncedOutboxCount = uiState.unsyncedOutboxCount,
+                        isPrinting = uiState.isPrintingReceipt,
+                        isSyncingManual = uiState.isSyncingManual,
+                        onSavePrinterProfiles = onSavePrinterProfiles,
+                        onTestPrintProfile = onTestPrintProfile,
+                        onTestPrintAllEnabled = onTestPrintAllEnabled,
+                        onKickCashDrawer = onKickCashDrawer,
+                        onManualSync = onManualSync,
+                        onAttemptKioskExit = onAttemptKioskExit,
+                        onDismiss = onDismissSettings,
+                    )
+                }
+
+                DashboardPage.REGISTER -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        DashboardHeader(
+                            businessName = uiState.businessName,
+                            outletName = uiState.outletName,
+                            activeShift = uiState.activeShift,
+                            isOnline = uiState.isOnline,
+                            onOpenSettings = onOpenSettings,
                         )
-                    }
-
-                    DashboardPage.SETTINGS -> {
-                        SettingsScreen(
-                            printerProfiles = uiState.printerProfiles,
-                            deviceId = uiState.deviceId,
-                            masterDataVersion = uiState.masterDataVersion,
-                            unsyncedOutboxCount = uiState.unsyncedOutboxCount,
-                            isPrinting = uiState.isPrintingReceipt,
-                            isSyncingManual = uiState.isSyncingManual,
-                            onSavePrinterProfiles = onSavePrinterProfiles,
-                            onTestPrintProfile = onTestPrintProfile,
-                            onTestPrintAllEnabled = onTestPrintAllEnabled,
-                            onKickCashDrawer = onKickCashDrawer,
-                            onManualSync = onManualSync,
-                            onAttemptKioskExit = onAttemptKioskExit,
-                            onDismiss = onDismissSettings,
-                        )
-                    }
-
-                    DashboardPage.REGISTER -> {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            DashboardHeader(
-                                businessName = uiState.businessName,
-                                outletName = uiState.outletName,
-                                activeShift = uiState.activeShift,
-                                isOnline = uiState.isOnline,
-                                onOpenSettings = onOpenSettings,
-                            )
-                            BoxWithConstraints(
-                                modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .background(colorScheme.surface),
-                            ) {
-            val isTabletLandscape = maxWidth >= 720.dp
-
-            if (isTabletLandscape) {
-                // Two-Column Tablet Landscape POS Dashboard
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                ) {
-                    // Left Column (~62%): Search bar, Selected items list (no photos), Action row
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1.6f).fillMaxHeight(),
-                    ) {
-                        DashboardSearchBar(
-                            query = uiState.searchQuery,
-                            searchResults = uiState.searchResults,
-                            isSearching = uiState.isSearching,
-                            onQueryChange = onQueryChange,
-                            onSelectProduct = onSelectSearchResult,
-                            onOpenCatalog = onOpenCatalog,
-                        )
-
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            DashboardCartList(
-                                items = uiState.cart.items,
-                                onIncreaseQuantity = onIncreaseQuantity,
-                                onDecreaseQuantity = onDecreaseQuantity,
-                                onRemoveItem = onRemoveItem,
-                                onOpenCatalog = onOpenCatalog,
-                                registerMode = uiState.registerMode,
-                                isLockedRecall = uiState.cart.isLockedRecall,
-                                wasteItems = uiState.wasteCartItems,
-                                returnItems = uiState.returnItems,
-                                returnShortCode = uiState.returnShortCode,
-                                onIncreaseWasteQty = onIncreaseWasteQty,
-                                onDecreaseWasteQty = onDecreaseWasteQty,
-                                onIncreaseReturnQty = onIncreaseReturnQty,
-                                onDecreaseReturnQty = onDecreaseReturnQty,
-                                onToggleReturnRestock = onToggleReturnRestock,
-                                onExitSpecialMode = onExitSpecialMode,
+                        if (uiState.showThreeDayShiftWarning) {
+                            ThreeDayShiftWarningBanner(
+                                onCloseShift = onCloseShift,
+                                onDismiss = onDismissThreeDayShiftWarning,
                             )
                         }
+                        BoxWithConstraints(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .background(colorScheme.surface),
+                        ) {
+                            val isTabletLandscape = maxWidth >= 720.dp
+                            val renderSearch: @Composable () -> Unit = {
+                                DashboardSearchBar(
+                                    query = uiState.searchQuery,
+                                    searchResults = uiState.searchResults,
+                                    isSearching = uiState.isSearching,
+                                    onQueryChange = onQueryChange,
+                                    onSelectProduct = onSelectSearchResult,
+                                    onOpenCatalog = onOpenCatalog,
+                                )
+                            }
+                            val renderCart: @Composable (Modifier) -> Unit = { cartMod ->
+                                CartWithMorePopover(
+                                    isMoreMenuOpen = isMoreMenuOpen,
+                                    menuQrOrdersCount = uiState.menuQrOrders.size,
+                                    appliedPromoCode = uiState.appliedPromoCode,
+                                    onDismissMoreMenu = { isMoreMenuOpen = false },
+                                    onOpenMenuQrOrders = {
+                                        isMoreMenuOpen = false
+                                        onOpenMenuQrOrders()
+                                    },
+                                    onOpenVoucherSheet = {
+                                        isMoreMenuOpen = false
+                                        isVoucherSheetOpen = true
+                                    },
+                                    modifier = cartMod,
+                                ) {
+                                    DashboardCartList(
+                                        items = uiState.cart.items,
+                                        onIncreaseQuantity = onIncreaseQuantity,
+                                        onDecreaseQuantity = onDecreaseQuantity,
+                                        onRemoveItem = onRemoveItem,
+                                        onOpenCatalog = onOpenCatalog,
+                                        registerMode = uiState.registerMode,
+                                        isLockedRecall = uiState.cart.isLockedRecall,
+                                        wasteItems = uiState.wasteCartItems,
+                                        returnItems = uiState.returnItems,
+                                        returnShortCode = uiState.returnShortCode,
+                                        onIncreaseWasteQty = onIncreaseWasteQty,
+                                        onDecreaseWasteQty = onDecreaseWasteQty,
+                                        onIncreaseReturnQty = onIncreaseReturnQty,
+                                        onDecreaseReturnQty = onDecreaseReturnQty,
+                                        onToggleReturnRestock = onToggleReturnRestock,
+                                        onExitSpecialMode = onExitSpecialMode,
+                                    )
+                                }
+                            }
+                            val renderActions: @Composable () -> Unit = {
+                                DashboardLeftActionRow(
+                                    heldOrdersCount = uiState.heldOrdersCount,
+                                    menuQrOrdersCount = uiState.menuQrOrders.size,
+                                    isMoreMenuOpen = isMoreMenuOpen,
+                                    onOpenMenuPending = { isMoreMenuOpen = false; onOpenHeldOrders() },
+                                    onVoid = { isMoreMenuOpen = false; onVoidOrder() },
+                                    onWaste = { isMoreMenuOpen = false; onWasteOrder() },
+                                    onOpenHistory = { isMoreMenuOpen = false; onOpenHistory() },
+                                    onCloseShift = { isMoreMenuOpen = false; onCloseShift() },
+                                    onToggleMoreMenu = { isMoreMenuOpen = !isMoreMenuOpen },
+                                )
+                            }
+                            val renderRightPane: @Composable (Modifier) -> Unit = { paneMod ->
+                                DashboardRightPane(
+                                    itemCount = uiState.displayItemCount,
+                                    grandTotalRupiah = uiState.displayTotalRupiah,
+                                    subtotalRupiah = uiState.subtotalRupiah,
+                                    discountRupiah = uiState.discountRupiah,
+                                    taxRupiah = uiState.taxRupiah,
+                                    attachedMember = uiState.attachedMember,
+                                    memberInputQuery = uiState.memberInputQuery,
+                                    onMemberQueryChange = onMemberQueryChange,
+                                    onSubmitMember = onSubmitMember,
+                                    onRemoveMember = onRemoveMember,
+                                    onCheckout = { isMoreMenuOpen = false; onOpenCheckout() },
+                                    appliedPromoCode = uiState.appliedPromoCode,
+                                    appliedPromos = uiState.promoEvaluation.appliedPromos,
+                                    onClearPromoCode = onClearPromoCode,
+                                    registerMode = uiState.registerMode,
+                                    wasteReasonCode = uiState.wasteReasonCode,
+                                    onSelectWasteReason = onSelectWasteReason,
+                                    returnRefundMethod = uiState.returnRefundMethod,
+                                    returnReasonCode = uiState.returnReasonCode,
+                                    onSelectReturnMethod = onSelectReturnRefundMethod,
+                                    onSelectReturnReason = onSelectReturnReason,
+                                    onConfirmWasteMode = onConfirmWasteMode,
+                                    onConfirmReturnMode = onConfirmReturnMode,
+                                    modifier = paneMod,
+                                )
+                            }
 
-                        DashboardLeftActionRow(
-                            heldOrdersCount = uiState.heldOrdersCount,
-                            menuQrOrdersCount = uiState.menuQrOrders.size,
-                            onOpenMenuPending = onOpenHeldOrders,
-                            onOpenMenuQrOrders = onOpenMenuQrOrders,
-                            onVoid = onVoidOrder,
-                            onWaste = onWasteOrder,
-                            onOpenHistory = onOpenHistory,
-                            onCloseShift = onCloseShift,
-                        )
+                            if (isTabletLandscape) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.weight(1.6f).fillMaxHeight(),
+                                    ) {
+                                        renderSearch()
+                                        renderCart(Modifier.weight(1f).fillMaxWidth())
+                                        renderActions()
+                                    }
+                                    renderRightPane(Modifier.weight(1.0f).fillMaxHeight())
+                                }
+                            } else {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                                ) {
+                                    renderSearch()
+                                    renderCart(Modifier.weight(1f).fillMaxWidth())
+                                    renderActions()
+                                    renderRightPane(Modifier)
+                                }
+                            }
+                        }
                     }
-
-                    // Right Column (~38%): Grand total, Member card/input, Discounts, CASHOUT
-                    DashboardRightPane(
-                        itemCount = uiState.displayItemCount,
-                        grandTotalRupiah = uiState.displayTotalRupiah,
-                        subtotalRupiah = uiState.subtotalRupiah,
-                        discountRupiah = uiState.discountRupiah,
-                        taxRupiah = uiState.taxRupiah,
-                        attachedMember = uiState.attachedMember,
-                        memberInputQuery = uiState.memberInputQuery,
-                        onMemberQueryChange = onMemberQueryChange,
-                        onSubmitMember = onSubmitMember,
-                        onRemoveMember = onRemoveMember,
-                        onCheckout = onOpenCheckout,
-                        promoCodeInput = uiState.enteredPromoCode,
-                        appliedPromoCode = uiState.appliedPromoCode,
-                        appliedPromos = uiState.promoEvaluation.appliedPromos,
-                        promoCodeError = uiState.promoEvaluation.codeError,
-                        onPromoCodeChange = onPromoCodeChange,
-                        onApplyPromoCode = onApplyPromoCode,
-                        onClearPromoCode = onClearPromoCode,
-                        registerMode = uiState.registerMode,
-                        wasteReasonCode = uiState.wasteReasonCode,
-                        onSelectWasteReason = onSelectWasteReason,
-                        returnRefundMethod = uiState.returnRefundMethod,
-                        returnReasonCode = uiState.returnReasonCode,
-                        onSelectReturnMethod = onSelectReturnRefundMethod,
-                        onSelectReturnReason = onSelectReturnReason,
-                        onConfirmWasteMode = onConfirmWasteMode,
-                        onConfirmReturnMode = onConfirmReturnMode,
-                        modifier = Modifier.weight(1.0f).fillMaxHeight(),
-                    )
                 }
-            } else {
-                // Compact Phone Portrait POS Layout
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize().padding(12.dp),
-                ) {
-                    DashboardSearchBar(
-                        query = uiState.searchQuery,
-                        searchResults = uiState.searchResults,
-                        isSearching = uiState.isSearching,
-                        onQueryChange = onQueryChange,
-                        onSelectProduct = onSelectSearchResult,
-                        onOpenCatalog = onOpenCatalog,
-                    )
-
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        DashboardCartList(
-                            items = uiState.cart.items,
-                            onIncreaseQuantity = onIncreaseQuantity,
-                            onDecreaseQuantity = onDecreaseQuantity,
-                            onRemoveItem = onRemoveItem,
-                            onOpenCatalog = onOpenCatalog,
-                            registerMode = uiState.registerMode,
-                            isLockedRecall = uiState.cart.isLockedRecall,
-                            wasteItems = uiState.wasteCartItems,
-                            returnItems = uiState.returnItems,
-                            returnShortCode = uiState.returnShortCode,
-                            onIncreaseWasteQty = onIncreaseWasteQty,
-                            onDecreaseWasteQty = onDecreaseWasteQty,
-                            onIncreaseReturnQty = onIncreaseReturnQty,
-                            onDecreaseReturnQty = onDecreaseReturnQty,
-                            onToggleReturnRestock = onToggleReturnRestock,
-                            onExitSpecialMode = onExitSpecialMode,
-                        )
-                    }
-
-                    DashboardLeftActionRow(
-                        heldOrdersCount = uiState.heldOrdersCount,
-                        menuQrOrdersCount = uiState.menuQrOrders.size,
-                        onOpenMenuPending = onOpenHeldOrders,
-                        onOpenMenuQrOrders = onOpenMenuQrOrders,
-                        onVoid = onVoidOrder,
-                        onWaste = onWasteOrder,
-                        onOpenHistory = onOpenHistory,
-                        onCloseShift = onCloseShift,
-                    )
-
-                    DashboardRightPane(
-                        itemCount = uiState.displayItemCount,
-                        grandTotalRupiah = uiState.displayTotalRupiah,
-                        subtotalRupiah = uiState.subtotalRupiah,
-                        discountRupiah = uiState.discountRupiah,
-                        taxRupiah = uiState.taxRupiah,
-                        attachedMember = uiState.attachedMember,
-                        memberInputQuery = uiState.memberInputQuery,
-                        onMemberQueryChange = onMemberQueryChange,
-                        onSubmitMember = onSubmitMember,
-                        onRemoveMember = onRemoveMember,
-                        onCheckout = onOpenCheckout,
-                        promoCodeInput = uiState.enteredPromoCode,
-                        appliedPromoCode = uiState.appliedPromoCode,
-                        appliedPromos = uiState.promoEvaluation.appliedPromos,
-                        promoCodeError = uiState.promoEvaluation.codeError,
-                        onPromoCodeChange = onPromoCodeChange,
-                        onApplyPromoCode = onApplyPromoCode,
-                        onClearPromoCode = onClearPromoCode,
-                        registerMode = uiState.registerMode,
-                        wasteReasonCode = uiState.wasteReasonCode,
-                        onSelectWasteReason = onSelectWasteReason,
-                        returnRefundMethod = uiState.returnRefundMethod,
-                        returnReasonCode = uiState.returnReasonCode,
-                        onSelectReturnMethod = onSelectReturnRefundMethod,
-                        onSelectReturnReason = onSelectReturnReason,
-                        onConfirmWasteMode = onConfirmWasteMode,
-                        onConfirmReturnMode = onConfirmReturnMode,
-                    )
-                }
-            }
-                    }
-                }
-            }
-                }
-            }
-
-            // Full-screen In-Window Catalog Overlay (keeps immersive fullscreen active without exposing system bars)
-            AnimatedVisibility(
-                visible = uiState.isCatalogOpen,
-                enter = slideInVertically(tween(260)) { it / 6 } + fadeIn(tween(200)),
-                exit = slideOutVertically(tween(200)) { it / 6 } + fadeOut(tween(160)),
-            ) {
-                CatalogViewSheet(
-                    categories = uiState.catalogCategories,
-                    selectedCategoryId = uiState.selectedCategoryId,
-                    products = uiState.catalogProducts,
-                    packages = uiState.promoPackages,
-                    isLoading = uiState.isCatalogLoading,
-                    onSelectCategory = onSelectCatalogCategory,
-                    onSelectProduct = onSelectCatalogProduct,
-                    onSelectPackage = onSelectCatalogPackage,
-                    onDismiss = onCloseCatalog,
-                )
             }
         }
+
+        // Full-screen In-Window Catalog Overlay (keeps immersive fullscreen active without exposing system bars)
+        AnimatedVisibility(
+            visible = uiState.isCatalogOpen,
+            enter = slideInVertically(tween(260)) { it / 6 } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(200)) { it / 6 } + fadeOut(tween(160)),
+        ) {
+            CatalogViewSheet(
+                categories = uiState.catalogCategories,
+                selectedCategoryId = uiState.selectedCategoryId,
+                products = uiState.catalogProducts,
+                packages = uiState.promoPackages,
+                isLoading = uiState.isCatalogLoading,
+                onSelectCategory = onSelectCatalogCategory,
+                onSelectProduct = onSelectCatalogProduct,
+                onSelectPackage = onSelectCatalogPackage,
+                onDismiss = onCloseCatalog,
+            )
+        }
+
+        PosSnackbarHost(
+            hostState = snackbarHostState,
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp),
+        )
     }
 
     // Void Reason Sheet
@@ -435,19 +467,16 @@ fun DashboardScreen(
         )
     }
 
-    // History, Lookup & Return Sheet
-    if (uiState.isHistorySheetOpen) {
-        TransactionHistorySheet(
-            historyTransactions = uiState.historyTransactions,
-            lookupResult = uiState.lookupResult,
-            isLookingUp = uiState.isLookingUpTx,
-            lookupError = uiState.lookupError,
-            onSearchCode = onLookupTxByCode,
-            onPrintOrReprintLocal = onPrintOrReprintLocal,
-            onVoidLocal = onVoidLocalTx,
-            onStartReturnLocal = onStartReturnLocal,
-            onStartReturnServer = onStartReturnServer,
-            onDismiss = onDismissHistory,
+    if (isVoucherSheetOpen) {
+        PromoVoucherSheet(
+            itemCount = uiState.displayItemCount,
+            promoCodeInput = uiState.enteredPromoCode,
+            appliedPromoCode = uiState.appliedPromoCode,
+            promoCodeError = uiState.promoEvaluation.codeError,
+            onPromoCodeChange = onPromoCodeChange,
+            onApplyPromoCode = onApplyPromoCode,
+            onClearPromoCode = onClearPromoCode,
+            onDismiss = { isVoucherSheetOpen = false },
         )
     }
 
@@ -493,17 +522,120 @@ fun DashboardScreen(
         )
     }
 
-    // Blind Close Shift Sheet
-    val shiftForClose = uiState.activeShift
-    if (uiState.isCloseShiftSheetOpen && shiftForClose != null) {
-        BlindCloseShiftSheet(
-            activeShift = shiftForClose,
-            blindCloseEnabled = uiState.blindCloseEnabled,
-            hasPendingCartItems = uiState.cart.items.isNotEmpty(),
-            isClosing = uiState.isClosingShift,
-            onConfirmClose = onConfirmCloseShift,
-            onDismiss = onDismissCloseShift,
+    // Close Shift Pre-Check Dialog
+    val preCheck = uiState.closeShiftPreCheck
+    if (uiState.isCloseShiftPreCheckOpen && preCheck != null) {
+        CloseShiftPreCheckDialog(
+            state = preCheck,
+            onResolveSpecialMode = onDismissCloseShiftPreCheck,
+            onOpenPendingOrders = {
+                onDismissCloseShiftPreCheck()
+                onOpenHeldOrders()
+            },
+            onOpenQrOrders = {
+                onDismissCloseShiftPreCheck()
+                onOpenMenuQrOrders()
+            },
+            onProceedToCloseShift = onProceedFromPreCheckToCloseShift,
+            onDismiss = onDismissCloseShiftPreCheck,
         )
+    }
+}
+
+@Composable
+private fun ThreeDayShiftWarningBanner(
+    onCloseShift: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val extendedColors = LocalGodinovColors.current
+    Surface(
+        color = extendedColors.warningContainer,
+        contentColor = extendedColors.onWarningContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            Icon(
+                imageVector = PosIcons.Warning,
+                contentDescription = null,
+                tint = extendedColors.onWarningContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = "Shift sudah berjalan lebih dari 3 hari dan belum ditutup. Anda dapat menutup shift kapan saja jika pekerjaan selesai.",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = extendedColors.onWarningContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onCloseShift,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = "Tutup Shift",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = extendedColors.onWarningContainer,
+                    maxLines = 1,
+                )
+            }
+            TextButton(
+                onClick = onDismiss,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = "Tutup",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = extendedColors.onWarningContainer,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartWithMorePopover(
+    isMoreMenuOpen: Boolean,
+    menuQrOrdersCount: Int,
+    appliedPromoCode: String?,
+    onDismissMoreMenu: () -> Unit,
+    onOpenMenuQrOrders: () -> Unit,
+    onOpenVoucherSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+    cartContent: @Composable () -> Unit,
+) {
+    Box(modifier = modifier) {
+        cartContent()
+        if (isMoreMenuOpen) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                            onClick = onDismissMoreMenu,
+                        ),
+            )
+        }
+        AnimatedVisibility(
+            visible = isMoreMenuOpen,
+            enter = slideInVertically(tween(180)) { it / 2 } + fadeIn(tween(150)),
+            exit = slideOutVertically(tween(140)) { it / 2 } + fadeOut(tween(120)),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 4.dp),
+        ) {
+            DashboardMoreActionMenu(
+                menuQrOrdersCount = menuQrOrdersCount,
+                appliedPromoCode = appliedPromoCode,
+                onOpenMenuQrOrders = onOpenMenuQrOrders,
+                onOpenVoucherSheet = onOpenVoucherSheet,
+            )
+        }
     }
 }
 

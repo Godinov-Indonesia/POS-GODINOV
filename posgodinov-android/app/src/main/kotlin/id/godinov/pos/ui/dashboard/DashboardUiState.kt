@@ -7,8 +7,10 @@ import id.godinov.pos.data.local.CartDraftWithItems
 import id.godinov.pos.data.local.CartLineItem
 import id.godinov.pos.data.local.CategoryEntity
 import id.godinov.pos.data.local.LocalTransactionEntity
+import id.godinov.pos.data.local.LocalTransactionItemEntity
 import id.godinov.pos.data.local.ProductEntity
 import id.godinov.pos.data.local.PromoPackageEntity
+import id.godinov.pos.data.local.ReceiptConfigState
 import id.godinov.pos.data.local.SavedPrinterConfig
 import id.godinov.pos.data.local.SavedPrinterProfile
 import id.godinov.pos.data.local.StaffEntity
@@ -92,14 +94,6 @@ sealed interface PendingVoidTarget {
                 "${item.productName}: ${item.quantity} -> $qtyAfter item."
             }
     }
-
-    data class UnprintedTransaction(
-        val tx: LocalTransactionEntity,
-        override val requiresSupervisor: Boolean,
-    ) : PendingVoidTarget {
-        override val title: String = "Void Transaksi ${tx.shortCode}"
-        override val description: String = "Transaksi belum tercetak akan dibatalkan dan dicatat ke log Void."
-    }
 }
 
 sealed interface PendingSupervisorAuth {
@@ -148,7 +142,13 @@ data class DashboardUiState(
     val terminal: BoundTerminal? = null,
     val businessName: String = "",
     val outletName: String = "",
+    val outletAddress: String = "",
+    val receiptConfig: ReceiptConfigState = ReceiptConfigState(),
+    val receiptLogoPath: String? = null,
+    val receiptLogoVersion: Long = 0L,
     val activeShift: ActiveShiftSession? = null,
+    val isShiftOverThreeDays: Boolean = false,
+    val isThreeDayWarningDismissed: Boolean = false,
     val deviceId: String = "",
     val printerConfig: SavedPrinterConfig = SavedPrinterConfig(),
     val printerProfiles: List<SavedPrinterProfile> = emptyList(),
@@ -182,6 +182,8 @@ data class DashboardUiState(
     val searchResults: List<ProductEntity> = emptyList(),
     val isSearching: Boolean = false,
     val cart: ActiveCartState = ActiveCartState(),
+    val pendingTransactionId: String? = null,
+    val pendingShortCode: String = "",
     val heldOrdersCount: Int = 0,
     val heldOrders: List<CartDraftWithItems> = emptyList(),
     val menuQrOrders: List<MenuOrderDto> = emptyList(),
@@ -199,6 +201,7 @@ data class DashboardUiState(
     val isWasteSheetOpen: Boolean = false,
     val isHistorySheetOpen: Boolean = false,
     val historyTransactions: List<LocalTransactionEntity> = emptyList(),
+    val selectedHistoryItems: List<LocalTransactionItemEntity> = emptyList(),
     val lookupResult: LookupTransactionDetail? = null,
     val isLookingUpTx: Boolean = false,
     val lookupError: String? = null,
@@ -210,8 +213,10 @@ data class DashboardUiState(
     val isHeldListSheetOpen: Boolean = false,
     val isPaymentSheetOpen: Boolean = false,
     val isProcessingPayment: Boolean = false,
-    val isCloseShiftSheetOpen: Boolean = false,
-    val isClosingShift: Boolean = false,
+    val isCloseShiftPreCheckOpen: Boolean = false,
+    val closeShiftPreCheck: CloseShiftPreCheckState? = null,
+    val isCloseShiftPageOpen: Boolean = false,
+    val closeShiftModel: CloseShiftUiModel = CloseShiftUiModel(),
     val isSettingsSheetOpen: Boolean = false,
     val isPrintingReceipt: Boolean = false,
     val isSyncingManual: Boolean = false,
@@ -270,4 +275,7 @@ data class DashboardUiState(
 
     val qtyDecreasesRemaining: Int
         get() = (maxQtyDecreaseBeforeVoid - cart.qtyDecreaseCount).coerceAtLeast(0)
+
+    val showThreeDayShiftWarning: Boolean
+        get() = !isThreeDayWarningDismissed && isShiftOverThreeDays && activeShift != null
 }

@@ -29,20 +29,20 @@ import id.godinov.pos.ui.icons.MonetizationOn
 import id.godinov.pos.ui.icons.PosIcons
 
 internal fun computeFastCashNominals(totalRupiah: Long): List<Long> {
-    if (totalRupiah <= 0L) return listOf(0L, 10_000L, 50_000L, 100_000L)
-    val candidates = linkedSetOf(totalRupiah)
+    if (totalRupiah <= 0L) return listOf(10_000L, 50_000L, 100_000L, 0L)
+    val higherBills = linkedSetOf<Long>()
     val step10k = ((totalRupiah / 10_000L) + 1L) * 10_000L
     val step50k = ((totalRupiah / 50_000L) + 1L) * 50_000L
     val step100k = ((totalRupiah / 100_000L) + 1L) * 100_000L
     val bills = listOf(step10k, step50k, step100k, 100_000L, 200_000L, 300_000L, 500_000L, 1_000_000L)
     for (bill in bills) {
-        if (bill > totalRupiah) candidates.add(bill)
-        if (candidates.size == 4) break
+        if (bill > totalRupiah) higherBills.add(bill)
+        if (higherBills.size == 3) break
     }
-    while (candidates.size < 4) {
-        candidates.add(candidates.last() + 100_000L)
+    while (higherBills.size < 3) {
+        higherBills.add((higherBills.lastOrNull() ?: totalRupiah) + 100_000L)
     }
-    return candidates.toList()
+    return higherBills.toList() + totalRupiah
 }
 
 @Composable
@@ -64,9 +64,10 @@ internal fun FastCashShortcutsSection(
         if (isWide) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 nominals.forEachIndexed { idx, nominal ->
+                    val isExact = idx == nominals.lastIndex
                     FastCashChip(
-                        label = if (idx == 0) "Uang Pas (${formatRupiahNumber(nominal)})" else "Rp ${formatRupiahNumber(nominal)}",
-                        isExact = idx == 0,
+                        label = if (isExact) "Uang Pas (${formatRupiahNumber(nominal)})" else "Rp ${formatRupiahNumber(nominal)}",
+                        isExact = isExact,
                         selected = currentCashRupiah == nominal,
                         onClick = { onSelectNominal(nominal) },
                         modifier = Modifier.weight(1f),
@@ -78,7 +79,7 @@ internal fun FastCashShortcutsSection(
                 nominals.chunked(2).forEachIndexed { rowIdx, pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         pair.forEachIndexed { colIdx, nominal ->
-                            val isExact = rowIdx == 0 && colIdx == 0
+                            val isExact = (rowIdx * 2 + colIdx) == nominals.lastIndex
                             FastCashChip(
                                 label = if (isExact) "Uang Pas (${formatRupiahNumber(nominal)})" else "Rp ${formatRupiahNumber(nominal)}",
                                 isExact = isExact,

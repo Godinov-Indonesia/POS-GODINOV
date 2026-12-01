@@ -2,21 +2,19 @@ package id.godinov.pos.data.local
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import id.godinov.pos.data.crypto.AppStorageCipher
 import id.godinov.pos.data.network.MasterDataSnapshot
 import id.godinov.pos.data.network.PosStaffMember
 import id.godinov.pos.data.network.PosSyncConfig
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-data class BoundTerminal(
-    val deviceToken: String,
-    val serialBusiness: String,
-    val serialOutlet: String,
-)
+data class BoundTerminal(val deviceToken: String, val serialBusiness: String, val serialOutlet: String)
 
 data class ActiveShiftSession(
     val shiftId: String = "",
@@ -27,31 +25,13 @@ data class ActiveShiftSession(
     val openedAtEpochMs: Long,
 )
 
-data class SavedPrinterConfig(
-    val macAddress: String = "",
-    val name: String = "",
-    val paperWidthMm: Int = 58,
-    val autoPrintOnCheckout: Boolean = false,
-)
+data class SavedPrinterConfig(val macAddress: String = "", val name: String = "", val paperWidthMm: Int = 58, val autoPrintOnCheckout: Boolean = false)
 
-object PrinterConnectionType {
-    const val USB = "USB"
-    const val BLUETOOTH = "BLUETOOTH"
-    const val LAN = "LAN"
-    const val WIFI = "WIFI"
-}
+object PrinterConnectionType { const val USB = "USB"; const val BLUETOOTH = "BLUETOOTH"; const val LAN = "LAN"; const val WIFI = "WIFI" }
 
-object PrinterFontDensity {
-    const val STANDARD = "STANDARD"
-    const val COMPACT = "COMPACT"
-    const val LARGE = "LARGE"
-}
+object PrinterFontDensity { const val STANDARD = "STANDARD"; const val COMPACT = "COMPACT"; const val LARGE = "LARGE" }
 
-object PrinterRole {
-    const val CASHIER = "CASHIER"
-    const val KITCHEN = "KITCHEN"
-    const val ALL = "ALL"
-}
+object PrinterRole { const val CASHIER = "CASHIER"; const val KITCHEN = "KITCHEN"; const val ALL = "ALL" }
 
 data class SavedPrinterProfile(
     val id: String,
@@ -76,10 +56,9 @@ data class StoredTerminalState(
 )
 
 /**
- * Persists one-time terminal activation, permanent device binding, shift state, and the wrapped
- * SQLCipher key inside app-private storage (`MODE_PRIVATE`, `allowBackup = false`).
- * Every value is encrypted with `AndroidKeyStore` AES-256-GCM (AAD bound to preference key) and
- * committed synchronously (`commit()`) on [Dispatchers.IO].
+ * Persists one-time terminal activation, device binding, shift state, receipt config, and wrapped
+ * SQLCipher key inside app-private storage (`MODE_PRIVATE`, `allowBackup = false`) using
+ * `AndroidKeyStore` AES-256-GCM encryption and synchronous `.commit()` on [Dispatchers.IO].
  */
 @SuppressLint("ApplySharedPref")
 class TerminalStorage(context: Context) {
@@ -89,196 +68,86 @@ class TerminalStorage(context: Context) {
     suspend fun loadState(): StoredTerminalState =
         withContext(Dispatchers.IO) {
             migrateLegacyPlaintextIfNeeded()
-
             val token = readEncryptedString(KEY_DEVICE_TOKEN)?.takeIf { it.isNotBlank() }
-            val business = readEncryptedString(KEY_SERIAL_BUSINESS).orEmpty()
-            val outlet = readEncryptedString(KEY_SERIAL_OUTLET).orEmpty()
-            val terminal =
-                if (token != null) {
-                    BoundTerminal(deviceToken = token, serialBusiness = business, serialOutlet = outlet)
-                } else {
-                    null
-                }
-
-            val keyActivated = readEncryptedBoolean(KEY_IS_ACTIVATED) || terminal != null
-            val welcomeCompleted = readEncryptedBoolean(KEY_WELCOME_COMPLETED)
-            val activeShift = readActiveShift()
-            val masterData = if (terminal != null) loadMasterSummaryFromRoom() else null
-
+            val terminal = token?.let {
+                BoundTerminal(it, readEncryptedString(KEY_SERIAL_BUSINESS).orEmpty(), readEncryptedString(KEY_SERIAL_OUTLET).orEmpty())
+            }
             StoredTerminalState(
-                isKeyActivated = keyActivated,
+                isKeyActivated = readEncryptedBoolean(KEY_IS_ACTIVATED) || terminal != null,
                 terminal = terminal,
-                isWelcomeCompleted = welcomeCompleted,
-                masterData = masterData,
-                activeShift = activeShift,
+                isWelcomeCompleted = readEncryptedBoolean(KEY_WELCOME_COMPLETED),
+                masterData = if (terminal != null) loadMasterSummaryFromRoom() else null,
+                activeShift = readActiveShift(),
             )
         }
 
     suspend fun saveKeyActivated() {
         withContext(Dispatchers.IO) {
-            prefs
-                .edit()
-                .putString(KEY_IS_ACTIVATED, AppStorageCipher.encryptString(KEY_IS_ACTIVATED, "1"))
-                .putString(
-                    KEY_ACTIVATED_AT,
-                    AppStorageCipher.encryptString(KEY_ACTIVATED_AT, System.currentTimeMillis().toString()),
-                ).commit()
+            prefs.edit().putSealed(KEY_IS_ACTIVATED, "1").putSealed(KEY_ACTIVATED_AT, System.currentTimeMillis().toString()).commit()
         }
     }
 
     suspend fun saveBoundTerminal(terminal: BoundTerminal) {
         withContext(Dispatchers.IO) {
-            prefs
-                .edit()
-                .putString(KEY_IS_ACTIVATED, AppStorageCipher.encryptString(KEY_IS_ACTIVATED, "1"))
-                .putString(KEY_DEVICE_TOKEN, AppStorageCipher.encryptString(KEY_DEVICE_TOKEN, terminal.deviceToken))
-                .putString(
-                    KEY_SERIAL_BUSINESS,
-                    AppStorageCipher.encryptString(KEY_SERIAL_BUSINESS, terminal.serialBusiness),
-                ).putString(
-                    KEY_SERIAL_OUTLET,
-                    AppStorageCipher.encryptString(KEY_SERIAL_OUTLET, terminal.serialOutlet),
-                ).putString(
-                    KEY_BOUND_AT,
-                    AppStorageCipher.encryptString(KEY_BOUND_AT, System.currentTimeMillis().toString()),
-                ).commit()
+            prefs.edit()
+                .putSealed(KEY_IS_ACTIVATED, "1")
+                .putSealed(KEY_DEVICE_TOKEN, terminal.deviceToken)
+                .putSealed(KEY_SERIAL_BUSINESS, terminal.serialBusiness)
+                .putSealed(KEY_SERIAL_OUTLET, terminal.serialOutlet)
+                .putSealed(KEY_BOUND_AT, System.currentTimeMillis().toString())
+                .commit()
         }
     }
 
     suspend fun saveWelcomeCompleted() {
-        withContext(Dispatchers.IO) {
-            prefs
-                .edit()
-                .putString(KEY_WELCOME_COMPLETED, AppStorageCipher.encryptString(KEY_WELCOME_COMPLETED, "1"))
-                .commit()
-        }
+        withContext(Dispatchers.IO) { prefs.edit().putSealed(KEY_WELCOME_COMPLETED, "1").commit() }
     }
 
     suspend fun saveMasterData(snapshot: MasterDataSnapshot) {
         withContext(Dispatchers.IO) {
             val catalogDao = PosDatabase.getInstance(appContext).catalogDao()
-            val categoryEntities =
-                snapshot.categories.map {
-                    CategoryEntity(id = it.id, name = it.name, description = it.description)
-                }
-            val productEntities =
-                snapshot.products.map {
-                    ProductEntity(
-                        id = it.id,
-                        name = it.name,
-                        sku = it.sku,
-                        priceRupiah = it.priceRupiah,
-                        imageUrl = it.imageUrl,
-                        categoryId = it.categoryId,
-                    )
-                }
-            val staffEntities =
-                snapshot.staffs.map {
-                    StaffEntity(
-                        id = it.id,
-                        staffIdentifier = it.staffIdentifier,
-                        name = it.name,
-                        pinHash = it.pinHash,
-                        role = it.role,
-                        permissionsCsv = it.permissions.joinToString(separator = ","),
-                    )
-                }
-            val resolvedBusinessName = snapshot.businessName.ifBlank { getBusinessName() }
-            val resolvedOutletName = snapshot.outletName.ifBlank { getOutletName() }
-            val meta =
-                SyncMetaEntity(
-                    version = snapshot.version,
-                    businessName = resolvedBusinessName,
-                    outletName = resolvedOutletName,
-                    syncedAtEpochMs = snapshot.syncedAtEpochMs,
-                    masterDataMaxAgeMinutes = snapshot.config.masterDataMaxAgeMinutes,
-                    voidThresholdQty = snapshot.config.voidThresholdQty,
-                    maxQtyDecreaseBeforeVoid = snapshot.config.maxQtyDecreaseBeforeVoid,
-                    heldOrderMaxCount = snapshot.config.heldOrderMaxCount,
-                    heldOrderTtlMinutes = snapshot.config.heldOrderTtlMinutes,
-                    allowReviewQueueFallback = snapshot.config.allowReviewQueueFallback,
-                    requireSupervisorForVoid = snapshot.config.requireSupervisorForVoid,
-                    requireSupervisorForReturn = snapshot.config.requireSupervisorForReturn,
-                    blindCloseEnabled = snapshot.config.blindCloseEnabled,
-                    kioskExitPermission = snapshot.config.kioskExitPermission,
-                    kioskExitPinHash = snapshot.config.kioskExitPinHash,
-                    historyScope = snapshot.config.historyScope,
-                )
-            catalogDao.replaceMasterCatalog(categoryEntities, productEntities, staffEntities, meta)
-            val promoEntities =
-                snapshot.promos.map {
-                    PromoEntity(
-                        id = it.id,
-                        name = it.name,
-                        type = it.type,
-                        code = it.code,
-                        ruleJson = it.ruleJson,
-                        priority = it.priority,
-                        maxApplications = it.maxApplications,
-                        quota = it.quota,
-                        usedCount = it.usedCount,
-                        startAtIso = it.startAtIso,
-                        endAtIso = it.endAtIso,
-                        activeDays = it.activeDays,
-                        startTime = it.startTime,
-                        endTime = it.endTime,
-                        currentRevision = it.currentRevision,
-                    )
-                }
-            val promoProductEntities =
-                snapshot.promos.flatMap { p ->
-                    p.products.map { pp ->
-                        PromoProductEntity(
-                            promoId = p.id,
-                            productId = pp.productId,
-                            categoryId = pp.categoryId,
-                            role = pp.role,
-                            qty = pp.qty,
-                        )
-                    }
-                }
-            val packageEntities =
-                snapshot.packages.map {
-                    PromoPackageEntity(
-                        id = it.id,
-                        name = it.name,
-                        priceRupiah = it.priceRupiah,
-                        imageUrl = it.imageUrl,
-                        categoryId = it.categoryId,
-                        startAtIso = it.startAtIso,
-                        endAtIso = it.endAtIso,
-                        activeDays = it.activeDays,
-                        startTime = it.startTime,
-                        endTime = it.endTime,
-                        currentRevision = it.currentRevision,
-                    )
-                }
-            val packageItemEntities =
-                snapshot.packages.flatMap { pkg ->
-                    pkg.items.map { item ->
-                        PromoPackageItemEntity(
-                            packageId = pkg.id,
-                            productId = item.productId,
-                            qty = item.qty,
-                        )
-                    }
-                }
-            catalogDao.replacePromosAndPackages(
-                promoEntities,
-                promoProductEntities,
-                packageEntities,
-                packageItemEntities,
+            val meta = SyncMetaEntity(
+                version = snapshot.version, businessName = snapshot.businessName.ifBlank { getBusinessName() },
+                outletName = snapshot.outletName.ifBlank { getOutletName() }, syncedAtEpochMs = snapshot.syncedAtEpochMs,
+                masterDataMaxAgeMinutes = snapshot.config.masterDataMaxAgeMinutes, voidThresholdQty = snapshot.config.voidThresholdQty,
+                maxQtyDecreaseBeforeVoid = snapshot.config.maxQtyDecreaseBeforeVoid, heldOrderMaxCount = snapshot.config.heldOrderMaxCount,
+                heldOrderTtlMinutes = snapshot.config.heldOrderTtlMinutes, allowReviewQueueFallback = snapshot.config.allowReviewQueueFallback,
+                requireSupervisorForVoid = snapshot.config.requireSupervisorForVoid, requireSupervisorForReturn = snapshot.config.requireSupervisorForReturn,
+                blindCloseEnabled = snapshot.config.blindCloseEnabled, kioskExitPermission = snapshot.config.kioskExitPermission,
+                kioskExitPinHash = snapshot.config.kioskExitPinHash, historyScope = snapshot.config.historyScope,
             )
-            if (snapshot.businessName.isNotBlank() || snapshot.outletName.isNotBlank()) {
-                val editor = prefs.edit()
-                if (snapshot.businessName.isNotBlank()) {
-                    editor.putString(KEY_BUSINESS_NAME, AppStorageCipher.encryptString(KEY_BUSINESS_NAME, snapshot.businessName))
-                }
-                if (snapshot.outletName.isNotBlank()) {
-                    editor.putString(KEY_OUTLET_NAME, AppStorageCipher.encryptString(KEY_OUTLET_NAME, snapshot.outletName))
-                }
-                editor.commit()
-            }
+            catalogDao.replaceMasterCatalog(
+                categories = snapshot.categories.map { CategoryEntity(it.id, it.name, it.description) },
+                products = snapshot.products.map { ProductEntity(it.id, it.name, it.sku, it.priceRupiah, it.imageUrl, it.categoryId) },
+                staffs = snapshot.staffs.map { StaffEntity(it.id, it.staffIdentifier, it.name, it.pinHash, it.role, it.permissions.joinToString(",")) },
+                meta = meta,
+            )
+            catalogDao.replacePromosAndPackages(
+                promos = snapshot.promos.map {
+                    PromoEntity(
+                        it.id, it.name, it.type, it.code, it.ruleJson, it.priority, it.maxApplications, it.quota,
+                        it.usedCount, it.startAtIso, it.endAtIso, it.activeDays, it.startTime, it.endTime, it.currentRevision,
+                    )
+                },
+                promoProducts = snapshot.promos.flatMap { p ->
+                    p.products.map { pp -> PromoProductEntity(promoId = p.id, productId = pp.productId, categoryId = pp.categoryId, role = pp.role, qty = pp.qty) }
+                },
+                packages = snapshot.packages.map {
+                    PromoPackageEntity(
+                        it.id, it.name, it.priceRupiah, it.imageUrl, it.categoryId, it.startAtIso, it.endAtIso,
+                        it.activeDays, it.startTime, it.endTime, it.currentRevision,
+                    )
+                },
+                packageItems = snapshot.packages.flatMap { pkg ->
+                    pkg.items.map { item -> PromoPackageItemEntity(packageId = pkg.id, productId = item.productId, qty = item.qty) }
+                },
+            )
+            prefs.edit().apply {
+                if (snapshot.businessName.isNotBlank()) putSealed(KEY_BUSINESS_NAME, snapshot.businessName)
+                if (snapshot.outletName.isNotBlank()) putSealed(KEY_OUTLET_NAME, snapshot.outletName)
+                putSealed(KEY_OUTLET_ADDRESS, snapshot.outletAddress)
+                putSealed(KEY_RECEIPT_CONFIG_JSON, snapshot.receiptConfig.toJson())
+            }.commit()
         }
     }
 
@@ -286,31 +155,14 @@ class TerminalStorage(context: Context) {
         withContext(Dispatchers.IO) {
             val editor = prefs.edit()
             if (shift == null) {
-                editor
-                    .remove(KEY_SHIFT_ID)
-                    .remove(KEY_SHIFT_STAFF_ID)
-                    .remove(KEY_SHIFT_STAFF_NAME)
-                    .remove(KEY_SHIFT_STAFF_ROLE)
-                    .remove(KEY_SHIFT_OPENING_CASH)
-                    .remove(KEY_SHIFT_OPENED_AT)
+                editor.remove(KEY_SHIFT_ID).remove(KEY_SHIFT_STAFF_ID).remove(KEY_SHIFT_STAFF_NAME)
+                    .remove(KEY_SHIFT_STAFF_ROLE).remove(KEY_SHIFT_OPENING_CASH).remove(KEY_SHIFT_OPENED_AT)
             } else {
-                val resolvedShiftId = shift.shiftId.ifBlank { java.util.UUID.randomUUID().toString() }
-                editor
-                    .putString(KEY_SHIFT_ID, AppStorageCipher.encryptString(KEY_SHIFT_ID, resolvedShiftId))
-                    .putString(KEY_SHIFT_STAFF_ID, AppStorageCipher.encryptString(KEY_SHIFT_STAFF_ID, shift.staffId))
-                    .putString(
-                        KEY_SHIFT_STAFF_NAME,
-                        AppStorageCipher.encryptString(KEY_SHIFT_STAFF_NAME, shift.staffName),
-                    ).putString(
-                        KEY_SHIFT_STAFF_ROLE,
-                        AppStorageCipher.encryptString(KEY_SHIFT_STAFF_ROLE, shift.staffRole),
-                    ).putString(
-                        KEY_SHIFT_OPENING_CASH,
-                        AppStorageCipher.encryptString(KEY_SHIFT_OPENING_CASH, shift.openingCashRupiah.toString()),
-                    ).putString(
-                        KEY_SHIFT_OPENED_AT,
-                        AppStorageCipher.encryptString(KEY_SHIFT_OPENED_AT, shift.openedAtEpochMs.toString()),
-                    )
+                val resolvedShiftId = shift.shiftId.ifBlank { UUID.randomUUID().toString() }
+                editor.putSealed(KEY_SHIFT_ID, resolvedShiftId).putSealed(KEY_SHIFT_STAFF_ID, shift.staffId)
+                    .putSealed(KEY_SHIFT_STAFF_NAME, shift.staffName).putSealed(KEY_SHIFT_STAFF_ROLE, shift.staffRole)
+                    .putSealed(KEY_SHIFT_OPENING_CASH, shift.openingCashRupiah.toString())
+                    .putSealed(KEY_SHIFT_OPENED_AT, shift.openedAtEpochMs.toString())
             }
             editor.commit()
         }
@@ -319,55 +171,45 @@ class TerminalStorage(context: Context) {
     /** Returns the unwrapped 256-bit SQLCipher key, creating and sealing it on first call. */
     internal fun getOrCreateDatabaseKeySync(): ByteArray =
         synchronized(dbKeyLock) {
-            val wrapped = prefs.getString(KEY_DB_WRAPPED_SECRET, null)
-            val existing = wrapped?.let { AppStorageCipher.decryptBytes(KEY_DB_WRAPPED_SECRET, it) }
+            val existing = prefs.getString(KEY_DB_WRAPPED_SECRET, null)?.let { AppStorageCipher.decryptBytes(KEY_DB_WRAPPED_SECRET, it) }
             if (existing != null && existing.size == 32) return@synchronized existing
-
             val generated = AppStorageCipher.generateRandomKeyBytes(32)
-            val sealed = AppStorageCipher.encryptBytes(KEY_DB_WRAPPED_SECRET, generated)
-            prefs.edit().putString(KEY_DB_WRAPPED_SECRET, sealed).commit()
+            prefs.edit().putString(KEY_DB_WRAPPED_SECRET, AppStorageCipher.encryptBytes(KEY_DB_WRAPPED_SECRET, generated)).commit()
             generated
         }
 
     private suspend fun loadMasterSummaryFromRoom(): MasterDataSnapshot? {
         val catalogDao = PosDatabase.getInstance(appContext).catalogDao()
         val meta = catalogDao.getSyncMeta() ?: return null
-        val staffs =
-            catalogDao.getAllStaffs().map { row ->
-                PosStaffMember(
-                    id = row.id,
-                    staffIdentifier = row.staffIdentifier,
-                    name = row.name,
-                    pinHash = row.pinHash,
-                    role = row.role,
-                    permissions = row.permissionsCsv.split(',').filter { it.isNotBlank() },
-                )
-            }
+        val staffs = catalogDao.getAllStaffs().map { row ->
+            PosStaffMember(row.id, row.staffIdentifier, row.name, row.pinHash, row.role, row.permissionsCsv.split(',').filter { it.isNotBlank() })
+        }
         return MasterDataSnapshot(
             version = meta.version,
-            businessName = meta.businessName.ifBlank { readEncryptedString(KEY_BUSINESS_NAME).orEmpty() },
-            outletName = meta.outletName.ifBlank { readEncryptedString(KEY_OUTLET_NAME).orEmpty() },
+            businessName = meta.businessName.ifBlank { getBusinessName() },
+            outletName = meta.outletName.ifBlank { getOutletName() },
             staffs = staffs,
             categories = emptyList(),
             products = emptyList(),
             categoryCount = catalogDao.countCategories(),
             productCount = catalogDao.countProducts(),
-            config =
-                PosSyncConfig(
-                    voidThresholdQty = meta.voidThresholdQty,
-                    maxQtyDecreaseBeforeVoid = meta.maxQtyDecreaseBeforeVoid,
-                    heldOrderMaxCount = meta.heldOrderMaxCount,
-                    heldOrderTtlMinutes = meta.heldOrderTtlMinutes,
-                    allowReviewQueueFallback = meta.allowReviewQueueFallback,
-                    masterDataMaxAgeMinutes = meta.masterDataMaxAgeMinutes,
-                    requireSupervisorForVoid = meta.requireSupervisorForVoid,
-                    requireSupervisorForReturn = meta.requireSupervisorForReturn,
-                    blindCloseEnabled = meta.blindCloseEnabled,
-                    kioskExitPermission = meta.kioskExitPermission,
-                    kioskExitPinHash = meta.kioskExitPinHash,
-                    historyScope = meta.historyScope,
-                ),
+            config = PosSyncConfig(
+                voidThresholdQty = meta.voidThresholdQty,
+                maxQtyDecreaseBeforeVoid = meta.maxQtyDecreaseBeforeVoid,
+                heldOrderMaxCount = meta.heldOrderMaxCount,
+                heldOrderTtlMinutes = meta.heldOrderTtlMinutes,
+                allowReviewQueueFallback = meta.allowReviewQueueFallback,
+                masterDataMaxAgeMinutes = meta.masterDataMaxAgeMinutes,
+                requireSupervisorForVoid = meta.requireSupervisorForVoid,
+                requireSupervisorForReturn = meta.requireSupervisorForReturn,
+                blindCloseEnabled = meta.blindCloseEnabled,
+                kioskExitPermission = meta.kioskExitPermission,
+                kioskExitPinHash = meta.kioskExitPinHash,
+                historyScope = meta.historyScope,
+            ),
             syncedAtEpochMs = meta.syncedAtEpochMs,
+            outletAddress = getOutletAddress(),
+            receiptConfig = getReceiptConfig(),
         )
     }
 
@@ -375,48 +217,48 @@ class TerminalStorage(context: Context) {
 
     fun getOutletName(): String = readEncryptedString(KEY_OUTLET_NAME).orEmpty()
 
+    fun getOutletAddress(): String = readEncryptedString(KEY_OUTLET_ADDRESS).orEmpty()
+
+    fun getReceiptConfig(): ReceiptConfigState =
+        readEncryptedString(KEY_RECEIPT_CONFIG_JSON)?.let { ReceiptConfigState.fromJson(it) } ?: ReceiptConfigState()
+
+    fun saveReceiptConfig(config: ReceiptConfigState) {
+        prefs.edit().putSealed(KEY_RECEIPT_CONFIG_JSON, config.toJson()).commit()
+    }
+
+    fun getCachedReceiptLogoUrl(): String = readEncryptedString(KEY_RECEIPT_LOGO_CACHED_URL).orEmpty()
+
+    fun saveCachedReceiptLogoUrl(url: String) {
+        val editor = prefs.edit()
+        if (url.isBlank()) editor.remove(KEY_RECEIPT_LOGO_CACHED_URL) else editor.putSealed(KEY_RECEIPT_LOGO_CACHED_URL, url)
+        editor.commit()
+    }
+
     fun saveBusinessAndOutletNames(businessName: String, outletName: String) {
         if (businessName.isBlank() && outletName.isBlank()) return
-        prefs
-            .edit()
-            .putString(KEY_BUSINESS_NAME, AppStorageCipher.encryptString(KEY_BUSINESS_NAME, businessName))
-            .putString(KEY_OUTLET_NAME, AppStorageCipher.encryptString(KEY_OUTLET_NAME, outletName))
-            .commit()
+        prefs.edit().putSealed(KEY_BUSINESS_NAME, businessName).putSealed(KEY_OUTLET_NAME, outletName).commit()
     }
 
     fun getOrCreateDeviceId(): String {
-        val existing = readEncryptedString(KEY_DEVICE_ID)?.takeIf { it.isNotBlank() }
-        if (existing != null) return existing
-        val created = java.util.UUID.randomUUID().toString()
-        prefs.edit().putString(KEY_DEVICE_ID, AppStorageCipher.encryptString(KEY_DEVICE_ID, created)).commit()
-        return created
+        readEncryptedString(KEY_DEVICE_ID)?.takeIf { it.isNotBlank() }?.let { return it }
+        return UUID.randomUUID().toString().also { prefs.edit().putSealed(KEY_DEVICE_ID, it).commit() }
     }
 
-    fun getPrinterConfig(): SavedPrinterConfig {
-        val mac = readEncryptedString(KEY_PRINTER_MAC).orEmpty()
-        val name = readEncryptedString(KEY_PRINTER_NAME).orEmpty()
-        val width = readEncryptedLong(KEY_PRINTER_PAPER_MM).toInt().let { if (it == 80) 80 else 58 }
-        val autoPrint = readEncryptedBoolean(KEY_PRINTER_AUTO)
-        return SavedPrinterConfig(
-            macAddress = mac,
-            name = name,
-            paperWidthMm = width,
-            autoPrintOnCheckout = autoPrint,
+    fun getPrinterConfig(): SavedPrinterConfig =
+        SavedPrinterConfig(
+            macAddress = readEncryptedString(KEY_PRINTER_MAC).orEmpty(),
+            name = readEncryptedString(KEY_PRINTER_NAME).orEmpty(),
+            paperWidthMm = readEncryptedLong(KEY_PRINTER_PAPER_MM).toInt().let { if (it == 80) 80 else 58 },
+            autoPrintOnCheckout = readEncryptedBoolean(KEY_PRINTER_AUTO),
         )
-    }
 
     fun savePrinterConfig(cfg: SavedPrinterConfig) {
-        prefs
-            .edit()
-            .putString(KEY_PRINTER_MAC, AppStorageCipher.encryptString(KEY_PRINTER_MAC, cfg.macAddress))
-            .putString(KEY_PRINTER_NAME, AppStorageCipher.encryptString(KEY_PRINTER_NAME, cfg.name))
-            .putString(
-                KEY_PRINTER_PAPER_MM,
-                AppStorageCipher.encryptString(KEY_PRINTER_PAPER_MM, cfg.paperWidthMm.toString()),
-            ).putString(
-                KEY_PRINTER_AUTO,
-                AppStorageCipher.encryptString(KEY_PRINTER_AUTO, if (cfg.autoPrintOnCheckout) "1" else "0"),
-            ).commit()
+        prefs.edit()
+            .putSealed(KEY_PRINTER_MAC, cfg.macAddress)
+            .putSealed(KEY_PRINTER_NAME, cfg.name)
+            .putSealed(KEY_PRINTER_PAPER_MM, cfg.paperWidthMm.toString())
+            .putSealed(KEY_PRINTER_AUTO, if (cfg.autoPrintOnCheckout) "1" else "0")
+            .commit()
     }
 
     fun getPrinterProfiles(): List<SavedPrinterProfile> {
@@ -427,17 +269,13 @@ class TerminalStorage(context: Context) {
                 return (0 until arr.length()).map { idx ->
                     val obj = arr.getJSONObject(idx)
                     SavedPrinterProfile(
-                        id = obj.optString("id"),
-                        name = obj.optString("name"),
+                        id = obj.optString("id"), name = obj.optString("name"),
                         connectionType = obj.optString("connectionType", PrinterConnectionType.BLUETOOTH),
-                        address = obj.optString("address"),
-                        baudRate = obj.optInt("baudRate", 115200),
+                        address = obj.optString("address"), baudRate = obj.optInt("baudRate", 115200),
                         paperWidthMm = obj.optInt("paperWidthMm", 80).let { if (it == 58) 58 else 80 },
                         fontDensity = obj.optString("fontDensity", PrinterFontDensity.STANDARD),
-                        copies = obj.optInt("copies", 1).coerceIn(1, 5),
-                        role = obj.optString("role", PrinterRole.CASHIER),
-                        isEnabled = obj.optBoolean("isEnabled", true),
-                        isPrimary = obj.optBoolean("isPrimary", false),
+                        copies = obj.optInt("copies", 1).coerceIn(1, 5), role = obj.optString("role", PrinterRole.CASHIER),
+                        isEnabled = obj.optBoolean("isEnabled", true), isPrimary = obj.optBoolean("isPrimary", false),
                     )
                 }
             } catch (_: JSONException) {
@@ -445,20 +283,14 @@ class TerminalStorage(context: Context) {
             }
         }
         val legacy = getPrinterConfig()
-        if (legacy.macAddress.isNotBlank()) {
-            return listOf(
-                SavedPrinterProfile(
-                    id = "legacy-bt-1",
-                    name = legacy.name.ifBlank { "Printer Bluetooth" },
-                    connectionType = PrinterConnectionType.BLUETOOTH,
-                    address = legacy.macAddress,
-                    paperWidthMm = legacy.paperWidthMm,
-                    isEnabled = true,
-                    isPrimary = true,
-                ),
-            )
-        }
-        return emptyList()
+        if (legacy.macAddress.isBlank()) return emptyList()
+        return listOf(
+            SavedPrinterProfile(
+                id = "legacy-bt-1", name = legacy.name.ifBlank { "Printer Bluetooth" },
+                connectionType = PrinterConnectionType.BLUETOOTH, address = legacy.macAddress,
+                paperWidthMm = legacy.paperWidthMm, isEnabled = true, isPrimary = true,
+            ),
+        )
     }
 
     fun savePrinterProfiles(profiles: List<SavedPrinterProfile>) {
@@ -466,72 +298,49 @@ class TerminalStorage(context: Context) {
         profiles.forEach { p ->
             arr.put(
                 JSONObject().apply {
-                    put("id", p.id)
-                    put("name", p.name)
-                    put("connectionType", p.connectionType)
-                    put("address", p.address)
-                    put("baudRate", p.baudRate)
-                    put("paperWidthMm", p.paperWidthMm)
-                    put("fontDensity", p.fontDensity)
-                    put("copies", p.copies.coerceIn(1, 5))
-                    put("role", p.role)
-                    put("isEnabled", p.isEnabled)
-                    put("isPrimary", p.isPrimary)
+                    put("id", p.id); put("name", p.name); put("connectionType", p.connectionType); put("address", p.address)
+                    put("baudRate", p.baudRate); put("paperWidthMm", p.paperWidthMm); put("fontDensity", p.fontDensity)
+                    put("copies", p.copies.coerceIn(1, 5)); put("role", p.role); put("isEnabled", p.isEnabled); put("isPrimary", p.isPrimary)
                 },
             )
         }
         val primary = profiles.firstOrNull { it.isEnabled && it.isPrimary } ?: profiles.firstOrNull { it.isEnabled }
-        val editor = prefs.edit()
-        editor.putString(KEY_PRINTER_PROFILES_JSON, AppStorageCipher.encryptString(KEY_PRINTER_PROFILES_JSON, arr.toString()))
-        editor.putString(KEY_PRINTER_MAC, AppStorageCipher.encryptString(KEY_PRINTER_MAC, primary?.address.orEmpty()))
-        editor.putString(KEY_PRINTER_NAME, AppStorageCipher.encryptString(KEY_PRINTER_NAME, primary?.name.orEmpty()))
-        editor.putString(KEY_PRINTER_PAPER_MM, AppStorageCipher.encryptString(KEY_PRINTER_PAPER_MM, (primary?.paperWidthMm ?: 80).toString()))
-        editor.putString(KEY_PRINTER_AUTO, AppStorageCipher.encryptString(KEY_PRINTER_AUTO, if (primary != null) "1" else "0"))
-        editor.commit()
+        prefs.edit()
+            .putSealed(KEY_PRINTER_PROFILES_JSON, arr.toString())
+            .putSealed(KEY_PRINTER_MAC, primary?.address.orEmpty())
+            .putSealed(KEY_PRINTER_NAME, primary?.name.orEmpty())
+            .putSealed(KEY_PRINTER_PAPER_MM, (primary?.paperWidthMm ?: 80).toString())
+            .putSealed(KEY_PRINTER_AUTO, if (primary != null) "1" else "0")
+            .commit()
     }
 
     private fun readActiveShift(): ActiveShiftSession? {
         val staffId = readEncryptedString(KEY_SHIFT_STAFF_ID)?.takeIf { it.isNotBlank() } ?: return null
-        val shiftId =
-            readEncryptedString(KEY_SHIFT_ID)?.takeIf { it.isNotBlank() }
-                ?: java.util.UUID.randomUUID().toString().also { generated ->
-                    prefs.edit().putString(KEY_SHIFT_ID, AppStorageCipher.encryptString(KEY_SHIFT_ID, generated)).commit()
-                }
+        val shiftId = readEncryptedString(KEY_SHIFT_ID)?.takeIf { it.isNotBlank() }
+            ?: UUID.randomUUID().toString().also { prefs.edit().putSealed(KEY_SHIFT_ID, it).commit() }
         return ActiveShiftSession(
-            shiftId = shiftId,
-            staffId = staffId,
-            staffName = readEncryptedString(KEY_SHIFT_STAFF_NAME).orEmpty(),
+            shiftId = shiftId, staffId = staffId, staffName = readEncryptedString(KEY_SHIFT_STAFF_NAME).orEmpty(),
             staffRole = readEncryptedString(KEY_SHIFT_STAFF_ROLE).orEmpty(),
-            openingCashRupiah = readEncryptedLong(KEY_SHIFT_OPENING_CASH),
-            openedAtEpochMs = readEncryptedLong(KEY_SHIFT_OPENED_AT),
+            openingCashRupiah = readEncryptedLong(KEY_SHIFT_OPENING_CASH), openedAtEpochMs = readEncryptedLong(KEY_SHIFT_OPENED_AT),
         )
     }
 
     private fun migrateLegacyPlaintextIfNeeded() {
         val legacy = appContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
         if (legacy.all.isEmpty()) return
-
         val editor = prefs.edit()
-        if (legacy.getBoolean(KEY_IS_ACTIVATED, false)) {
-            editor.putString(KEY_IS_ACTIVATED, AppStorageCipher.encryptString(KEY_IS_ACTIVATED, "1"))
-        }
-        legacy.getString(KEY_DEVICE_TOKEN, null)?.takeIf { it.isNotBlank() }?.let { token ->
-            editor.putString(KEY_DEVICE_TOKEN, AppStorageCipher.encryptString(KEY_DEVICE_TOKEN, token))
-            editor.putString(KEY_IS_ACTIVATED, AppStorageCipher.encryptString(KEY_IS_ACTIVATED, "1"))
-        }
-        legacy.getString(KEY_SERIAL_BUSINESS, null)?.let { biz ->
-            editor.putString(KEY_SERIAL_BUSINESS, AppStorageCipher.encryptString(KEY_SERIAL_BUSINESS, biz))
-        }
-        legacy.getString(KEY_SERIAL_OUTLET, null)?.let { out ->
-            editor.putString(KEY_SERIAL_OUTLET, AppStorageCipher.encryptString(KEY_SERIAL_OUTLET, out))
-        }
-        if (legacy.getBoolean(KEY_WELCOME_COMPLETED, false)) {
-            editor.putString(KEY_WELCOME_COMPLETED, AppStorageCipher.encryptString(KEY_WELCOME_COMPLETED, "1"))
-        }
+        if (legacy.getBoolean(KEY_IS_ACTIVATED, false)) editor.putSealed(KEY_IS_ACTIVATED, "1")
+        legacy.getString(KEY_DEVICE_TOKEN, null)?.takeIf { it.isNotBlank() }?.let { editor.putSealed(KEY_DEVICE_TOKEN, it).putSealed(KEY_IS_ACTIVATED, "1") }
+        legacy.getString(KEY_SERIAL_BUSINESS, null)?.let { editor.putSealed(KEY_SERIAL_BUSINESS, it) }
+        legacy.getString(KEY_SERIAL_OUTLET, null)?.let { editor.putSealed(KEY_SERIAL_OUTLET, it) }
+        if (legacy.getBoolean(KEY_WELCOME_COMPLETED, false)) editor.putSealed(KEY_WELCOME_COMPLETED, "1")
         editor.commit()
         legacy.edit().clear().commit()
         appContext.deleteSharedPreferences(LEGACY_PREFS_NAME)
     }
+
+    private fun SharedPreferences.Editor.putSealed(key: String, value: String): SharedPreferences.Editor =
+        putString(key, AppStorageCipher.encryptString(key, value))
 
     private fun readEncryptedString(key: String): String? =
         prefs.getString(key, null)?.let { AppStorageCipher.decryptString(key, it) }
@@ -552,6 +361,9 @@ class TerminalStorage(context: Context) {
         const val KEY_SERIAL_OUTLET = "serial_outlet"
         const val KEY_BUSINESS_NAME = "business_name"
         const val KEY_OUTLET_NAME = "outlet_name"
+        const val KEY_OUTLET_ADDRESS = "outlet_address"
+        const val KEY_RECEIPT_CONFIG_JSON = "receipt_config_json_v1"
+        const val KEY_RECEIPT_LOGO_CACHED_URL = "receipt_logo_cached_url_v1"
         const val KEY_BOUND_AT = "device_bound_at_ms"
         const val KEY_WELCOME_COMPLETED = "welcome_completed"
         const val KEY_SHIFT_ID = "shift_id"

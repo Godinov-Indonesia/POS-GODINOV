@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import id.godinov.pos.data.local.CartLineItem
 import id.godinov.pos.ui.icons.PosIcons
+import id.godinov.pos.ui.theme.LocalGodinovColors
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -53,6 +52,7 @@ internal fun DashboardCartList(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = LocalGodinovColors.current
 
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
@@ -68,13 +68,13 @@ internal fun DashboardCartList(
                     when {
                         registerMode == RegisterMode.WASTE -> colorScheme.secondaryContainer
                         registerMode == RegisterMode.RETURN -> colorScheme.errorContainer
-                        else -> colorScheme.tertiaryContainer
+                        else -> extendedColors.warningContainer
                     }
                 val fgColor =
                     when {
                         registerMode == RegisterMode.WASTE -> colorScheme.onSecondaryContainer
                         registerMode == RegisterMode.RETURN -> colorScheme.onErrorContainer
-                        else -> colorScheme.onTertiaryContainer
+                        else -> extendedColors.onWarningContainer
                     }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -90,7 +90,7 @@ internal fun DashboardCartList(
                             when {
                                 registerMode == RegisterMode.WASTE -> "MODE WASTE: Pilih produk rusak/buang (Total Tagihan Rp 0)"
                                 registerMode == RegisterMode.RETURN -> "MODE RETUR ($returnShortCode): Pilih item & selesaikan hingga cetak struk"
-                                else -> "PENDING OTOMATIS: Qty terkunci (hanya tambah item / Void Pending)"
+                                else -> "Segera selesaikan transaksi pending!"
                             },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = fgColor,

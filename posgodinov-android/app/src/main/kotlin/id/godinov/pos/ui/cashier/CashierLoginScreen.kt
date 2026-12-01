@@ -52,7 +52,7 @@ fun CashierLoginScreen(
     onResetPin: () -> Unit,
     onSubmitPin: () -> Unit,
     onDownloadMasterData: () -> Unit,
-    onCloseActiveShift: () -> Unit,
+    onCloseActiveShift: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -113,7 +113,7 @@ fun CashierLoginScreen(
                     staffCount = uiState.staffs.size,
                     productCount = uiState.productCount,
                     isSyncingMaster = uiState.isSyncingMaster,
-                    activeShift = uiState.activeShift,
+                    activeShift = null,
                     isWideRow = isWideRow,
                     isShortViewport = isShortViewport,
                     onDownloadMasterData = onDownloadMasterData,
@@ -214,7 +214,7 @@ fun CashierLoginScreen(
 
             PosSnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
     }

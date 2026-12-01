@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import id.godinov.pos.data.local.ActiveCartState
@@ -33,12 +34,13 @@ import id.godinov.pos.data.promo.PromoEvaluationResult
 import id.godinov.pos.ui.theme.GodinovPosTheme
 
 @Composable
-fun CheckoutScreen(
+internal fun CheckoutScreen(
     uiState: DashboardUiState,
     onConfirmPayment: (List<CheckoutTenderLine>) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     initialCashDigits: String? = null,
+    receiptLogoBitmap: ImageBitmap? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     // Preserve last non-empty order snapshot during the slide-out animation after checkout clears the cart.
@@ -167,14 +169,13 @@ fun CheckoutScreen(
 
         val controlsContent: @Composable (Modifier) -> Unit = { panelModifier ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = panelModifier) {
-                CheckoutTopActionBar(
+                CheckoutTotalHeroCard(uiState = displayState, isWide = isWideControls)
+                CheckoutMethodHeaderRow(
                     isSplitMode = isSplitMode,
                     canToggleSplit = grandTotal > 0L,
                     isProcessing = uiState.isProcessingPayment,
-                    onBack = onDismiss,
                     onToggleSplit = { isSplitMode = !isSplitMode },
                 )
-                CheckoutTotalHeroCard(uiState = displayState, isWide = isWideControls)
 
                 if (!isSplitMode) {
                     PaymentMethodSelector(
@@ -237,8 +238,21 @@ fun CheckoutScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize().padding(screenPad),
             ) {
-                Column(modifier = Modifier.width(receiptWidth).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                    CheckoutReceiptCard(displayState, receiptMethodLabel, receiptTendered, receiptChangeOrDeficit)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.width(receiptWidth).fillMaxHeight().verticalScroll(rememberScrollState()),
+                ) {
+                    CheckoutBackButton(enabled = !uiState.isProcessingPayment, onClick = onDismiss)
+                    CheckoutReceiptCard(
+                        uiState = displayState,
+                        paymentMethodLabel = receiptMethodLabel,
+                        tenderedRupiah = receiptTendered,
+                        changeOrDeficitRupiah = receiptChangeOrDeficit,
+                        shortCode = displayState.pendingShortCode,
+                        outletAddress = displayState.outletAddress,
+                        receiptConfig = displayState.receiptConfig,
+                        logoBitmap = receiptLogoBitmap,
+                    )
                 }
                 controlsContent(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()))
             }
@@ -247,8 +261,18 @@ fun CheckoutScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(screenPad),
             ) {
+                CheckoutBackButton(enabled = !uiState.isProcessingPayment, onClick = onDismiss)
                 controlsContent(Modifier.fillMaxWidth())
-                CheckoutReceiptCard(displayState, receiptMethodLabel, receiptTendered, receiptChangeOrDeficit)
+                CheckoutReceiptCard(
+                    uiState = displayState,
+                    paymentMethodLabel = receiptMethodLabel,
+                    tenderedRupiah = receiptTendered,
+                    changeOrDeficitRupiah = receiptChangeOrDeficit,
+                    shortCode = displayState.pendingShortCode,
+                    outletAddress = displayState.outletAddress,
+                    receiptConfig = displayState.receiptConfig,
+                    logoBitmap = receiptLogoBitmap,
+                )
             }
         }
     }

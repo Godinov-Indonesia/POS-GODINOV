@@ -141,8 +141,32 @@ private val monetizationOnIcon: ImageVector by lazy {
     }
 }
 
+private val moreHorizIcon: ImageVector by lazy {
+    materialIcon("MoreHoriz") {
+        moveTo(6.0f, 10.0f)
+        curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+        reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
+        reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
+        reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
+        close()
+        moveTo(18.0f, 10.0f)
+        curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+        reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
+        reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
+        reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
+        close()
+        moveTo(12.0f, 10.0f)
+        curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+        reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
+        reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
+        reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
+        close()
+    }
+}
+
 val PosIcons.CreditCard: ImageVector get() = creditCardIcon
 val PosIcons.AccountBalance: ImageVector get() = accountBalanceIcon
 val PosIcons.Sell: ImageVector get() = sellIcon
 val PosIcons.Stars: ImageVector get() = starsIcon
 val PosIcons.MonetizationOn: ImageVector get() = monetizationOnIcon
+val PosIcons.MoreHoriz: ImageVector get() = moreHorizIcon

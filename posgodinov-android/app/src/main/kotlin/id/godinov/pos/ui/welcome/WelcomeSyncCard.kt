@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -168,8 +169,6 @@ private fun SwipeUpPromptBar(
     )
 
     Surface(
-        onClick = onTriggerUnlock,
-        interactionSource = interactionSource,
         shape = MaterialTheme.shapes.large,
         color = colorScheme.primary,
         contentColor = colorScheme.onPrimary,
@@ -184,6 +183,7 @@ private fun SwipeUpPromptBar(
             Modifier
                 .fillMaxWidth()
                 .height(if (isTablet) 64.dp else 56.dp)
+                .focusable(interactionSource = interactionSource)
                 .onPreviewKeyEvent { event ->
                     if (
                         event.type == KeyEventType.KeyUp &&

@@ -31,6 +31,8 @@ fun GodinovPosTheme(
                 placeholder = PlaceholderDark,
                 onlineDot = OnlineDotDark,
                 offlineDot = OfflineDotDark,
+                warningContainer = WarningContainerDark,
+                onWarningContainer = OnWarningContainerDark,
             )
         } else {
             GodinovExtendedColors(
@@ -40,6 +42,8 @@ fun GodinovPosTheme(
                 placeholder = PlaceholderLight,
                 onlineDot = OnlineDotLight,
                 offlineDot = OfflineDotLight,
+                warningContainer = WarningContainerLight,
+                onWarningContainer = OnWarningContainerLight,
             )
         }
 

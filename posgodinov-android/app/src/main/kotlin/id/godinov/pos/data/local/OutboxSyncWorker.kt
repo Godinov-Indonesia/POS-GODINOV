@@ -72,6 +72,7 @@ class OutboxSyncWorker(
                     outboxDao.recoverInterruptedSyncing(System.currentTimeMillis())
 
                     var shouldRetryLater = false
+                    var hasPermanentFailure = false
                     while (true) {
                         val batch = outboxDao.getPendingBatch(limit = BATCH_SIZE)
                         if (batch.isEmpty()) break
@@ -95,6 +96,7 @@ class OutboxSyncWorker(
                                             .firstOrNull { it.entityType == normalizedType && it.entityId == err.id }
                                             ?.let { retryableIds.add(it.id) }
                                     } else {
+                                        hasPermanentFailure = true
                                         outboxDao.markPermanentFailure(
                                             entityType = normalizedType,
                                             entityId = err.id,
@@ -147,18 +149,22 @@ class OutboxSyncWorker(
                         }
                     }
 
-                    if (shouldRetryLater) FlushOutcome.RETRY else FlushOutcome.SUCCESS
+                    when {
+                        shouldRetryLater -> FlushOutcome.RETRY
+                        hasPermanentFailure -> FlushOutcome.PERMANENT_FAILURE
+                        else -> FlushOutcome.SUCCESS
+                    }
                 }
             }
 
         /** Writes an entity into encrypted Room first, flushes immediately if online, or stacks offline. */
-        suspend fun enqueueAndSchedule(
+        internal suspend fun enqueueAndSchedule(
             context: Context,
             entityType: String,
             entityId: String,
             payloadJson: String,
             masterDataVersion: Long,
-        ) {
+        ): FlushOutcome {
             val nowMs = System.currentTimeMillis()
             withContext(Dispatchers.IO) {
                 PosDatabase
@@ -175,12 +181,15 @@ class OutboxSyncWorker(
                         ),
                     )
             }
-            if (isCurrentlyOnline(context)) {
-                if (flushPendingNow(context) == FlushOutcome.RETRY) {
+            return if (isCurrentlyOnline(context)) {
+                val outcome = flushPendingNow(context)
+                if (outcome == FlushOutcome.RETRY) {
                     triggerImmediateSync(context)
                 }
+                outcome
             } else {
                 triggerImmediateSync(context)
+                FlushOutcome.RETRY
             }
         }
 

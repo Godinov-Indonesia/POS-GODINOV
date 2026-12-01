@@ -1,7 +1,5 @@
 package id.godinov.pos.ui.dashboard
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,12 +46,8 @@ internal fun DashboardRightPane(
     onSubmitMember: (String) -> Unit,
     onRemoveMember: () -> Unit,
     onCheckout: () -> Unit,
-    promoCodeInput: String = "",
     appliedPromoCode: String? = null,
     appliedPromos: List<AppliedPromoSummary> = emptyList(),
-    promoCodeError: String? = null,
-    onPromoCodeChange: (String) -> Unit = {},
-    onApplyPromoCode: (String) -> Unit = {},
     onClearPromoCode: () -> Unit = {},
     registerMode: RegisterMode = RegisterMode.NORMAL,
     wasteReasonCode: String = "DAMAGED",
@@ -308,127 +302,78 @@ internal fun DashboardRightPane(
                 }
             }
 
-            // 3. Voucher Promo + Subtotal Card: ONLY visible when itemCount > 0
+            // 3. Active Voucher Summary + Subtotal Card: ONLY visible when itemCount > 0
             if (itemCount > 0) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = colorScheme.surfaceContainerLow,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                if (appliedPromoCode != null || appliedPromos.isNotEmpty()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = colorScheme.surfaceContainerLow,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = PosIcons.Percent,
-                                contentDescription = null,
-                                tint = colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                if (promoCodeInput.isEmpty() && appliedPromoCode == null) {
+                            if (appliedPromoCode != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(
+                                        imageVector = PosIcons.Percent,
+                                        contentDescription = null,
+                                        tint = colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                     Text(
-                                        text = "Kode Voucher Promo...",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colorScheme.outline,
+                                        text = "Voucher: $appliedPromoCode",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Surface(
+                                        onClick = {
+                                            dismissIme()
+                                            onClearPromoCode()
+                                        },
+                                        shape = MaterialTheme.shapes.small,
+                                        color = colorScheme.errorContainer,
+                                        contentColor = colorScheme.onErrorContainer,
+                                        modifier = Modifier.height(36.dp),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                        ) {
+                                            Text(
+                                                text = "Hapus",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            for (promo in appliedPromos) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "Promo: ${promo.name}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colorScheme.tertiary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "-Rp ${formatRupiah(promo.discountRupiah)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colorScheme.tertiary,
                                     )
                                 }
-                                BasicTextField(
-                                    value = appliedPromoCode ?: promoCodeInput,
-                                    onValueChange = { if (appliedPromoCode == null) onPromoCodeChange(it.uppercase()) },
-                                    enabled = appliedPromoCode == null,
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = colorScheme.onSurface,
-                                    ),
-                                    cursorBrush = SolidColor(colorScheme.primary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = {
-                                            dismissIme()
-                                            onApplyPromoCode(promoCodeInput)
-                                        },
-                                    ),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            if (appliedPromoCode != null) {
-                                Surface(
-                                    onClick = {
-                                        dismissIme()
-                                        onClearPromoCode()
-                                    },
-                                    shape = MaterialTheme.shapes.small,
-                                    color = colorScheme.errorContainer,
-                                    contentColor = colorScheme.onErrorContainer,
-                                    modifier = Modifier.height(42.dp),
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                    ) {
-                                        Text(
-                                            text = "Hapus",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        )
-                                    }
-                                }
-                            } else if (promoCodeInput.isNotBlank()) {
-                                Surface(
-                                    onClick = {
-                                        dismissIme()
-                                        onApplyPromoCode(promoCodeInput)
-                                    },
-                                    shape = MaterialTheme.shapes.small,
-                                    color = colorScheme.primary,
-                                    contentColor = colorScheme.onPrimary,
-                                    modifier = Modifier.height(42.dp),
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                    ) {
-                                        Text(
-                                            text = "Pakai",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (!promoCodeError.isNullOrBlank()) {
-                            Text(
-                                text = promoCodeError,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colorScheme.error,
-                            )
-                        }
-
-                        for (promo in appliedPromos) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = "Promo: ${promo.name}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colorScheme.tertiary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = "-Rp ${formatRupiah(promo.discountRupiah)}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = colorScheme.tertiary,
-                                )
                             }
                         }
                     }

@@ -1,10 +1,16 @@
 package id.godinov.pos.data.printer
 
+import android.graphics.Bitmap
+import id.godinov.pos.data.local.ReceiptConfigState
+import id.godinov.pos.data.local.ReceiptHeaderAlignment
+import id.godinov.pos.data.local.ReceiptSeparatorStyle
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 data class ReceiptLineData(
     val productName: String,
@@ -12,6 +18,7 @@ data class ReceiptLineData(
     val unitPriceRupiah: Long,
     val discountRupiah: Long = 0L,
     val lineTotalRupiah: Long = (unitPriceRupiah * quantity - discountRupiah).coerceAtLeast(0L),
+    val note: String = "",
 )
 
 data class ReceiptPrintData(
@@ -45,117 +52,104 @@ object EscPosReceiptBuilder {
         paperWidthMm: Int = 58,
         fontDensity: String = "STANDARD",
         copies: Int = 1,
+        receiptConfig: ReceiptConfigState = ReceiptConfigState(),
+        outletAddress: String = "",
+        proLogoBitmap: Bitmap? = null,
+        watermarkBitmap: Bitmap? = null,
+    ): ByteArray =
+        buildTransactionReceiptBytes(data, paperWidthMm, fontDensity, copies, receiptConfig, outletAddress, proLogoBitmap, watermarkBitmap)
+
+    fun buildTransactionReceiptBytes(
+        data: ReceiptPrintData,
+        paperWidthMm: Int = 58,
+        fontDensity: String = "STANDARD",
+        copies: Int = 1,
+        receiptConfig: ReceiptConfigState = ReceiptConfigState(),
+        outletAddress: String = "",
+        proLogoBitmap: Bitmap? = null,
+        watermarkBitmap: Bitmap? = null,
     ): ByteArray {
         val baseCols = if (paperWidthMm >= 80) 48 else 32
         val cols = if (fontDensity == "COMPACT") baseCols + 10 else baseCols
         val out = ByteArrayOutputStream()
-
-        fun writeRaw(vararg bytes: Int) {
-            for (b in bytes) out.write(b)
-        }
-
-        fun alignLeft() = writeRaw(0x1B, 0x61, 0x00)
-        fun alignCenter() = writeRaw(0x1B, 0x61, 0x01)
-        fun bold(on: Boolean) = writeRaw(0x1B, 0x45, if (on) 0x01 else 0x00)
-        fun size(doubleHeight: Boolean, doubleWidth: Boolean) {
-            val flag = (if (doubleHeight) 0x01 else 0x00) or (if (doubleWidth) 0x10 else 0x00)
-            writeRaw(0x1D, 0x21, flag)
-        }
-
-        fun line(text: String) {
-            out.write(sanitizeAscii(text).toByteArray(Charsets.US_ASCII))
-            out.write('\n'.code)
-        }
-
-        fun hr() = line("-".repeat(cols))
-
-        fun kv(key: String, value: String) {
-            val cleanK = sanitizeAscii(key)
-            val cleanV = sanitizeAscii(value)
-            val spaces = (cols - cleanK.length - cleanV.length).coerceAtLeast(1)
-            line(cleanK + " ".repeat(spaces) + cleanV)
-        }
-
+        val w = EscPosWriter(out, cols)
         val totalCopies = copies.coerceIn(1, 5)
+        val showWatermark = receiptConfig.showWatermark || !receiptConfig.isCustomEnabled
+
         repeat(totalCopies) { copyIdx ->
-            writeRaw(0x1B, 0x40)
-            writeRaw(0x1B, 0x4D, if (fontDensity == "COMPACT") 0x01 else 0x00)
-
-            alignCenter()
-            bold(true)
-            size(doubleHeight = true, doubleWidth = false)
-            line(data.outletName.ifBlank { data.businessName }.ifBlank { "GODINOV POS" })
-            size(doubleHeight = false, doubleWidth = false)
-            if (data.businessName.isNotBlank() && data.businessName != data.outletName) {
-                bold(false)
-                line(data.businessName)
+            w.raw(0x1B, 0x40, 0x1B, 0x4D, if (fontDensity == "COMPACT") 0x01 else 0x00)
+            if (receiptConfig.isCustomEnabled && receiptConfig.showLogo && proLogoBitmap != null) {
+                w.alignCenter()
+                writeRasterBitmap(out, proLogoBitmap, if (paperWidthMm >= 80) 576 else 384)
+                w.line("")
             }
+            if (receiptConfig.headerAlignment == ReceiptHeaderAlignment.LEFT) w.alignLeft() else w.alignCenter()
+            val titleText = receiptConfig.headerTitle.ifBlank { data.outletName.ifBlank { data.businessName }.ifBlank { "GODINOV POS" } }
+            val subtitleText = receiptConfig.headerSubtitle.ifBlank {
+                if (receiptConfig.headerTitle.isBlank() && data.businessName.isNotBlank() && data.businessName != data.outletName) data.businessName else ""
+            }
+            w.bold(true); w.size(doubleHeight = true, doubleWidth = false); w.wrapped(titleText)
+            w.size(doubleHeight = false, doubleWidth = false); w.bold(false)
+            if (subtitleText.isNotBlank()) w.wrapped(subtitleText)
+            if (receiptConfig.showAddress && outletAddress.isNotBlank()) w.wrapped(outletAddress)
+            if (receiptConfig.phoneOverride.isNotBlank()) w.wrapped("Telp: ${receiptConfig.phoneOverride}")
+            if (receiptConfig.headerNote.isNotBlank()) w.wrapped(receiptConfig.headerNote)
             if (data.reprintNumber > 0) {
-                bold(true)
-                line("*** CETAK ULANG (#${data.reprintNumber}) ***")
+                w.bold(true); w.line("*** CETAK ULANG (#${data.reprintNumber}) ***")
             } else if (totalCopies > 1 && copyIdx > 0) {
-                bold(true)
-                line("--- SALINAN #${copyIdx + 1} ---")
+                w.bold(true); w.line("--- SALINAN #${copyIdx + 1} ---")
             }
-            bold(false)
-            alignLeft()
-            hr()
+            w.bold(false); w.alignLeft(); w.hr(receiptConfig.separatorStyle)
 
-            kv("No", data.shortCode)
-            kv("Waktu", formatDateTime(data.issuedAtMs))
-            if (data.cashierName.isNotBlank()) kv("Kasir", data.cashierName)
-            if (data.customerName.isNotBlank() && data.customerName != "Umum") kv("Pelanggan", data.customerName)
-            hr()
+            w.kv("No", data.shortCode); w.kv("Waktu", formatDateTime(data.issuedAtMs))
+            if (receiptConfig.showCashier && data.cashierName.isNotBlank()) w.kv("Kasir", data.cashierName)
+            if (receiptConfig.showCustomer && data.customerName.isNotBlank() && data.customerName != "Umum") w.kv("Pelanggan", data.customerName)
+            w.hr(receiptConfig.separatorStyle)
 
             for (item in data.lines) {
-                if (fontDensity == "LARGE") size(doubleHeight = true, doubleWidth = false)
-                line(item.productName)
-                if (fontDensity == "LARGE") size(doubleHeight = false, doubleWidth = false)
-                val left = "${item.quantity} x ${formatMoney(item.unitPriceRupiah)}"
-                val right = formatMoney(item.lineTotalRupiah)
-                kv("  $left", right)
-                if (item.discountRupiah > 0L) {
-                    kv("  Diskon item", "-${formatMoney(item.discountRupiah)}")
+                if (fontDensity == "LARGE") w.size(doubleHeight = true, doubleWidth = false)
+                w.line(item.productName)
+                if (fontDensity == "LARGE") w.size(doubleHeight = false, doubleWidth = false)
+                w.kv("  ${item.quantity} x ${formatMoney(item.unitPriceRupiah)}", formatMoney(item.lineTotalRupiah))
+                if (receiptConfig.showItemNotes && item.note.isNotBlank()) w.wrapped("  Catatan: ${item.note}")
+                if (receiptConfig.showDiscountBreakdown && item.discountRupiah > 0L) w.kv("  Diskon item", "-${formatMoney(item.discountRupiah)}")
+            }
+            w.hr(receiptConfig.separatorStyle)
+
+            if (receiptConfig.showDiscountBreakdown) {
+                if (data.discountRupiah > 0L) {
+                    w.kv("Subtotal", formatMoney(data.subtotalRupiah))
+                    w.kv("Diskon", "-${formatMoney(data.discountRupiah)}")
+                }
+                for (promoNote in data.promoNotes) w.wrapped("* $promoNote")
+            }
+
+            w.bold(true); w.size(doubleHeight = true, doubleWidth = false); w.kv("TOTAL", formatMoney(data.totalRupiah))
+            w.size(doubleHeight = false, doubleWidth = false); w.bold(false)
+
+            if (receiptConfig.showPaymentDetail) {
+                if (data.paymentSummary == "CASH") {
+                    w.kv("TUNAI", formatMoney(data.cashReceivedRupiah)); w.kv("KEMBALI", formatMoney(data.changeRupiah))
+                } else {
+                    w.kv("METODE", data.paymentSummary)
                 }
             }
-            hr()
 
-            if (data.discountRupiah > 0L) {
-                kv("Subtotal", formatMoney(data.subtotalRupiah))
-                kv("Diskon", "-${formatMoney(data.discountRupiah)}")
+            w.alignCenter()
+            if (receiptConfig.showQrCode) {
+                w.line(""); writeQrCode(out, data.transactionId); w.line(data.shortCode.ifBlank { data.transactionId })
             }
-            for (promoNote in data.promoNotes) {
-                line("* $promoNote")
-            }
+            w.line(""); w.wrapped(receiptConfig.footerText.ifBlank { ReceiptConfigState.DEFAULT_FOOTER_TEXT })
 
-            bold(true)
-            size(doubleHeight = true, doubleWidth = false)
-            kv("TOTAL", formatMoney(data.totalRupiah))
-            size(doubleHeight = false, doubleWidth = false)
-            bold(false)
-
-            if (data.paymentSummary == "CASH") {
-                kv("TUNAI", formatMoney(data.cashReceivedRupiah))
-                kv("KEMBALI", formatMoney(data.changeRupiah))
-            } else {
-                kv("METODE", data.paymentSummary)
+            if (showWatermark) {
+                w.line("")
+                if (watermarkBitmap != null) writeRasterBitmap(out, watermarkBitmap, if (paperWidthMm >= 80) 220 else 180)
+                w.line("Powered by Godinov POS")
             }
 
-            alignCenter()
-            line("")
-            writeQrCode(out, data.transactionId)
-            line(data.transactionId)
-            line("")
-            line("Terima kasih")
-            line("")
-            line("")
-
-            writeRaw(0x1D, 0x56, 0x42, 0x00)
-            if (copyIdx == 0 && data.openCashDrawer && data.reprintNumber == 0) {
-                writeRaw(0x1B, 0x70, 0x00, 0x19, 0xFA)
-            }
+            w.line(""); w.line(""); w.raw(0x1D, 0x56, 0x42, 0x00)
+            if (copyIdx == 0 && data.openCashDrawer && data.reprintNumber == 0) w.raw(0x1B, 0x70, 0x00, 0x19, 0xFA)
         }
-
         return out.toByteArray()
     }
 
@@ -164,27 +158,22 @@ object EscPosReceiptBuilder {
         deviceId: String,
         paperWidthMm: Int = 58,
         printerLabel: String = "",
+        watermarkBitmap: Bitmap? = null,
     ): ByteArray {
         val cols = if (paperWidthMm >= 80) 48 else 32
         val out = ByteArrayOutputStream()
-        out.write(byteArrayOf(0x1B, 0x40)) // Init
-        out.write(byteArrayOf(0x1B, 0x61, 0x01)) // Center
-        out.write(byteArrayOf(0x1B, 0x45, 0x01)) // Bold
-        out.write("${sanitizeAscii(outletName.ifBlank { "GODINOV POS" })}\n".toByteArray(Charsets.US_ASCII))
-        out.write(byteArrayOf(0x1B, 0x45, 0x00))
-        out.write("UJI CETAK PRINTER THERMAL\n".toByteArray(Charsets.US_ASCII))
-        out.write("${"-".repeat(cols)}\n".toByteArray(Charsets.US_ASCII))
-        out.write(byteArrayOf(0x1B, 0x61, 0x00)) // Left
-        if (printerLabel.isNotBlank()) {
-            out.write("Printer      : ${sanitizeAscii(printerLabel)}\n".toByteArray(Charsets.US_ASCII))
+        val w = EscPosWriter(out, cols)
+        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.line(outletName.ifBlank { "GODINOV POS" }); w.bold(false)
+        w.line("UJI CETAK PRINTER THERMAL"); w.hr(ReceiptSeparatorStyle.DASHED); w.alignLeft()
+        if (printerLabel.isNotBlank()) w.line("Printer      : $printerLabel")
+        w.line("Lebar kertas : ${paperWidthMm}mm ($cols kolom)")
+        w.line("Device ID    : ${deviceId.take(16)}")
+        w.line("Waktu        : ${formatDateTime(System.currentTimeMillis())}")
+        w.hr(ReceiptSeparatorStyle.DASHED); w.alignCenter(); w.line("Printer siap digunakan.")
+        if (watermarkBitmap != null) {
+            w.line(""); writeRasterBitmap(out, watermarkBitmap, if (paperWidthMm >= 80) 220 else 180); w.line("Powered by Godinov POS")
         }
-        out.write("Lebar kertas : ${paperWidthMm}mm ($cols kolom)\n".toByteArray(Charsets.US_ASCII))
-        out.write("Device ID    : ${sanitizeAscii(deviceId.take(16))}\n".toByteArray(Charsets.US_ASCII))
-        out.write("Waktu        : ${formatDateTime(System.currentTimeMillis())}\n".toByteArray(Charsets.US_ASCII))
-        out.write("${"-".repeat(cols)}\n".toByteArray(Charsets.US_ASCII))
-        out.write(byteArrayOf(0x1B, 0x61, 0x01))
-        out.write("Printer siap digunakan.\n\n\n".toByteArray(Charsets.US_ASCII))
-        out.write(byteArrayOf(0x1D, 0x56, 0x42, 0x00)) // Cut
+        w.line(""); w.line(""); w.raw(0x1D, 0x56, 0x42, 0x00)
         return out.toByteArray()
     }
 
@@ -201,30 +190,21 @@ object EscPosReceiptBuilder {
     ): ByteArray {
         val cols = if (paperWidthMm >= 80) 48 else 32
         val out = ByteArrayOutputStream()
-        fun line(t: String) {
-            out.write(sanitizeAscii(t).toByteArray(Charsets.US_ASCII))
-            out.write('\n'.code)
-        }
+        val w = EscPosWriter(out, cols)
         repeat(copies.coerceIn(1, 5)) { copyIdx ->
-            out.write(byteArrayOf(0x1B, 0x40, 0x1B, 0x4D, if (fontDensity == "COMPACT") 0x01 else 0x00))
-            out.write(byteArrayOf(0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01, 0x1D, 0x21, 0x01))
-            line("*** ORDER DAPUR ***")
-            if (copyIdx > 0) line("(SALINAN #${copyIdx + 1})")
-            out.write(byteArrayOf(0x1D, 0x21, 0x00, 0x1B, 0x45, 0x00, 0x1B, 0x61, 0x00))
-            if (outletName.isNotBlank()) line(outletName)
-            line("No     : $shortCode")
-            line("Waktu  : ${formatDateTime(issuedAtMs)}")
-            if (cashierName.isNotBlank()) line("Kasir  : $cashierName")
-            if (customerName.isNotBlank() && customerName != "Umum") line("Tujuan : $customerName")
-            line("-".repeat(cols))
-            out.write(byteArrayOf(0x1B, 0x45, 0x01, 0x1D, 0x21, 0x01))
-            for (item in lines) {
-                line("${item.quantity}x ${item.productName}")
-            }
-            out.write(byteArrayOf(0x1D, 0x21, 0x00, 0x1B, 0x45, 0x00))
-            line("-".repeat(cols))
-            line("\n\n")
-            out.write(byteArrayOf(0x1D, 0x56, 0x42, 0x00))
+            w.raw(0x1B, 0x40, 0x1B, 0x4D, if (fontDensity == "COMPACT") 0x01 else 0x00)
+            w.alignCenter(); w.bold(true); w.size(doubleHeight = true, doubleWidth = false)
+            w.line("*** ORDER DAPUR ***")
+            if (copyIdx > 0) w.line("(SALINAN #${copyIdx + 1})")
+            w.size(doubleHeight = false, doubleWidth = false); w.bold(false); w.alignLeft()
+            if (outletName.isNotBlank()) w.line(outletName)
+            w.line("No     : $shortCode"); w.line("Waktu  : ${formatDateTime(issuedAtMs)}")
+            if (cashierName.isNotBlank()) w.line("Kasir  : $cashierName")
+            if (customerName.isNotBlank() && customerName != "Umum") w.line("Tujuan : $customerName")
+            w.hr(ReceiptSeparatorStyle.DASHED); w.bold(true); w.size(doubleHeight = true, doubleWidth = false)
+            for (item in lines) w.line("${item.quantity}x ${item.productName}")
+            w.size(doubleHeight = false, doubleWidth = false); w.bold(false); w.hr(ReceiptSeparatorStyle.DASHED)
+            w.line(""); w.line(""); w.raw(0x1D, 0x56, 0x42, 0x00)
         }
         return out.toByteArray()
     }
@@ -245,45 +225,18 @@ object EscPosReceiptBuilder {
     ): ByteArray {
         val cols = if (paperWidthMm >= 80) 48 else 32
         val out = ByteArrayOutputStream()
-        fun line(t: String) {
-            out.write(sanitizeAscii(t).toByteArray(Charsets.US_ASCII))
-            out.write('\n'.code)
-        }
-        fun kv(k: String, v: String) {
-            val ck = sanitizeAscii(k)
-            val cv = sanitizeAscii(v)
-            val spaces = (cols - ck.length - cv.length).coerceAtLeast(1)
-            line(ck + " ".repeat(spaces) + cv)
-        }
-        out.write(byteArrayOf(0x1B, 0x40, 0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01))
-        line(outletName.ifBlank { "GODINOV POS" })
-        line("*** STRUK RETUR BARANG ***")
-        out.write(byteArrayOf(0x1B, 0x45, 0x00, 0x1B, 0x61, 0x00))
-        line("-".repeat(cols))
-        kv("No Retur", shortCode)
-        kv("Ref Struk", originalShortCode)
-        kv("Waktu", formatDateTime(System.currentTimeMillis()))
-        kv("Kasir", cashierName)
-        kv("Alasan", reasonCode)
-        line("-".repeat(cols))
+        val w = EscPosWriter(out, cols)
+        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.line(outletName.ifBlank { "GODINOV POS" }); w.line("*** STRUK RETUR BARANG ***")
+        w.bold(false); w.alignLeft(); w.hr(ReceiptSeparatorStyle.DASHED)
+        w.kv("No Retur", shortCode); w.kv("Ref Struk", originalShortCode); w.kv("Waktu", formatDateTime(System.currentTimeMillis()))
+        w.kv("Kasir", cashierName); w.kv("Alasan", reasonCode); w.hr(ReceiptSeparatorStyle.DASHED)
         for (item in lines) {
-            line(item.productName)
-            kv("  -${item.quantity} x ${formatMoney(item.unitPriceRupiah)}", "-${formatMoney(item.lineTotalRupiah)}")
+            w.line(item.productName); w.kv("  -${item.quantity} x ${formatMoney(item.unitPriceRupiah)}", "-${formatMoney(item.lineTotalRupiah)}")
         }
-        line("-".repeat(cols))
-        out.write(byteArrayOf(0x1B, 0x45, 0x01))
-        kv("TOTAL REFUND", "-${formatMoney(totalRefundRupiah)}")
-        out.write(byteArrayOf(0x1B, 0x45, 0x00))
-        kv("METODE", refundMethod)
-        out.write(byteArrayOf(0x1B, 0x61, 0x01))
-        line("")
-        writeQrCode(out, returnId)
-        line(returnId)
-        line("\n\n")
-        out.write(byteArrayOf(0x1D, 0x56, 0x42, 0x00))
-        if (refundMethod == "CASH") {
-            out.write(byteArrayOf(0x1B, 0x70, 0x00, 0x19, 0xFA.toByte()))
-        }
+        w.hr(ReceiptSeparatorStyle.DASHED); w.bold(true); w.kv("TOTAL REFUND", "-${formatMoney(totalRefundRupiah)}"); w.bold(false)
+        w.kv("METODE", refundMethod); w.alignCenter(); w.line(""); writeQrCode(out, returnId); w.line(returnId); w.line(""); w.line("")
+        w.raw(0x1D, 0x56, 0x42, 0x00)
+        if (refundMethod == "CASH") w.raw(0x1B, 0x70, 0x00, 0x19, 0xFA)
         return out.toByteArray()
     }
 
@@ -296,54 +249,108 @@ object EscPosReceiptBuilder {
     ): ByteArray {
         val cols = if (paperWidthMm >= 80) 48 else 32
         val out = ByteArrayOutputStream()
-        fun line(t: String) {
-            out.write(sanitizeAscii(t).toByteArray(Charsets.US_ASCII))
-            out.write('\n'.code)
-        }
-        out.write(byteArrayOf(0x1B, 0x40, 0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01))
-        line(outletName.ifBlank { "GODINOV POS" })
-        line("*** SLIP WASTE / BUANG ***")
-        out.write(byteArrayOf(0x1B, 0x45, 0x00, 0x1B, 0x61, 0x00))
-        line("-".repeat(cols))
-        line("Kasir  : ${sanitizeAscii(cashierName)}")
-        line("Alasan : ${sanitizeAscii(reasonCode)}")
-        line("Waktu  : ${formatDateTime(System.currentTimeMillis())}")
-        line("-".repeat(cols))
-        for ((name, qty) in items) {
-            line("${qty}x ${sanitizeAscii(name)}")
-        }
-        line("-".repeat(cols))
-        line("TOTAL NILAI TAGIHAN : Rp 0")
-        line("\n\n")
-        out.write(byteArrayOf(0x1D, 0x56, 0x42, 0x00))
+        val w = EscPosWriter(out, cols)
+        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.line(outletName.ifBlank { "GODINOV POS" }); w.line("*** SLIP WASTE / BUANG ***")
+        w.bold(false); w.alignLeft(); w.hr(ReceiptSeparatorStyle.DASHED)
+        w.line("Kasir  : $cashierName"); w.line("Alasan : $reasonCode"); w.line("Waktu  : ${formatDateTime(System.currentTimeMillis())}")
+        w.hr(ReceiptSeparatorStyle.DASHED)
+        for ((name, qty) in items) w.line("${qty}x $name")
+        w.hr(ReceiptSeparatorStyle.DASHED); w.line("TOTAL NILAI TAGIHAN : Rp 0"); w.line(""); w.line(""); w.raw(0x1D, 0x56, 0x42, 0x00)
         return out.toByteArray()
+    }
+
+    /** Scales bitmap cleanly onto white paper, thresholds luminance, and writes ESC/POS GS v 0. */
+    fun writeRasterBitmap(out: ByteArrayOutputStream, bitmap: Bitmap, maxWidthPx: Int) {
+        val cappedWidth = (maxWidthPx / 8) * 8
+        if (cappedWidth < 8 || bitmap.width <= 0 || bitmap.height <= 0) return
+
+        val scale = minOf(1.0, cappedWidth.toDouble() / bitmap.width, 576.0 / bitmap.height)
+        val scaledW = (bitmap.width * scale).roundToInt().coerceIn(1, cappedWidth)
+        val scaledH = (bitmap.height * scale).roundToInt().coerceIn(1, 576)
+        val scaled = if (scaledW != bitmap.width || scaledH != bitmap.height) Bitmap.createScaledBitmap(bitmap, scaledW, scaledH, true) else bitmap
+        try {
+            val pixels = IntArray(scaledW * scaledH)
+            scaled.getPixels(pixels, 0, scaledW, 0, 0, scaledW, scaledH)
+            val widthBytes = (scaledW + 7) / 8
+            val raster = ByteArray(widthBytes * scaledH)
+            for (y in 0 until scaledH) {
+                val rowPix = y * scaledW
+                val rowOut = y * widthBytes
+                for (x in 0 until scaledW) {
+                    val argb = pixels[rowPix + x]
+                    val a = (argb ushr 24) and 0xFF
+                    val r = (((argb ushr 16) and 0xFF) * a + 255 * (255 - a)) / 255
+                    val g = (((argb ushr 8) and 0xFF) * a + 255 * (255 - a)) / 255
+                    val b = ((argb and 0xFF) * a + 255 * (255 - a)) / 255
+                    if ((299 * r + 587 * g + 114 * b) / 1000 < 160) {
+                        val idx = rowOut + (x ushr 3)
+                        raster[idx] = (raster[idx].toInt() or (1 shl (7 - (x and 7)))).toByte()
+                    }
+                }
+            }
+            out.write(byteArrayOf(0x1D, 0x76, 0x30, 0x00, (widthBytes and 0xFF).toByte(), ((widthBytes shr 8) and 0xFF).toByte(), (scaledH and 0xFF).toByte(), ((scaledH shr 8) and 0xFF).toByte()))
+            out.write(raster)
+        } catch (_: IOException) {
+            // Non-fatal raster write failure; keep text receipt bytes intact.
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
+        }
     }
 
     private fun writeQrCode(out: ByteArrayOutputStream, data: String) {
         val dataBytes = sanitizeAscii(data).toByteArray(Charsets.US_ASCII)
         if (dataBytes.isEmpty() || dataBytes.size > 200) return
         val len = dataBytes.size + 3
-        val pL = len and 0xFF
-        val pH = (len shr 8) and 0xFF
-        // Model 2
         out.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00))
-        // Module size 4
         out.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x04))
-        // Error correction L
         out.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30))
-        // Store data
-        out.write(byteArrayOf(0x1D, 0x28, 0x6B, pL.toByte(), pH.toByte(), 0x31, 0x50, 0x30))
+        out.write(byteArrayOf(0x1D, 0x28, 0x6B, (len and 0xFF).toByte(), ((len shr 8) and 0xFF).toByte(), 0x31, 0x50, 0x30))
         out.write(dataBytes)
-        // Print QR
         out.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30))
     }
 
+    private class EscPosWriter(private val out: ByteArrayOutputStream, private val cols: Int) {
+        fun raw(vararg bytes: Int) { for (b in bytes) out.write(b) }
+        fun alignLeft() = raw(0x1B, 0x61, 0x00)
+        fun alignCenter() = raw(0x1B, 0x61, 0x01)
+        fun bold(on: Boolean) = raw(0x1B, 0x45, if (on) 0x01 else 0x00)
+        fun size(doubleHeight: Boolean, doubleWidth: Boolean) =
+            raw(0x1D, 0x21, (if (doubleHeight) 0x01 else 0x00) or (if (doubleWidth) 0x10 else 0x00))
+
+        fun line(text: String) { out.write(sanitizeAscii(text).toByteArray(Charsets.US_ASCII)); out.write('\n'.code) }
+
+        fun wrapped(text: String) {
+            for (rawLine in text.split('\n')) {
+                val clean = sanitizeAscii(rawLine.trim())
+                if (clean.isEmpty()) continue
+                var start = 0
+                while (start < clean.length) {
+                    val end = minOf(start + cols, clean.length)
+                    val cut = if (end < clean.length) clean.lastIndexOf(' ', end).let { if (it > start) it else end } else end
+                    line(clean.substring(start, cut).trim())
+                    start = if (cut < clean.length && clean[cut] == ' ') cut + 1 else cut
+                }
+            }
+        }
+
+        fun hr(style: ReceiptSeparatorStyle) {
+            when (style) {
+                ReceiptSeparatorStyle.DASHED -> line("-".repeat(cols))
+                ReceiptSeparatorStyle.DOTTED -> line(".".repeat(cols))
+                ReceiptSeparatorStyle.EQUALS -> line("=".repeat(cols))
+                ReceiptSeparatorStyle.CLEAN -> line("")
+            }
+        }
+
+        fun kv(key: String, value: String) {
+            val ck = sanitizeAscii(key)
+            val cv = sanitizeAscii(value)
+            line(ck + " ".repeat((cols - ck.length - cv.length).coerceAtLeast(1)) + cv)
+        }
+    }
+
     private fun sanitizeAscii(input: String): String =
-        input
-            .replace('\n', ' ')
-            .replace('\r', ' ')
-            .map { ch -> if (ch.code in 32..126) ch else '?' }
-            .joinToString("")
+        input.replace('\n', ' ').replace('\r', ' ').map { ch -> if (ch.code in 32..126) ch else '?' }.joinToString("")
 
     private fun formatMoney(amount: Long): String =
         "Rp " + NumberFormat.getIntegerInstance(ID_LOCALE).format(amount.coerceAtLeast(0L))
