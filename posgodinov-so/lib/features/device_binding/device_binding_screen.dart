@@ -96,10 +96,12 @@ class _DeviceBindingScreenState extends State<DeviceBindingScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.inventory_2_rounded,
-                    size: 64,
-                    color: AppTheme.primary,
+                  Center(
+                    child: Image.asset(
+                      'assets/images/godinov_so_mark.png',
+                      width: 68,
+                      height: 68,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   const Text(

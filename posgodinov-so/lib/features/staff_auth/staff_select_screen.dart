@@ -189,10 +189,12 @@ class _StaffSelectScreenState extends State<StaffSelectScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 16),
-                const Icon(
-                  Icons.lock_person_outlined,
-                  size: 56,
-                  color: AppTheme.primary,
+                Center(
+                  child: Image.asset(
+                    'assets/images/godinov_so_mark.png',
+                    width: 60,
+                    height: 60,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 const Text(

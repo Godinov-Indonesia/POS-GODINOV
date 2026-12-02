@@ -2,10 +2,10 @@ import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  // Brand colors
-  static const Color primary = Color(0xFF0D9488); // Teal 600
-  static const Color primaryDark = Color(0xFF0F766E); // Teal 700
-  static const Color primaryLight = Color(0xFF2DD4BF); // Teal 400
+  // Brand colors — Godinov Teal (#007B71)
+  static const Color primary = Color(0xFF007B71); // Godinov Teal
+  static const Color primaryDark = Color(0xFF005F57); // Deep Teal
+  static const Color primaryLight = Color(0xFF14B8A6); // Teal 500
   static const Color surface = Color(0xFFF8FAFC); // Slate 50
   static const Color cardColor = Colors.white;
   static const Color textPrimary = Color(0xFF0F172A); // Slate 900
