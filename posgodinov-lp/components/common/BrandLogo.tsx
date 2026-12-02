@@ -11,7 +11,7 @@ export function BrandLogo({ width, height, className, priority }: BrandLogoProps
   return (
     <>
       <Image
-        src="/images/logo-transparent.webp"
+        src="/brand/godinov-pos-lockup-dark.svg"
         alt="Godinov POS"
         width={width}
         height={height}
@@ -19,7 +19,7 @@ export function BrandLogo({ width, height, className, priority }: BrandLogoProps
         className={`hidden dark:block ${className ?? ""}`}
       />
       <Image
-        src="/images/logo-transparent-dark.webp"
+        src="/brand/godinov-pos-lockup-light.svg"
         alt="Godinov POS"
         width={width}
         height={height}

@@ -8,21 +8,25 @@
   --color-ink-800: var(--surface-2);
   --color-ink-700: var(--surface-3);
 
-  --color-brand-purple: #2A0573;
+  /* Opsi 1 — Square-Inspired Enterprise POS Brand Tokens */
+  --color-brand-navy: #0F172A;
+  --color-brand-cobalt: #004AC6;
+  --color-brand-teal: var(--brand-teal);
   --color-brand-500: var(--accent-500);
   --color-brand-400: var(--accent-400);
   --color-brand-300: var(--accent-300);
   --color-brand-600: var(--accent-600);
 
-  --color-signal-500: #F59E0B;
-  --color-alert-500: #EF4444;
+  --color-success-solid: #047857;
+  --color-signal-500: #D97706;
+  --color-alert-500: #DC2626;
 
   --color-paper-50: var(--fg-0);
   --color-paper-100: var(--fg-1);
   --color-paper-400: var(--fg-2);
 
-  /* Fixed dark ink for text sitting on bright/brand surfaces (buttons, badges) — stays dark in both themes. */
-  --color-onbright: #0B061A;
+  /* High-contrast white ink on Godinov Cobalt (#004AC6) / Electric Blue (#2563EB) CTA buttons & badges */
+  --color-onbright: #FFFFFF;
 
   --radius-card: 1rem;
   --font-display: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
@@ -32,36 +36,38 @@
 :root,
 .dark {
   color-scheme: dark;
-  --surface-0: #0B061A;
-  --surface-1: #130B2E;
-  --surface-2: #22154A;
-  --surface-3: #33206D;
-  --fg-0: #F9FAFB;
-  --fg-1: #E5E7EB;
-  --fg-2: #9E95B3;
+  --surface-0: #0B1120;
+  --surface-1: #0F172A;
+  --surface-2: #1E293B;
+  --surface-3: #334155;
+  --fg-0: #F8FAFC;
+  --fg-1: #E2E8F0;
+  --fg-2: #94A3B8;
 
-  /* Neon teal reads correctly against a near-black page. */
-  --accent-500: #00FFD1;
-  --accent-400: #26FFD7;
-  --accent-300: #66FFE2;
-  --accent-600: #00D4AE;
+  /* Architectural Deep Navy + Electric Blue + Dark Teal */
+  --accent-500: #2563EB;
+  --accent-400: #3B82F6;
+  --accent-300: #60A5FA;
+  --accent-600: #1D4ED8;
+  --brand-teal: #14B8A6;
 }
 
 .light {
   color-scheme: light;
-  --surface-0: #F6F5FA;
-  --surface-1: #FFFFFF;
-  --surface-2: #E7E2F2;
-  --surface-3: #D4CBE9;
-  --fg-0: #150B30;
-  --fg-1: #352A52;
-  --fg-2: #6E6682;
+  --surface-0: #FFFFFF;
+  --surface-1: #F7F9FB;
+  --surface-2: #F1F5F9;
+  --surface-3: #E2E8F0;
+  --fg-0: #0F172A;
+  --fg-1: #334155;
+  --fg-2: #64748B;
 
-  /* Same hue, deepened — neon teal washes out on white, this keeps it legible and on-brand. */
-  --accent-500: #00B894;
-  --accent-400: #00A383;
-  --accent-300: #00806A;
-  --accent-600: #006B59;
+  /* Crisp Square-Inspired White + Godinov Cobalt (AAA 7.64:1) + Teal */
+  --accent-500: #004AC6;
+  --accent-400: #2563EB;
+  --accent-300: #3B82F6;
+  --accent-600: #003EA8;
+  --brand-teal: #007B71;
 }
 
 html {

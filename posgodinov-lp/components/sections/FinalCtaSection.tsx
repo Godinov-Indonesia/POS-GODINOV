@@ -15,7 +15,7 @@ export function FinalCtaSection({ whatsappUrl }: FinalCtaSectionProps = {}) {
   return (
     <section className="relative overflow-hidden py-20 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl border border-brand-500/30 bg-gradient-to-b from-brand-500/[0.06] to-ink-950 p-8 sm:p-12 md:p-16 text-center shadow-2xl backdrop-blur-xl dark:from-brand-purple/40">
+        <div className="relative overflow-hidden rounded-3xl border border-brand-500/30 bg-gradient-to-b from-brand-500/[0.06] to-ink-950 p-8 sm:p-12 md:p-16 text-center shadow-2xl backdrop-blur-xl dark:from-brand-500/15">
           <div className="mx-auto max-w-2xl space-y-4">
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-paper-50 leading-tight">
               {finalCta.heading}

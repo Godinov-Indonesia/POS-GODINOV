@@ -31,6 +31,9 @@
   --godinov-white: #ffffff;
 
   /* Semantic Variables */
+  --brand-cobalt: #004ac6;
+  --brand-teal: #007b71;
+  --success-solid: #047857;
   --bg: var(--godinov-slate-50);
   --fg: var(--godinov-navy-950);
   --muted: var(--godinov-slate-500);
@@ -38,6 +41,12 @@
   --border: var(--godinov-slate-200);
   --primary: var(--godinov-blue-600);
   --primary-hover: var(--godinov-blue-700);
+}
+
+@theme inline {
+  --color-brand-cobalt: var(--brand-cobalt);
+  --color-brand-teal: var(--brand-teal);
+  --color-success-solid: var(--success-solid);
 }
 
 body {

@@ -4,8 +4,8 @@ import * as React from "react";
 import { useTheme } from "next-themes";
 
 const THEME_COLOR: Record<string, string> = {
-  dark: "#0B061A",
-  light: "#F7F6FB",
+  dark: "#0B1120",
+  light: "#FFFFFF",
 };
 
 export function ThemeColorSync() {

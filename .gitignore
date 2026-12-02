@@ -42,3 +42,6 @@ graphify-out/
 .idea
 
 */.maestro
+
+# Internal Vibe Design Studio (local only)
+vibe-posdesign/

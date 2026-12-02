@@ -104,17 +104,9 @@ export function Sidebar() {
   return (
     <aside className="w-64 border-r border-border-inverse bg-surface-inverse text-fg-inverse flex flex-col shrink-0 h-screen sticky top-0 select-none">
       {/* Brand Header */}
-      <div className="h-16 border-b border-border-inverse px-5 flex items-center justify-between">
-        <Link href="/dashboard" className="flex items-center gap-2.5">
-          <Logo variant="icon" className="size-7" />
-          <div>
-            <span className="font-bold text-xs tracking-tight text-fg-inverse block">
-              POS-GODINOV
-            </span>
-            <span className="text-[10px] uppercase font-semibold tracking-wider text-accent bg-accent-subtle/20 px-1 py-0.2 rounded border border-accent/30">
-              Landlord Console
-            </span>
-          </div>
+      <div className="h-16 border-b border-border-inverse px-4 flex items-center justify-between">
+        <Link href="/dashboard" className="flex items-center gap-2">
+          <Logo theme="dark" priority className="h-8 w-auto" />
         </Link>
       </div>
 

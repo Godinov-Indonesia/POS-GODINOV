@@ -61,12 +61,15 @@
   --fg-inverse:       var(--godinov-white);
 
   --brand:            var(--godinov-navy-950);
+  --brand-cobalt:     #004AC6;
+  --brand-teal:       #007B71;
   --accent:           var(--godinov-blue-600);
   --accent-hover:     var(--godinov-blue-700);
   --accent-subtle:    var(--godinov-blue-50);
   --info:             var(--godinov-cyan-600);
 
   --success:          var(--godinov-emerald-600);
+  --success-solid:    #047857;
   --success-text:     var(--godinov-emerald-700);
   --success-subtle:   var(--godinov-emerald-50);
 
@@ -96,11 +99,14 @@
   --color-fg-subtle:       var(--fg-subtle);
   --color-fg-inverse:      var(--fg-inverse);
   --color-brand:           var(--brand);
+  --color-brand-cobalt:    var(--brand-cobalt);
+  --color-brand-teal:      var(--brand-teal);
   --color-accent:          var(--accent);
   --color-accent-hover:    var(--accent-hover);
   --color-accent-subtle:   var(--accent-subtle);
   --color-info:            var(--info);
   --color-success:         var(--success);
+  --color-success-solid:   var(--success-solid);
   --color-success-text:    var(--success-text);
   --color-success-subtle:  var(--success-subtle);
   --color-warning:         var(--warning);

@@ -408,6 +408,16 @@ export function CustomerMenuView({ tenant, outletCode, tableCode, sig }: Props) 
             </div>
           )}
         </section>
+
+        <footer className="mt-8 flex items-center justify-center gap-2 border-t border-slate-200/80 pt-5 text-xs text-slate-500">
+          <span>Powered by</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/godinov-menu-lockup-light.svg"
+            alt="Godinov Menu"
+            className="h-5 w-auto object-contain opacity-90"
+          />
+        </footer>
       </main>
 
       {/* Sticky Bottom Cart Bar */}
