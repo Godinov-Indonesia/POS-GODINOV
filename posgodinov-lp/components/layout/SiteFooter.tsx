@@ -48,44 +48,6 @@ export function SiteFooter() {
             <p className="mt-3 max-w-[260px] text-[13px] leading-[1.55] text-white/60 sm:text-[14px]">
               Kasir &amp; ERP offline-first untuk bisnis Indonesia.
             </p>
-            <ul className="mt-4 space-y-2 text-[13px] text-white/60 sm:text-[14px]">
-              <li>
-                <a
-                  href={contacts.whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 transition-colors hover:text-white"
-                >
-                  <MessageCircle size={15} className="shrink-0" />
-                  <span className="tnum">{contacts.whatsapp}</span>
-                </a>
-              </li>
-              <li>
-                <a
-                  href={`mailto:${contacts.email}`}
-                  className="inline-flex items-center gap-2 transition-colors hover:text-white"
-                >
-                  <Mail size={15} className="shrink-0" />
-                  {contacts.email}
-                </a>
-              </li>
-              <li className="inline-flex items-center gap-2">
-                <MapPin size={15} className="shrink-0" />
-                {location}
-              </li>
-            </ul>
-            <div className="mt-4 flex items-center gap-3 text-white/60">
-              <a
-                href={brandContent.contacts.socials.instagram}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Instagram Godinov"
-                title="Instagram Godinov"
-                className="transition-colors hover:text-white"
-              >
-                <InstagramIcon size={16} />
-              </a>
-            </div>
           </div>
 
           {columns.map((column) => (
