@@ -20,7 +20,7 @@ func SecurityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		// Content Security Policy
 		w.Header().Set("Content-Security-Policy", "default-src 'self'")
-		
+
 		next.ServeHTTP(w, r)
 	})
 }
@@ -30,12 +30,18 @@ func SetupCORS(appEnv string, allowedOrigins string, menuRootDomain ...string) *
 	origins := []string{
 		"http://localhost:3000",
 		"http://127.0.0.1:3000",
+		"http://localhost:3001",
+		"http://127.0.0.1:3001",
 		"http://localhost:3002",
 		"http://127.0.0.1:3002",
 	}
 	if appEnv == "production" {
 		// Di mode production, hanya izinkan domain yang secara eksplisit didaftarkan
 		origins = strings.Split(allowedOrigins, ",")
+	} else if strings.TrimSpace(allowedOrigins) != "" {
+		// Di mode lokal, tetap hormati origin tambahan dari ALLOWED_ORIGINS
+		// (mis. port dev lain), tanpa mengorbankan default 3000/3001/3002.
+		origins = append(origins, strings.Split(allowedOrigins, ",")...)
 	}
 	rootDomain := "domainpossaya.id"
 	if len(menuRootDomain) > 0 && strings.TrimSpace(menuRootDomain[0]) != "" {
