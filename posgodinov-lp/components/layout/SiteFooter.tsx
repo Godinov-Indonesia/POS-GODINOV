@@ -1,95 +1,134 @@
-import * as React from "react";
-import Link from "next/link";
-import { siteContent } from "@/lib/content";
-import { BrandLogo } from "@/components/common/BrandLogo";
-import { Mail, MessageCircle, MapPin } from "lucide-react";
+import Image from "next/image";
+import { Mail, MapPin, MessageCircle } from "lucide-react";
+import { brandContent } from "@/lib/content/brand";
+import { buildFooterColumns } from "@/lib/content/lp";
 
-function InstagramIcon({ className }: { className?: string }) {
+function InstagramIcon({ size = 16 }: { size?: number }) {
   return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/>
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect width="18" height="18" x="3" y="3" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
     </svg>
   );
 }
 
-function LinkedinIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect width="4" height="12" x="2" y="9"/><circle cx="4" cy="4" r="2"/>
-    </svg>
-  );
-}
+export function SiteFooter() {
+  const contacts = brandContent.contacts;
 
-export interface SiteFooterProps {
-  contacts?: {
-    whatsapp?: string;
-    whatsappUrl?: string;
-    email?: string;
-  };
-}
-
-export function SiteFooter({ contacts: propContacts }: SiteFooterProps = {}) {
-  const baseContacts = siteContent.brand.contacts;
-  const contacts = {
-    ...baseContacts,
-    whatsapp: propContacts?.whatsapp || baseContacts.whatsapp,
-    whatsappUrl: propContacts?.whatsappUrl || baseContacts.whatsappUrl,
-    email: propContacts?.email || baseContacts.email,
-  };
+  const columns = buildFooterColumns(contacts.whatsappUrl, contacts.email);
+  const location = `${contacts.address.city}, ${contacts.address.country}`;
 
   return (
-    <footer data-testid="site-footer" className="border-t border-ink-800/80 bg-ink-950 pt-16 pb-12 text-sm text-paper-50/70">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-ink-800/60">
-          <div className="md:col-span-4 lg:col-span-5 space-y-4">
-            <Link href="/" className="inline-block" aria-label="Godinov POS Beranda">
-              <BrandLogo width={140} height={40} className="h-8 w-auto object-contain" />
-            </Link>
-            <p className="text-xs sm:text-sm text-paper-50/60 max-w-sm leading-relaxed">
-              Sistem kasir handal yang tetap melayani penjualan tanpa sinyal, menutup celah kebocoran kas, dan mengamankan omzet cabang Anda.
+    <footer data-testid="site-footer" className="border-t border-white/10 bg-[#0F172A] px-5 pb-8 pt-12 text-white sm:px-8 lg:px-[72px] lg:pt-14">
+      <div className="mx-auto max-w-[1440px]">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,minmax(0,1fr))] lg:gap-8">
+          <div className="sm:col-span-2 lg:col-span-1">
+            <a href="#beranda" aria-label="Godinov POS — kembali ke atas" className="inline-flex">
+              <Image
+                src="/brand/godinov-pos-lockup-dark.svg"
+                alt="Godinov POS"
+                width={930}
+                height={200}
+                unoptimized
+                className="h-7 w-auto"
+              />
+            </a>
+            <p className="mt-3 max-w-[260px] text-[13px] leading-[1.55] text-white/60 sm:text-[14px]">
+              Kasir &amp; ERP offline-first untuk bisnis Indonesia.
             </p>
-            <div className="flex items-center gap-4 pt-1">
-              <a href={contacts.socials.instagram} target="_blank" rel="noopener noreferrer" className="hover:text-brand-500" aria-label="Instagram"><InstagramIcon className="h-4 w-4" /></a>
-              <a href={contacts.socials.linkedin} target="_blank" rel="noopener noreferrer" className="hover:text-brand-500" aria-label="LinkedIn"><LinkedinIcon className="h-4 w-4" /></a>
-              <a href={`mailto:${contacts.email}`} className="hover:text-brand-500" aria-label="Email"><Mail className="h-4 w-4" /></a>
-            </div>
-          </div>
-
-          <div className="md:col-span-4 lg:col-span-3 space-y-3">
-            <h4 className="font-semibold text-paper-50 text-xs font-mono uppercase tracking-wider">Navigasi</h4>
-            <ul className="space-y-2 text-xs">
-              <li><Link href="#fitur" className="hover:text-paper-50">Fitur Kasir</Link></li>
-              <li><Link href="#masalah" className="hover:text-paper-50">Solusi Masalah</Link></li>
-              <li><Link href={siteContent.brand.appUrl} className="hover:text-brand-500">Aplikasi Kasir</Link></li>
-              <li><a href="https://godinov.id" target="_blank" rel="noopener noreferrer" className="hover:text-paper-50">Website Resmi Godinov</a></li>
+            <ul className="mt-4 space-y-2 text-[13px] text-white/60 sm:text-[14px]">
+              <li>
+                <a
+                  href={contacts.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 transition-colors hover:text-white"
+                >
+                  <MessageCircle size={15} className="shrink-0" />
+                  <span className="tnum">{contacts.whatsapp}</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`mailto:${contacts.email}`}
+                  className="inline-flex items-center gap-2 transition-colors hover:text-white"
+                >
+                  <Mail size={15} className="shrink-0" />
+                  {contacts.email}
+                </a>
+              </li>
+              <li className="inline-flex items-center gap-2">
+                <MapPin size={15} className="shrink-0" />
+                {location}
+              </li>
             </ul>
-          </div>
-
-          <div className="md:col-span-4 lg:col-span-4 space-y-3">
-            <h4 className="font-semibold text-paper-50 text-xs font-mono uppercase tracking-wider">Hubungi Kami</h4>
-            <div className="space-y-2 text-xs text-paper-50/80">
-              <a href={contacts.whatsappUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-brand-500">
-                <MessageCircle className="h-4 w-4 text-brand-500 shrink-0" />
-                <span>{contacts.whatsapp}</span>
+            <div className="mt-4 flex items-center gap-3 text-white/60">
+              <a
+                href={brandContent.contacts.socials.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram Godinov"
+                title="Instagram Godinov"
+                className="transition-colors hover:text-white"
+              >
+                <InstagramIcon size={16} />
               </a>
-              <a href={`mailto:${contacts.email}`} className="flex items-center gap-2 hover:text-brand-500">
-                <Mail className="h-4 w-4 text-brand-500 shrink-0" />
-                <span>{contacts.email}</span>
-              </a>
-              <div className="flex items-start gap-2 text-paper-50/60">
-                <MapPin className="h-4 w-4 text-brand-500 shrink-0 mt-0.5" />
-                <span>Tangerang, Banten, Indonesia</span>
-              </div>
             </div>
           </div>
+
+          {columns.map((column) => (
+            <div key={column.title}>
+              <p className="text-[13px] font-semibold text-white sm:text-[14px]">{column.title}</p>
+              <ul className="mt-3 space-y-2">
+                {column.links.map((link) => (
+                  <li key={`${column.title}-${link.label}`}>
+                    <a
+                      href={link.href}
+                      target={link.external ? "_blank" : undefined}
+                      rel={link.external ? "noopener noreferrer" : undefined}
+                      className="text-[13px] leading-[1.45] text-white/60 transition-colors hover:text-white sm:text-[14px]"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
 
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-paper-50/50">
-          <p>© 2026 Godinov. All rights reserved. · Proudly built in Indonesia.</p>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <a href={`${siteContent.brand.appUrl}/privacy-policy`} target="_blank" rel="noopener noreferrer" className="hover:text-paper-50">Kebijakan Privasi</a>
-            <a href={`${siteContent.brand.appUrl}/terms-of-service`} target="_blank" rel="noopener noreferrer" className="hover:text-paper-50">Ketentuan Layanan</a>
-            <a href="https://godinov.id" target="_blank" rel="noopener noreferrer" className="hover:text-paper-50">Godinov Indonesia</a>
+        <div className="mt-10 flex flex-col gap-4 border-t border-white/15 pt-6 text-[12px] text-white/50 sm:flex-row sm:items-center sm:justify-between sm:text-[13px]">
+          <p>© 2026 Godinov. Seluruh hak cipta dilindungi.</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a
+              href={`${brandContent.appUrl}/privacy-policy`}
+              className="transition-colors hover:text-white"
+            >
+              Kebijakan Privasi
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href={`${brandContent.appUrl}/terms-of-service`}
+              className="transition-colors hover:text-white"
+            >
+              Syarat Layanan
+            </a>
+            <span aria-hidden="true">·</span>
+            <a href="https://godinov.id" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">
+              Godinov Indonesia
+            </a>
           </div>
         </div>
       </div>

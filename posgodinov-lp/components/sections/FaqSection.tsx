@@ -1,75 +1,86 @@
 "use client";
 
 import * as React from "react";
-import { siteContent, type FaqItem } from "@/lib/content";
-import { SectionShell } from "@/components/common/SectionShell";
-import { ChevronDown } from "lucide-react";
+import { Eyebrow } from "@/components/common/Eyebrow";
+import { PlusMinusIcon } from "@/components/common/PlusMinusIcon";
+import type { FaqItem } from "@/lib/content";
 import { cn } from "@/lib/utils";
 
-export interface FaqSectionProps {
-  items?: FaqItem[];
-  heading?: string;
-  subheading?: string;
-}
-
 export function FaqSection({
-  items: propItems,
+  items,
   heading,
   subheading,
-}: FaqSectionProps = {}) {
-  const { faq } = siteContent;
-  const displayItems = propItems && propItems.length > 0 ? propItems : faq.items;
-  const [openId, setOpenId] = React.useState<string | null>(
-    displayItems[0]?.id || "faq-1"
-  );
-
-  const displayHeading = heading || faq.heading;
-  const displaySubheading = subheading || faq.subheading;
+}: {
+  items: FaqItem[];
+  heading: string;
+  subheading: string;
+}) {
+  const [openId, setOpenId] = React.useState<string | null>(items[0]?.id ?? null);
 
   return (
-    <SectionShell
+    <section
       id="faq"
-      eyebrow="Tanya Jawab"
-      title={displayHeading}
-      subtitle={displaySubheading}
+      aria-labelledby="faq-heading"
+      className="scroll-mt-24 bg-[#0F172A] px-5 pb-16 pt-16 text-white sm:px-8 sm:pb-20 sm:pt-20 lg:px-[72px] lg:pt-24"
     >
-      <div className="mx-auto max-w-3xl space-y-3">
-        {displayItems.map((item) => {
-          const isOpen = openId === item.id;
-          return (
-            <div
-              key={item.id}
-              className={cn(
-                "rounded-xl border transition-all duration-200 overflow-hidden",
-                isOpen
-                  ? "border-brand-500/40 bg-ink-900/90 shadow-lg"
-                  : "border-ink-800 bg-ink-950/70 hover:border-ink-700"
-              )}
-            >
-              <button
-                type="button"
-                onClick={() => setOpenId(isOpen ? null : item.id)}
-                aria-expanded={isOpen}
-                className="flex w-full items-center justify-between p-5 text-left font-semibold text-base text-paper-50"
-              >
-                <span>{item.question}</span>
-                <ChevronDown
-                  className={cn(
-                    "h-4 w-4 shrink-0 text-paper-50/50 transition-transform duration-200",
-                    isOpen && "rotate-180 text-brand-500"
-                  )}
-                />
-              </button>
+      <div className="mx-auto max-w-[1440px]">
+        <Eyebrow dark>FAQ</Eyebrow>
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <h2
+            id="faq-heading"
+            className="max-w-[760px] text-[30px] font-medium leading-[1.15] tracking-[-0.03em] sm:text-[36px] lg:text-[40px]"
+          >
+            {heading}
+          </h2>
+          <p className="max-w-[360px] text-[14px] leading-[1.55] text-white/60 sm:text-right sm:text-[15px]">
+            {subheading}
+          </p>
+        </div>
 
-              {isOpen && (
-                <div className="px-5 pb-5 pt-0 text-sm text-paper-50/70 leading-relaxed border-t border-ink-800/50 mt-1">
-                  <p className="pt-3">{item.answer}</p>
+        <div className="mt-8 border-b border-white/15">
+          {items.map((item) => {
+            const isOpen = openId === item.id;
+            const panelId = `faq-panel-${item.id}`;
+            const buttonId = `faq-trigger-${item.id}`;
+
+            return (
+              <div key={item.id} className="border-t border-white/15">
+                <h3>
+                  <button
+                    id={buttonId}
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={panelId}
+                    onClick={() => setOpenId(isOpen ? null : item.id)}
+                    className="flex w-full items-center justify-between gap-5 py-5 text-left"
+                  >
+                    <span className="text-[16px] font-medium leading-[1.4] sm:text-[18px]">{item.question}</span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 text-white/80 sm:h-9 sm:w-9">
+                      <PlusMinusIcon open={isOpen} />
+                    </span>
+                  </button>
+                </h3>
+
+                <div
+                  id={panelId}
+                  role="region"
+                  aria-labelledby={buttonId}
+                  className={cn(
+                    "grid transition-all duration-[240ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]",
+                    isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                  )}
+                >
+                  <div className="overflow-hidden">
+                    <p className="max-w-[880px] pb-6 pr-10 text-[14px] leading-[1.65] text-white/75 sm:text-[16px]">
+                      {item.answer}
+                    </p>
+                  </div>
                 </div>
-              )}
-            </div>
-          );
-        })}
+              </div>
+            );
+          })}
+        </div>
       </div>
-    </SectionShell>
+    </section>
   );
 }

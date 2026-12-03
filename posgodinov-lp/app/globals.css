@@ -25,7 +25,6 @@
   --color-paper-100: var(--fg-1);
   --color-paper-400: var(--fg-2);
 
-  /* High-contrast white ink on Godinov Cobalt (#004AC6) / Electric Blue (#2563EB) CTA buttons & badges */
   --color-onbright: #FFFFFF;
 
   --radius-card: 1rem;
@@ -33,25 +32,8 @@
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
+/* Light-first crisp surface default (matching Square-Inspired POS-GODINOV Opsi 1) */
 :root,
-.dark {
-  color-scheme: dark;
-  --surface-0: #0B1120;
-  --surface-1: #0F172A;
-  --surface-2: #1E293B;
-  --surface-3: #334155;
-  --fg-0: #F8FAFC;
-  --fg-1: #E2E8F0;
-  --fg-2: #94A3B8;
-
-  /* Architectural Deep Navy + Electric Blue + Dark Teal */
-  --accent-500: #2563EB;
-  --accent-400: #3B82F6;
-  --accent-300: #60A5FA;
-  --accent-600: #1D4ED8;
-  --brand-teal: #14B8A6;
-}
-
 .light {
   color-scheme: light;
   --surface-0: #FFFFFF;
@@ -62,12 +44,28 @@
   --fg-1: #334155;
   --fg-2: #64748B;
 
-  /* Crisp Square-Inspired White + Godinov Cobalt (AAA 7.64:1) + Teal */
   --accent-500: #004AC6;
   --accent-400: #2563EB;
   --accent-300: #3B82F6;
   --accent-600: #003EA8;
   --brand-teal: #007B71;
+}
+
+.dark {
+  color-scheme: dark;
+  --surface-0: #0B1120;
+  --surface-1: #0F172A;
+  --surface-2: #1E293B;
+  --surface-3: #334155;
+  --fg-0: #F8FAFC;
+  --fg-1: #E2E8F0;
+  --fg-2: #94A3B8;
+
+  --accent-500: #2563EB;
+  --accent-400: #3B82F6;
+  --accent-300: #60A5FA;
+  --accent-600: #1D4ED8;
+  --brand-teal: #14B8A6;
 }
 
 html {
@@ -76,21 +74,20 @@ html {
 }
 
 body {
-  background-color: var(--color-ink-950);
-  color: var(--color-paper-50);
+  background-color: #FFFFFF;
+  color: #0F172A;
   font-family: var(--font-display);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   overflow-x: hidden;
   min-height: 100vh;
-  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-.tabular-nums, table, input[inputmode="numeric"], input[inputmode="decimal"] {
+.tabular-nums, .tnum, table, input[inputmode="numeric"], input[inputmode="decimal"] {
   font-variant-numeric: tabular-nums;
 }
 
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-brand-500);
+  outline: 2px solid #004AC6;
   outline-offset: 2px;
   border-radius: 0.375rem;
 }
@@ -115,11 +112,41 @@ body {
   width: auto;
   height: auto;
   padding: 0.75rem 1.5rem;
-  background-color: var(--color-brand-500);
-  color: var(--color-onbright);
+  background-color: #004AC6;
+  color: #FFFFFF;
   font-weight: 700;
   border-radius: 0.5rem;
   clip: auto;
+}
+
+@keyframes hardware-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hardware-switch {
+  animation: hardware-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  will-change: opacity, transform;
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 350ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: opacity, transform;
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -129,5 +156,14 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .reveal,
+  .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .hardware-switch {
+    animation: none;
   }
 }

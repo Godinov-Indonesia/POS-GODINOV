@@ -32,9 +32,9 @@ async function handleRevalidate(req: NextRequest) {
       path: "/",
       now: Date.now(),
     });
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { error: err.message || "Failed to trigger revalidation" },
+      { error: err instanceof Error ? err.message : "Failed to trigger revalidation" },
       { status: 500 }
     );
   }

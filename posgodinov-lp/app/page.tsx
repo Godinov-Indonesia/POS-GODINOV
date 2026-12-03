@@ -1,12 +1,11 @@
 import { getLandingPageData, getMergedLandingContent } from "@/lib/api/landing";
-import { AnnouncementBar } from "@/components/common/AnnouncementBar";
 import { HeroSection } from "@/components/sections/HeroSection";
-import { TrustBar } from "@/components/sections/TrustBar";
-import { ProblemSection } from "@/components/sections/ProblemSection";
-import { FeatureBento } from "@/components/sections/FeatureBento";
+import { BusinessSelector } from "@/components/sections/BusinessSelector";
+import { HighlightsSection } from "@/components/sections/HighlightsSection";
+import { FeaturesAccordion } from "@/components/sections/FeaturesAccordion";
+import { HardwareShowcase } from "@/components/sections/HardwareShowcase";
 import { PricingSection } from "@/components/sections/PricingSection";
 import { FaqSection } from "@/components/sections/FaqSection";
-import { FinalCtaSection } from "@/components/sections/FinalCtaSection";
 
 export const revalidate = 60;
 
@@ -16,18 +15,11 @@ export default async function HomePage() {
 
   return (
     <>
-      {content.announcement.isActive && (
-        <AnnouncementBar text={content.announcement.text} />
-      )}
-      <HeroSection
-        eyebrow={content.hero.eyebrow}
-        headline={content.hero.headline}
-        subheadline={content.hero.subheadline}
-        apkUrls={content.apkUrls}
-      />
-      <TrustBar />
-      <ProblemSection />
-      <FeatureBento />
+      <HeroSection />
+      <BusinessSelector />
+      <HighlightsSection />
+      <FeaturesAccordion />
+      <HardwareShowcase />
       <PricingSection
         plans={content.pricing.plans}
         heading={content.pricing.heading}
@@ -38,7 +30,6 @@ export default async function HomePage() {
         heading={content.faq.heading}
         subheading={content.faq.subheading}
       />
-      <FinalCtaSection whatsappUrl={content.contacts.whatsappUrl} />
     </>
   );
 }

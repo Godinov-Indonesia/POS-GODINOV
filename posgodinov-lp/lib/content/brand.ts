@@ -7,7 +7,7 @@ export const brandContent = {
   contacts: {
     phone: "+62-896-7393-5314",
     whatsapp: "+62 896-7393-5314",
-    whatsappUrl: "https://wa.me/6289673935314?text=Halo%20Godinov,%20saya%20ingin%20tanya%20tentang%20Godinov%20POS",
+    whatsappUrl: "https://wa.me/6289673935314",
     email: "hello@godinov.id",
     address: {
       street: "Jl. KH Mursan",
@@ -19,7 +19,7 @@ export const brandContent = {
       country: "Indonesia",
     },
     socials: {
-      instagram: "https://www.instagram.com/godinov.id",
+      instagram: "https://www.instagram.com/godinov.id/",
       linkedin: "https://www.linkedin.com/company/godinov-indonesia/",
       tiktok: "https://www.tiktok.com/@godinovid",
     },

@@ -189,7 +189,7 @@ export function getMergedLandingContent(
   const waNumber = contactsSetting?.whatsapp || base.brand.contacts.whatsapp;
   const cleanDigits = waNumber.replace(/[^0-9]/g, "");
   const waUrl = cleanDigits
-    ? `https://wa.me/${cleanDigits}?text=Halo%20Godinov,%20saya%20ingin%20tanya%20tentang%20Godinov%20POS`
+    ? `https://wa.me/${cleanDigits}`
     : base.brand.contacts.whatsappUrl;
   const email = contactsSetting?.email || base.brand.contacts.email;
 
@@ -205,7 +205,7 @@ export function getMergedLandingContent(
 
     plans = plans.map((plan) => {
       // Map live price for Pro / Bisnis tier
-      if (plan.id === "bisnis") {
+      if (plan.id === "pro") {
         const monthly = proMonthly ? Math.round(proMonthly.price_minor / 100) : plan.monthlyPrice;
         const yearlyPerMonth = proYearly
           ? Math.round(proYearly.price_minor / 100 / 12)
@@ -215,7 +215,6 @@ export function getMergedLandingContent(
           ...plan,
           monthlyPrice: monthly,
           yearlyPricePerMonth: yearlyPerMonth,
-          description: proMonthly?.description || plan.description,
         };
       }
       return plan;

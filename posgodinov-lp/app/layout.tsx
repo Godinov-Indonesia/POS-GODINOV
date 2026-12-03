@@ -1,11 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { ThemeProvider } from "@/components/providers/ThemeProvider";
-import { ThemeColorSync } from "@/components/providers/ThemeColorSync";
-import { PagePreloader } from "@/components/common/PagePreloader";
-import { SiteHeader } from "@/components/layout/SiteHeader";
+import { Navbar } from "@/components/layout/Navbar";
 import { SiteFooter } from "@/components/layout/SiteFooter";
-import { getLandingPageData, getMergedLandingContent } from "@/lib/api/landing";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -55,8 +51,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B1120",
-  colorScheme: "dark light",
+  themeColor: "#FFFFFF",
+  colorScheme: "light",
   width: "device-width",
   initialScale: 1,
 };
@@ -66,28 +62,23 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const apiData = await getLandingPageData();
-  const content = getMergedLandingContent(apiData);
-
   return (
     <html
       lang="id"
-      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} antialiased`}
     >
-      <body className="min-h-screen bg-ink-950 text-paper-50 flex flex-col font-display selection:bg-brand-500/30 selection:text-paper-50">
-        <ThemeProvider>
-          <ThemeColorSync />
-          <PagePreloader />
-          <a href="#main" className="sr-only">
-            Lewati ke konten utama
-          </a>
-          <SiteHeader />
-          <main id="main" className="flex-1">
-            {children}
-          </main>
-          <SiteFooter contacts={content.contacts} />
-        </ThemeProvider>
+      <body className="flex min-h-screen flex-col bg-white font-display text-[#0F172A] selection:bg-[#004AC6]/20 selection:text-[#0F172A]">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-[#004AC6] focus:px-5 focus:py-3 focus:text-sm focus:font-semibold focus:text-white"
+        >
+          Lewati ke konten utama
+        </a>
+        <Navbar />
+        <main id="main" className="flex-1">
+          {children}
+        </main>
+        <SiteFooter />
       </body>
     </html>
   );
