@@ -1,6 +1,6 @@
 'use client'
 
-import { Headphones, MessageSquare, X } from 'lucide-react'
+import { Headphones, X } from 'lucide-react'
 import * as React from 'react'
 
 import { useActiveOutlet } from '@/features/admin/outlets/hooks/useOutlets'
@@ -36,18 +36,21 @@ function getBrowserInfo(): string {
 
 export function CustomerServiceWidget() {
   const [msgIndex, setMsgIndex] = React.useState(0)
+  const [isHovered, setIsHovered] = React.useState(false)
   const [isBubbleDismissed, setIsBubbleDismissed] = React.useState(false)
   const business = useSessionStore((s) => s.business)
   const activeOutlet = useActiveOutlet()
 
-  // Ganti pesan bubble setiap 4.5 detik
+  const showBubble = isHovered && !isBubbleDismissed
+
+  // Ganti pesan bubble hanya saat tooltip sedang tampil (hover)
   React.useEffect(() => {
-    if (isBubbleDismissed) return
+    if (!showBubble) return
     const interval = setInterval(() => {
       setMsgIndex((prev) => (prev + 1) % CS_MESSAGES.length)
     }, 4500)
     return () => clearInterval(interval)
-  }, [isBubbleDismissed])
+  }, [showBubble])
 
   const handleClick = () => {
     const browser = getBrowserInfo()
@@ -96,15 +99,17 @@ export function CustomerServiceWidget() {
   return (
     <aside
       aria-label="Customer Service & Bantuan"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2 pointer-events-none select-none"
     >
-      {/* Speech bubble mengambang dengan pesan berotasi */}
-      {!isBubbleDismissed && (
+      {/* Speech bubble hanya tampil saat hover (dan bisa di-dismiss) agar tidak menutupi grafik */}
+      {showBubble && (
         <div className="pointer-events-auto relative flex items-center gap-1.5 rounded-2xl border border-border bg-surface px-3.5 py-2 text-pos-xs font-medium text-fg shadow-card animate-in fade-in slide-in-from-bottom-2 duration-200">
           <button
             type="button"
             onClick={handleClick}
-            className="cursor-pointer text-left hover:text-accent transition-colors"
+            className="cursor-pointer text-left hover:text-brand-cobalt transition-colors"
           >
             <span key={msgIndex} className="animate-in fade-in duration-300">
               {CS_MESSAGES[msgIndex]}
@@ -136,7 +141,9 @@ export function CustomerServiceWidget() {
         type="button"
         data-tour="cs-widget"
         onClick={handleClick}
-        className="pointer-events-auto group relative flex size-12 sm:size-13 items-center justify-center rounded-full bg-accent text-fg-inverse shadow-raised transition-all duration-200 ease-out-pos hover:scale-108 hover:bg-accent-hover hover:shadow-overlay active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+        onFocus={() => setIsHovered(true)}
+        onBlur={() => setIsHovered(false)}
+        className="pointer-events-auto group relative flex size-12 sm:size-13 items-center justify-center rounded-full bg-brand-cobalt text-white shadow-raised transition-all duration-200 ease-out-pos hover:scale-108 hover:bg-brand-cobalt-hover hover:shadow-overlay active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-brand-cobalt"
         aria-label="Hubungi Customer Service via Email"
         title="Hubungi Customer Service (dev@godinov.id)"
       >

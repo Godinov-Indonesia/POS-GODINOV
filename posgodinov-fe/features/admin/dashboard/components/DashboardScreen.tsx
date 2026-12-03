@@ -134,14 +134,14 @@ function DashboardContent({ outletId }: { outletId: string }) {
 
       {/* ── 2. Analisis & Visualisasi ─────────────────────────────────── */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div>
             <h2 className="text-pos-md font-semibold text-fg">Analisis & Visualisasi</h2>
             <p className="text-pos-xs text-fg-muted">
               Grafik metode pembayaran, penjualan per kategori, dan kesehatan stok
             </p>
           </div>
-          <div data-tour="dashboard-date-range">
+          <div data-tour="dashboard-date-range" className="shrink-0">
             <DateRangePicker
               value={range}
               onChange={setRange}

@@ -27,6 +27,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import * as React from 'react'
 
+import { Logo } from '@/components/brand/Logo'
 import { cn } from '@/lib/utils/cn'
 
 type NavItem = { href: string; label: string; icon: LucideIcon; tourId?: string }
@@ -170,39 +171,48 @@ export function AdminSidebar({
           isCollapsed ? 'lg:w-18' : 'lg:w-64',
         )}
       >
-        {/* Tombol collapse — baris sendiri dengan label teks saat terbuka
-            (lebih jelas niatnya daripada ikon polos), menyusut jadi ikon
-            saja saat rail ikon ([06 §2.1]). Posisi di atas, bukan footer,
-            agar lebih mudah ditemukan saat scanning UI. */}
-        <div className="hidden border-b border-border-inverse p-3 lg:block">
+        {/* Header Brand di puncak Sidebar + tombol collapse kompak */}
+        <div
+          className={cn(
+            'flex h-16 shrink-0 items-center border-b border-white/10 px-4',
+            isCollapsed ? 'lg:justify-center lg:px-2' : 'justify-between gap-2',
+          )}
+        >
+          <Link
+            href="/admin"
+            onClick={handleLinkClick}
+            className={cn('flex items-center overflow-hidden', isCollapsed && 'lg:hidden')}
+            aria-label="Godinov POS Dashboard"
+          >
+            <Logo theme="dark" priority className="h-7 w-auto" />
+          </Link>
+
           <button
             type="button"
             data-tour="sidebar-collapse"
             onClick={onToggleCollapse}
             aria-label={isCollapsed ? 'Perluas sidebar' : 'Perkecil sidebar'}
             title={isCollapsed ? 'Perluas sidebar' : 'Perkecil sidebar'}
-            className={cn(
-              'flex min-h-touch w-full items-center gap-3 rounded-md px-3 text-pos-sm text-fg-inverse/70',
-              'hover:bg-fg-inverse/10 hover:text-fg-inverse',
-              isCollapsed && 'justify-center px-0',
-            )}
+            className="hidden size-8 shrink-0 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white lg:flex cursor-pointer"
           >
             {isCollapsed ? (
-              <PanelLeftOpen className="size-5 shrink-0" aria-hidden="true" />
+              <PanelLeftOpen className="size-4.5" aria-hidden="true" />
             ) : (
-              <PanelLeftClose className="size-5 shrink-0" aria-hidden="true" />
+              <PanelLeftClose className="size-4.5" aria-hidden="true" />
             )}
-            <span className={cn(isCollapsed && 'hidden')}>Perkecil Sidebar</span>
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
+        <nav className="no-scrollbar flex-1 overflow-y-auto overflow-x-hidden px-3 py-3" aria-label="Navigasi admin">
           {NAV.map((group, groupIndex) => (
-            <div key={group.title ?? groupIndex} className="mb-4">
+            <div
+              key={group.title ?? groupIndex}
+              className={cn(groupIndex > 0 && 'mt-3 border-t border-white/[0.08] pt-3')}
+            >
               {group.title ? (
                 <p
                   className={cn(
-                    'border-t border-border-inverse px-2 pb-2 pt-4 text-pos-xs font-semibold uppercase tracking-wide text-fg-inverse/55 whitespace-nowrap',
+                    'mb-1.5 px-3 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white/45 whitespace-nowrap',
                     isCollapsed && 'lg:hidden',
                   )}
                 >
@@ -222,21 +232,25 @@ export function AdminSidebar({
                         aria-current={active ? 'page' : undefined}
                         title={isCollapsed ? item.label : undefined}
                         className={cn(
-                          // Target 48px penuh walau ikon hanya 20px ([06 §2.1]).
-                          'flex min-h-touch items-center gap-3 rounded-md px-3 text-pos-sm whitespace-nowrap',
+                          'group flex h-10 items-center gap-3 rounded-xl px-3 text-pos-sm whitespace-nowrap transition-colors',
                           active
                             ? isCollapsed
-                              // Rail ikon: border kiri tak muat rapi saat center, pakai fill saja.
-                              ? 'lg:justify-center bg-accent-subtle font-semibold text-accent lg:border-l-0 lg:pl-0 lg:px-0 border-l-[3px] border-accent pl-[9px]'
-                              : 'border-l-[3px] border-accent bg-accent-subtle pl-[9px] font-semibold text-accent'
+                              ? 'lg:justify-center bg-accent font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.24)] lg:px-0'
+                              : 'bg-accent font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.24)]'
                             : cn(
-                                'text-fg-inverse/80 hover:bg-fg-inverse/10 hover:text-fg-inverse',
+                                'text-white/75 hover:bg-white/[0.06] hover:text-white',
                                 isCollapsed && 'lg:justify-center lg:px-0',
                               ),
                         )}
                       >
-                        <item.icon className="size-5 shrink-0" aria-hidden="true" />
-                        <span className={cn(isCollapsed && 'lg:hidden')}>{item.label}</span>
+                        <item.icon
+                          className={cn(
+                            'size-4.5 shrink-0',
+                            active ? 'text-white' : 'text-white/55 group-hover:text-white',
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className={cn('truncate', isCollapsed && 'lg:hidden')}>{item.label}</span>
                       </Link>
                     </li>
                   )
@@ -245,6 +259,17 @@ export function AdminSidebar({
             </div>
           ))}
         </nav>
+
+        {/* Footer status sinkronisasi */}
+        <div className={cn('shrink-0 px-3 pb-3 pt-1', isCollapsed && 'lg:hidden')}>
+          <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+            <span className="size-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-semibold text-white/85">Sinkronisasi aktif</p>
+              <p className="truncate font-mono text-[10px] text-white/45">Semua outlet terhubung</p>
+            </div>
+          </div>
+        </div>
       </aside>
     </>
   )

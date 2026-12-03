@@ -48,11 +48,11 @@ export const FilterButton = React.forwardRef<HTMLButtonElement, FilterButtonProp
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
           'disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98]',
           size === 'sm'
-            ? 'min-h-[2.375rem] px-3 text-pos-sm'
-            : 'min-h-[2.75rem] px-3.5 text-pos-base',
+            ? 'h-9 px-3 text-pos-xs whitespace-nowrap'
+            : 'min-h-[2.75rem] px-3.5 text-pos-base whitespace-nowrap',
           active
-            ? 'border border-accent bg-accent-subtle text-accent shadow-xs'
-            : 'border border-border-strong bg-surface text-fg shadow-xs hover:border-accent hover:bg-bg-muted',
+            ? 'border border-brand-cobalt/35 bg-accent-subtle text-brand-cobalt shadow-xs'
+            : 'border border-border-strong bg-surface text-fg shadow-xs hover:border-brand-cobalt hover:bg-bg-muted',
           className,
         )}
         {...props}
@@ -75,7 +75,7 @@ export const FilterButton = React.forwardRef<HTMLButtonElement, FilterButtonProp
             className={cn(
               'rounded-full px-1.5 py-0.25 text-[11px] font-semibold tabular-nums shrink-0',
               active
-                ? 'bg-accent text-fg-inverse'
+                ? 'bg-brand-cobalt text-white'
                 : 'bg-bg-muted text-fg-muted border border-border',
             )}
           >
@@ -116,13 +116,13 @@ export const FilterPillButton = React.forwardRef<HTMLButtonElement, FilterPillBu
         ref={ref}
         type="button"
         className={cn(
-          'inline-flex items-center gap-1.5 rounded-md font-medium transition-colors cursor-pointer select-none',
+          'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors cursor-pointer select-none',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98]',
           size === 'sm'
-            ? 'px-2.5 py-1.5 text-pos-xs'
+            ? 'h-9 px-3 text-pos-xs'
             : 'px-3 py-2 text-pos-sm',
           active
-            ? 'bg-accent text-fg-inverse shadow-xs font-semibold'
+            ? 'bg-brand-cobalt text-white shadow-xs font-semibold'
             : 'bg-surface text-fg-muted hover:bg-bg-muted hover:text-fg border border-border',
           className,
         )}

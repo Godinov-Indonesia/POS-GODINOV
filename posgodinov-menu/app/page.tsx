@@ -15,7 +15,7 @@ export default async function HomePage() {
           width={1600}
           height={400}
           priority
-          className="h-9 w-auto object-contain"
+          className="h-15 w-auto object-contain"
         />
       </div>
 

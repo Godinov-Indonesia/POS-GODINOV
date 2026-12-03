@@ -72,21 +72,18 @@ export function AdminHeader({
         </Button>
       ) : null}
 
-      {/* Zona 2: Identitas produk — logo mendapat ruang penuh di kiri header. */}
-      <div className="flex items-center shrink-0">
-        <Logo priority className="h-8" />
+      {/* Zona 2: Identitas produk tampil di mobile/tablet (desktop sudah di Sidebar) */}
+      <div className="flex items-center shrink-0 lg:hidden">
+        <Logo priority className="h-7" />
       </div>
-
-      <div className="h-8 w-px shrink-0 bg-border" aria-hidden="true" />
 
       {/* Zona 3: Konteks kerja aktif — outlet mana yang sedang dilihat. */}
       <div data-tour="outlet-switcher">
         <OutletSwitcher />
       </div>
 
-      {/* Zona 4: Akun — didorong penuh ke kanan, dipisah separator agar
-          tidak tercampur visual dengan konteks outlet di sebelahnya. */}
-      <div className="ml-auto flex items-center gap-3">
+      {/* Zona 4: Akun — didorong penuh ke kanan */}
+      <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
         {onStartTour ? (
           <Button
             type="button"
@@ -96,8 +93,9 @@ export function AdminHeader({
             aria-label="Mulai panduan tour"
             title="Panduan tour halaman & navigasi"
             onClick={startActiveTour}
+            className="size-9 rounded-xl"
           >
-            <Compass className="size-5 text-fg-muted" aria-hidden="true" />
+            <Compass className="size-4.5 text-fg-muted" aria-hidden="true" />
           </Button>
         ) : null}
 
@@ -106,8 +104,8 @@ export function AdminHeader({
           data-tour="header-subscription"
           className={
             isPaidPlan
-              ? 'inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-subtle px-3 py-1.5 text-pos-xs font-semibold text-accent transition-colors hover:bg-accent/15'
-              : 'inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-pos-xs font-semibold text-accent-fg shadow-xs transition-colors hover:bg-accent-hover'
+              ? 'inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-cobalt/30 bg-accent-subtle px-3.5 text-pos-xs font-semibold text-brand-cobalt transition-colors hover:bg-brand-cobalt/15'
+              : 'inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-brand-cobalt px-4 text-pos-xs font-semibold text-white shadow-[0_8px_18px_rgba(0,74,198,0.18)] transition-colors hover:bg-brand-cobalt-hover'
           }
           title="Kelola & Upgrade Paket Langganan"
         >
@@ -119,24 +117,24 @@ export function AdminHeader({
             </>
           ) : (
             <>
-              <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+              <Sparkles className="size-4 shrink-0" aria-hidden="true" />
               <span>Upgrade Plan</span>
             </>
           )}
         </Link>
 
-        <div className="hidden h-8 w-px shrink-0 bg-border sm:block" aria-hidden="true" />
+        <div className="hidden h-6 w-px shrink-0 bg-border sm:block mx-1" aria-hidden="true" />
 
         <div className="hidden items-center gap-2.5 sm:flex">
           <div
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-pos-xs font-semibold text-accent"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-pos-xs font-bold text-brand-cobalt"
             aria-hidden="true"
           >
             {getInitials(business?.owner_name)}
           </div>
           <div className="flex flex-col leading-tight">
-            <span className="text-pos-sm font-medium text-fg">{business?.owner_name ?? '—'}</span>
-            <span className="font-mono text-pos-xs text-fg-subtle">
+            <span className="text-pos-sm font-semibold text-fg">{business?.owner_name ?? '—'}</span>
+            <span className="font-mono text-[11px] text-fg-subtle">
               {business?.serial_business ?? ''}
             </span>
           </div>
@@ -149,8 +147,9 @@ export function AdminHeader({
           aria-label="Keluar"
           title="Keluar dari akun"
           onClick={() => hardLogout('logout')}
+          className="size-9 rounded-xl"
         >
-          <LogOut className="size-5" aria-hidden="true" />
+          <LogOut className="size-4.5 text-fg-muted" aria-hidden="true" />
         </Button>
       </div>
     </header>

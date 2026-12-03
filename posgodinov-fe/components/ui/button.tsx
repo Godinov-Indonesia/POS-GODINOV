@@ -32,10 +32,10 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-accent text-fg-inverse hover:bg-accent-hover shadow-card',
+        primary: 'bg-brand-cobalt text-white hover:bg-brand-cobalt-hover shadow-card',
         // emerald + putih hanya lulus AA-large → wajib label ≥ 22px bold ([06 §1.5]).
-        cash: 'bg-success text-fg-inverse hover:brightness-95 shadow-raised',
-        danger: 'bg-danger text-fg-inverse hover:bg-danger-hover shadow-card',
+        cash: 'bg-success text-white hover:brightness-95 shadow-raised',
+        danger: 'bg-danger text-white hover:bg-danger-hover shadow-card',
         neutral: 'bg-surface text-fg border border-border-strong hover:bg-bg-muted',
         ghost: 'bg-transparent text-fg-muted hover:bg-bg-muted',
         keypad:

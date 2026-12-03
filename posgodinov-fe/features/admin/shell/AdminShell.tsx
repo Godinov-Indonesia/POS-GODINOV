@@ -123,17 +123,10 @@ function AuthenticatedAdminShell({
       onStartShellTour={() => setTourOpen(true)}
     >
       <div className="flex h-dvh flex-col overflow-hidden bg-bg">
-        {/* 1. Carousel promo/pengumuman diletakkan di atas navbar, lebar penuh */}
+        {/* 1. Carousel promo/pengumuman diletakkan di atas, lebar penuh */}
         <CampaignBanner />
 
-        {/* 2. Navbar membentang penuh hingga ujung kiri paling awal */}
-        <AdminHeader
-          isMobileOpen={isMobileOpen}
-          onToggleMobile={toggleMobileSidebar}
-          onStartTour={() => setTourOpen(true)}
-        />
-
-        {/* 3. Sidebar dan area konten berada tepat di bawah navbar */}
+        {/* 2. Layout 2 kolom: Sidebar navy penuh di kiri + Header & Konten di kanan */}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <AdminSidebar
             isMobileOpen={isMobileOpen}
@@ -141,9 +134,16 @@ function AuthenticatedAdminShell({
             onCloseMobile={() => setIsMobileOpen(false)}
             onToggleCollapse={toggleDesktopSidebar}
           />
-          <main className="min-w-0 flex-1 overflow-y-auto">
-            <div className="p-4 lg:p-6">{children}</div>
-          </main>
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <AdminHeader
+              isMobileOpen={isMobileOpen}
+              onToggleMobile={toggleMobileSidebar}
+              onStartTour={() => setTourOpen(true)}
+            />
+            <main className="min-w-0 flex-1 overflow-y-auto">
+              <div className="p-4 lg:p-6">{children}</div>
+            </main>
+          </div>
           <CampaignPopup />
           <CustomerServiceWidget />
         </div>

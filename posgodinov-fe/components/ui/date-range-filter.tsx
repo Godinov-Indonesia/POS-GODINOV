@@ -156,10 +156,10 @@ export function DateRangeFilter({
   const displayLabel = `${activePreset}${activePreset !== 'Kustom' ? ` (${formattedRange})` : `: ${formattedRange}`}`
 
   return (
-    <div ref={containerRef} className={cn('relative inline-flex items-center gap-2', className)}>
+    <div ref={containerRef} className={cn('relative inline-flex flex-wrap items-center gap-2', className)}>
       {/* Preset cepat inline (jika diaktifkan) */}
       {inlinePresets && (
-        <div className="hidden sm:flex items-center gap-1 rounded-lg border border-border bg-bg-muted/70 p-0.5">
+        <div className="hidden sm:inline-flex h-9 shrink-0 flex-nowrap items-center gap-0.5 rounded-xl border border-border bg-bg-muted p-1">
           {visiblePresets.map((preset) => {
             const isActive = activePreset === preset.label
             return (
@@ -168,9 +168,9 @@ export function DateRangeFilter({
                 type="button"
                 onClick={() => handleSelectPreset(preset.days)}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-pos-xs font-medium transition-colors cursor-pointer',
+                  'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 text-pos-xs font-semibold transition-colors cursor-pointer',
                   isActive
-                    ? 'bg-surface text-accent shadow-xs font-semibold'
+                    ? 'bg-surface text-brand-cobalt shadow-xs'
                     : 'text-fg-muted hover:text-fg',
                 )}
               >
@@ -193,6 +193,7 @@ export function DateRangeFilter({
         aria-label="Pilih rentang tanggal filter"
         title="Buka filter rentang tanggal"
         className={cn(
+          'h-9 shrink-0 whitespace-nowrap rounded-xl',
           isCurrentOverLimit &&
             'border-warning text-warning-text bg-warning-subtle hover:border-warning',
         )}

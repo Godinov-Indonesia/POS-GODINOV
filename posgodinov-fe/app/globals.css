@@ -62,9 +62,11 @@
 
   --brand:            var(--godinov-navy-950);
   --brand-cobalt:     #004AC6;
+  --brand-cobalt-hover: #003EA8;
   --brand-teal:       #007B71;
   --accent:           var(--godinov-blue-600);
   --accent-hover:     var(--godinov-blue-700);
+  --accent-fg:        var(--godinov-white);
   --accent-subtle:    var(--godinov-blue-50);
   --info:             var(--godinov-cyan-600);
 
@@ -100,9 +102,11 @@
   --color-fg-inverse:      var(--fg-inverse);
   --color-brand:           var(--brand);
   --color-brand-cobalt:    var(--brand-cobalt);
+  --color-brand-cobalt-hover: var(--brand-cobalt-hover);
   --color-brand-teal:      var(--brand-teal);
   --color-accent:          var(--accent);
   --color-accent-hover:    var(--accent-hover);
+  --color-accent-fg:       var(--accent-fg);
   --color-accent-subtle:   var(--accent-subtle);
   --color-info:            var(--info);
   --color-success:         var(--success);
@@ -169,6 +173,14 @@ body {
 /* Angka selalu bertabular — kolom nominal tidak boleh bergoyang saat berubah */
 .tnum, table, input[inputmode="numeric"], input[inputmode="decimal"] {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Cincin fokus tunggal untuk seluruh sistem (§5.6) */

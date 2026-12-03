@@ -328,7 +328,7 @@ export function SubscriptionOfferingScreen() {
                 <span className="text-pos-xs font-semibold tracking-wider text-fg-muted uppercase">
                   Paket Aktif Saat Ini
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-pos-xs font-bold text-accent-fg">
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-cobalt px-2.5 py-0.5 text-pos-xs font-bold text-white">
                   {activePolicy?.plan_name || data?.subscription?.plan?.name || currentPlanCode}
                 </span>
               </div>
@@ -395,7 +395,7 @@ export function SubscriptionOfferingScreen() {
             onClick={() => setBillingCycle('MONTHLY')}
             className={
               billingCycle === 'MONTHLY'
-                ? 'rounded-full bg-accent px-5 py-2 text-pos-xs font-bold text-accent-fg shadow-xs transition-colors'
+                ? 'rounded-full bg-brand-cobalt px-5 py-2 text-pos-xs font-bold text-white shadow-xs transition-colors'
                 : 'rounded-full px-5 py-2 text-pos-xs font-semibold text-fg-muted hover:text-fg transition-colors'
             }
           >
@@ -406,7 +406,7 @@ export function SubscriptionOfferingScreen() {
             onClick={() => setBillingCycle('YEARLY')}
             className={
               billingCycle === 'YEARLY'
-                ? 'inline-flex items-center gap-1.5 rounded-full bg-accent px-5 py-2 text-pos-xs font-bold text-accent-fg shadow-xs transition-colors'
+                ? 'inline-flex items-center gap-1.5 rounded-full bg-brand-cobalt px-5 py-2 text-pos-xs font-bold text-white shadow-xs transition-colors'
                 : 'inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-pos-xs font-semibold text-fg-muted hover:text-fg transition-colors'
             }
           >
@@ -437,7 +437,7 @@ export function SubscriptionOfferingScreen() {
               }
             >
               {isPro ? (
-                <div className="absolute -top-3.5 left-6 inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1 text-pos-xs font-bold text-accent-fg shadow-xs">
+                <div className="absolute -top-3.5 left-6 inline-flex items-center gap-1 rounded-full bg-brand-cobalt px-3 py-1 text-pos-xs font-bold text-white shadow-xs">
                   <Sparkles className="size-3.5" aria-hidden="true" />
                   <span>Paling Populer</span>
                 </div>
@@ -632,7 +632,7 @@ export function SubscriptionOfferingScreen() {
                     href={checkoutResult.payment_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-touch w-full items-center justify-center gap-2 rounded-full bg-accent px-4 text-pos-sm font-semibold text-accent-fg hover:bg-accent-hover"
+                    className="inline-flex h-touch w-full items-center justify-center gap-2 rounded-full bg-brand-cobalt px-4 text-pos-sm font-semibold text-white hover:bg-brand-cobalt-hover"
                   >
                     <span>Buka Halaman Pembayaran</span>
                     <ExternalLink className="size-4" />

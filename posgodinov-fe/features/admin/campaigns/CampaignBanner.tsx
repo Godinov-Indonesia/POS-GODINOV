@@ -1,17 +1,69 @@
 'use client'
 
-import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
+import {
+  ArrowRight,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
+  ExternalLink,
+  Megaphone,
+  type LucideIcon,
+} from 'lucide-react'
+import * as React from 'react'
+
 import { getCampaigns, recordCampaignClick } from '@/lib/api/endpoints/campaigns'
 import { getSubscription } from '@/lib/api/endpoints/subscription'
-import type { SaaSCampaign } from '@/lib/types/api'
+import type { SaaSCampaign, SaaSCampaignActionType } from '@/lib/types/api'
+
+type ActionTheme = {
+  category: string
+  icon: LucideIcon
+  motif: LucideIcon
+  background: string
+  glow: string
+  ctaColor: string
+}
+
+const ACTION_THEMES: Record<SaaSCampaignActionType, ActionTheme> = {
+  INTERNAL_UPGRADE: {
+    category: 'Upgrade Paket',
+    icon: Crown,
+    motif: Building2,
+    background: '#0F172A',
+    glow: 'radial-gradient(circle at 78% 50%, rgba(37,99,235,0.55), transparent 45%)',
+    ctaColor: '#0F172A',
+  },
+  EXTERNAL_URL: {
+    category: 'Promo & Tautan',
+    icon: ExternalLink,
+    motif: ExternalLink,
+    background: '#004AC6',
+    glow: 'radial-gradient(circle at 78% 50%, rgba(37,99,235,0.55), transparent 48%)',
+    ctaColor: '#004AC6',
+  },
+  INFO_ONLY: {
+    category: 'Pengumuman',
+    icon: Megaphone,
+    motif: Megaphone,
+    background: '#007B71',
+    glow: 'radial-gradient(circle at 78% 50%, rgba(255,255,255,0.20), transparent 48%)',
+    ctaColor: '#007B71',
+  },
+}
+
+function padTwo(n: number): string {
+  return String(n).padStart(2, '0')
+}
 
 /**
- * Banner carousel lebar penuh, diletakkan di atas navbar — docs/06 §3.8.
+ * Top Carousel Banner — selaras dengan referensi `campaign-carousel-*`.
  *
- * Mendukung auto-slide (5 detik), pause-on-hover, navigasi keyboard & tombol,
- * serta indikator slide modern.
+ * Seluruh konten (`title`, `subtitle`, `action_label`, `action_url`, `image_url`)
+ * dan pemetaan ikon + kategori berdasarkan `action_type` (`INFO_ONLY`,
+ * `INTERNAL_UPGRADE`, `EXTERNAL_URL`) bersifat dinamis; hanya counter `01 / 03`
+ * dan tombol panah `<` `>` yang menjadi kontrol tetap carousel.
  */
 export function CampaignBanner() {
   const [index, setIndex] = React.useState(0)
@@ -36,7 +88,7 @@ export function CampaignBanner() {
   })
 
   const slides: SaaSCampaign[] = campaigns.filter(
-    (c) => (c.format === 'CAROUSEL_SLIDE' || c.format === 'HEADER_BANNER') && c.is_active
+    (c) => (c.format === 'CAROUSEL_SLIDE' || c.format === 'HEADER_BANNER') && c.is_active,
   )
 
   const startInterval = React.useCallback(() => {
@@ -55,7 +107,7 @@ export function CampaignBanner() {
     }
   }, [startInterval])
 
-  const handleClick = (slide: SaaSCampaign) => {
+  const handleAction = (slide: SaaSCampaign) => {
     void recordCampaignClick(slide.id).catch(() => {})
     if (slide.action_type !== 'INFO_ONLY' && slide.action_url) {
       if (slide.action_type === 'EXTERNAL_URL') {
@@ -67,142 +119,150 @@ export function CampaignBanner() {
   }
 
   const prev = () => {
-    setIndex((prev) => (prev - 1 + slides.length) % slides.length)
+    setIndex((p) => (p - 1 + slides.length) % slides.length)
   }
 
   const next = () => {
-    setIndex((prev) => (prev + 1) % slides.length)
+    setIndex((p) => (p + 1) % slides.length)
   }
 
   if (noAds || slides.length === 0) return null
 
-  const current = slides[index % slides.length]
+  const activeIdx = index % slides.length
+  const current = slides[activeIdx]
+  const theme = ACTION_THEMES[current.action_type] ?? ACTION_THEMES.INFO_ONLY
+  const CategoryIcon = theme.icon
+  const MotifIcon = theme.motif
+  const hasCta = current.action_type !== 'INFO_ONLY' && Boolean(current.action_label?.trim())
 
   return (
     <aside
       aria-label="Pengumuman & Promo"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="relative isolate w-full min-h-[3.75rem] py-2 px-3 sm:px-6 overflow-hidden border-b border-border-inverse/40 text-white flex items-center justify-between shadow-xs select-none"
+      className="relative isolate flex h-16 w-full shrink-0 items-center overflow-hidden px-4 sm:px-5 text-white select-none transition-colors duration-300"
+      style={{ backgroundColor: theme.background }}
     >
-      {/* Lapis background: gambar full-bleed per campaign bila ada, jatuh ke
-          gradient warna polos bila tidak — copy & CTA tetap teks/HTML asli
-          (aksesibel & responsif), tidak pernah "dikunci" di dalam gambar. */}
+      {/* Lapis background: image_url penuh jika tersedia, atau glow + dot-grid sesuai action_type */}
       {current.image_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          key={`${current.id}-bg`}
-          src={current.image_url}
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 -z-20 size-full object-cover"
-        />
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={`${current.id}-bg`}
+            src={current.image_url}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 -z-20 size-full object-cover"
+          />
+          <div
+            className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-[#0F172A]/85 via-[#0F172A]/65 to-[#0F172A]/85"
+            aria-hidden="true"
+          />
+        </>
       ) : (
-        <div
-          className="absolute inset-0 -z-20 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-950"
-          aria-hidden="true"
-        />
+        <>
+          <div
+            className="pointer-events-none absolute inset-0 -z-10"
+            style={{ background: theme.glow }}
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-0 -z-10 opacity-[0.10]"
+            style={{
+              backgroundImage: 'radial-gradient(rgba(255,255,255,0.8) 1px, transparent 1px)',
+              backgroundSize: '18px 18px',
+            }}
+            aria-hidden="true"
+          />
+          <MotifIcon
+            className="pointer-events-none absolute -right-2 top-1/2 -z-10 size-[150px] -translate-y-1/2 text-white/[0.055]"
+            strokeWidth={1}
+            aria-hidden="true"
+          />
+        </>
       )}
 
-      {/* Overlay gelap di atas gambar agar kontras teks tetap terjaga tanpa
-          bergantung pada warna aset campaign (WCAG AA tetap terpenuhi). */}
+      {/* Kiri: Ikon & Kategori dinamis berdasarkan action_type */}
+      <div className="relative z-10 flex shrink-0 items-center gap-2.5">
+        <span className="flex size-8 items-center justify-center rounded-lg border border-white/15 bg-white/10">
+          <CategoryIcon className="size-4" strokeWidth={1.9} aria-hidden="true" />
+        </span>
+        <span className="hidden sm:inline font-mono text-[9.5px] font-bold uppercase tracking-[0.15em] text-white/65 whitespace-nowrap">
+          {theme.category}
+        </span>
+      </div>
+
+      <span className="relative z-10 mx-3.5 hidden h-5 w-px shrink-0 bg-white/15 sm:block" aria-hidden="true" />
+
+      {/* Tengah: Judul & Subtitle dinamis */}
       <div
-        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/90"
-        aria-hidden="true"
-      />
-
-      {/* Background ambient glow */}
-      <div
-        className="pointer-events-none absolute -top-12 left-1/4 h-32 w-96 rounded-full bg-accent/20 blur-3xl"
-        aria-hidden="true"
-      />
-
-      {/* Tombol Sebelumnya */}
-      {slides.length > 1 ? (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            prev()
-          }}
-          className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
-          aria-label="Slide sebelumnya"
-        >
-          <ChevronLeft className="size-4.5" />
-        </button>
-      ) : (
-        <div className="w-8 shrink-0" aria-hidden="true" />
-      )}
-
-      {/* Konten Slide Utama */}
-      <button
         key={current.id}
-        type="button"
-        onClick={() => handleClick(current)}
-        className="relative z-10 mx-2 flex flex-1 items-center justify-center gap-3 text-center cursor-pointer group py-1 min-w-0"
+        onClick={hasCta ? () => handleAction(current) : undefined}
+        className={`relative z-10 flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden ${
+          hasCta ? 'cursor-pointer' : ''
+        }`}
       >
-        {/* Badge ikon — netral untuk semua campaign karena `image_url` kini
-            dipakai sebagai background full-bleed, bukan thumbnail kecil. */}
-        <div className="hidden sm:flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/25 text-accent-subtle border border-accent/30">
-          <Sparkles className="size-4" aria-hidden="true" />
-        </div>
-
-        {/* Teks Judul & Subtitle */}
-        <div className="flex flex-col items-center sm:flex-row sm:items-baseline sm:gap-2 truncate max-w-3xl">
-          <span className="text-xs sm:text-sm font-semibold tracking-tight text-white leading-tight truncate">
-            {current.title}
-          </span>
-          {current.subtitle && (
-            <span className="text-[11px] sm:text-xs text-indigo-200/90 leading-tight hidden md:inline truncate">
-              • {current.subtitle}
+        <span className="truncate text-[13px] sm:text-[14px] font-bold tracking-[-0.015em] text-white">
+          {current.title}
+        </span>
+        {current.subtitle ? (
+          <>
+            <span className="hidden h-3.5 w-px shrink-0 bg-white/25 lg:block" aria-hidden="true" />
+            <span className="hidden truncate text-[11.5px] text-white/70 lg:inline">
+              {current.subtitle}
             </span>
-          )}
-        </div>
+          </>
+        ) : null}
+      </div>
 
-        {/* Tombol Aksi / Call to Action */}
-        {current.action_type !== 'INFO_ONLY' && current.action_label && (
-          <span className="shrink-0 px-3 py-1 rounded-full bg-white text-slate-950 text-[11px] sm:text-xs font-semibold shadow-xs group-hover:bg-indigo-50 group-hover:scale-105 transition-all">
-            {current.action_label}
-          </span>
-        )}
-      </button>
+      {/* Kanan: Counter 01 / 03 + CTA Pill + Tombol Panah < > */}
+      <div className="relative z-10 ml-3 flex shrink-0 items-center gap-2.5 sm:gap-3">
+        <span className="tnum hidden sm:inline font-mono text-[10px] font-bold tracking-[0.06em] text-white/50 whitespace-nowrap">
+          {padTwo(activeIdx + 1)} / {padTwo(slides.length)}
+        </span>
 
-      {/* Tombol Selanjutnya & Indikator */}
-      {slides.length > 1 ? (
-        <div className="relative z-10 flex items-center gap-2 shrink-0">
+        {hasCta ? (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation()
-              next()
+              handleAction(current)
             }}
-            className="flex size-8 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
-            aria-label="Slide berikutnya"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-4 text-[12px] font-bold shadow-[0_6px_18px_rgba(0,0,0,0.16)] transition-transform hover:scale-[1.02] active:scale-[0.98]"
+            style={{ color: current.image_url ? '#0F172A' : theme.ctaColor }}
           >
-            <ChevronRight className="size-4.5" />
+            <span>{current.action_label}</span>
+            <ArrowRight className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
           </button>
-        </div>
-      ) : (
-        <div className="w-8 shrink-0" aria-hidden="true" />
-      )}
+        ) : null}
 
-      {/* Indikator Dots di Bawah */}
-      {slides.length > 1 && (
-        <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-1.5">
-          {slides.map((_, i) => {
-            const isActive = i === index % slides.length
-            return (
-              <span
-                key={i}
-                className={`h-1 rounded-full transition-all duration-300 ${
-                  isActive ? 'w-5 bg-white' : 'w-1.5 bg-white/35'
-                }`}
-                aria-hidden="true"
-              />
-            )
-          })}
-        </div>
-      )}
+        {slides.length > 1 ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                prev()
+              }}
+              aria-label="Banner sebelumnya"
+              className="flex size-7 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/5 text-white/75 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <ChevronLeft className="size-4" strokeWidth={2} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                next()
+              }}
+              aria-label="Banner berikutnya"
+              className="flex size-7 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/5 text-white/75 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <ChevronRight className="size-4" strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </div>
     </aside>
   )
 }

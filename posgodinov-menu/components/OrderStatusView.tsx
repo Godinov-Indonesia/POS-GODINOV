@@ -210,6 +210,16 @@ export function OrderStatusView({ tenant, orderId }: Props) {
           </div>
         </div>
       </section>
+      {/* Footer Branding */}
+      <footer className="flex items-center justify-center gap-2 pt-2 pb-4 text-xs text-slate-500">
+        <span>Powered by</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/godinov-menu-lockup-light.svg"
+          alt="Godinov Menu"
+          className="h-5 w-auto object-contain opacity-90"
+        />
+      </footer>
     </main>
   )
 }
