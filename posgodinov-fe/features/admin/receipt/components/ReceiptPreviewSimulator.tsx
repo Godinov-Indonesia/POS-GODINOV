@@ -279,7 +279,7 @@ export function ReceiptPreviewSimulator({
             {effectiveWatermark ? (
               <div className="mt-1 flex w-full flex-col items-center gap-1 border-t border-border/60 pt-2">
                 <Image
-                  src="/images/godinov_pos_primary_logo.png"
+                  src="/brand/godinov-pos-lockup-light.svg"
                   alt="Godinov POS"
                   width={152}
                   height={48}
