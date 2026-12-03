@@ -1,5 +1,7 @@
 'use client'
 
+import Image from 'next/image'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import * as React from 'react'
 
@@ -18,57 +20,97 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
   }, [hydrated, status, router])
 
   return (
-    <main className="relative flex min-h-dvh overflow-hidden bg-surface">
-      {/* Panel kiri: logo pinned di atas, form di-center di sisa ruang. */}
-      <div className="flex w-full flex-col overflow-y-auto lg:w-1/2">
-        <div className="shrink-0 px-6 pt-8 sm:px-10 lg:px-16 xl:px-22">
-          <Logo priority className="h-15" />
-        </div>
+    <main className="min-h-dvh bg-surface lg:grid lg:h-dvh lg:grid-cols-12 lg:overflow-hidden">
+      {/* Panel kiri: logo pinned di atas, form di-center, legal note di bawah. */}
+      <section className="flex min-h-dvh flex-col px-6 py-5 sm:px-10 lg:col-span-5 lg:h-dvh lg:overflow-y-auto lg:px-10 xl:px-14">
+        <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col">
+          <Logo priority className="h-9 w-auto self-start" />
 
-        <div className="flex flex-1 items-center px-6 py-8 sm:px-10 lg:px-16 xl:px-24">
-          <div className="mx-auto w-full max-w-md">
-            {hydrated ? children : <Skeleton className="h-64 w-full" />}
+          <div className="flex flex-1 items-center py-6 lg:py-4">
+            <div className="w-full">
+              {hydrated ? children : <Skeleton className="h-64 w-full" />}
+            </div>
+          </div>
+
+          <p className="text-[11px] leading-[1.6] text-fg-subtle">
+            Dengan melanjutkan, Anda menyetujui{' '}
+            <Link
+              href="/terms-of-service"
+              className="underline decoration-border-strong underline-offset-2 transition-colors hover:text-fg"
+            >
+              Ketentuan Layanan
+            </Link>{' '}
+            dan{' '}
+            <Link
+              href="/privacy-policy"
+              className="underline decoration-border-strong underline-offset-2 transition-colors hover:text-fg"
+            >
+              Kebijakan Privasi
+            </Link>
+            .
+          </p>
+        </div>
+      </section>
+
+      {/* Panel kanan: kartu foto inset dengan teks editorial di bawah. */}
+      <aside className="hidden bg-surface p-5 lg:col-span-7 lg:block lg:h-dvh">
+        <div className="relative h-full overflow-hidden rounded-3xl bg-surface-inverse shadow-xl">
+          <Image
+            src="/images/auth-showcase.jpg"
+            alt=""
+            fill
+            priority
+            sizes="(min-width: 1024px) 58vw, 100vw"
+            className="object-cover object-center"
+          />
+          <div
+            className="absolute inset-0 bg-gradient-to-t from-surface-inverse/95 via-surface-inverse/55 to-transparent"
+            aria-hidden="true"
+          />
+
+          <div className="relative flex h-full flex-col justify-end px-10 pb-10 xl:px-12 xl:pb-12">
+            <div className="max-w-[560px]">
+              <div className="flex items-center gap-2.5">
+                <span className="h-2 w-2 rounded-[2px] bg-fg-inverse" aria-hidden="true" />
+                <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-fg-inverse/80">
+                  Godinov POS · Operasional
+                </span>
+              </div>
+              <h2 className="mt-6 text-[34px] font-bold leading-[1.06] tracking-[-0.045em] text-fg-inverse drop-shadow-[0_2px_18px_rgba(15,23,42,0.35)] xl:text-[42px]">
+                Kelola kasir, stok, dan laporan dalam satu sistem.
+              </h2>
+              <p className="mt-4 max-w-[430px] text-[15px] leading-[1.55] text-fg-inverse/75">
+                Transaksi, inventori, dan performa outlet dalam satu dasbor yang tetap andal saat
+                offline.
+              </p>
+            </div>
+
+            <div className="mt-8 w-full max-w-[380px] rounded-2xl bg-surface/95 p-5 shadow-2xl backdrop-blur-md">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[12px] font-semibold text-fg-muted">
+                  Ringkasan Bisnis Hari Ini
+                </span>
+                <span className="tnum rounded-full bg-success-subtle px-2.5 py-0.5 font-mono text-[11px] font-bold text-success-text">
+                  +18,4%
+                </span>
+              </div>
+              <p className="tnum mt-2 font-mono text-[30px] font-bold leading-none tracking-tight text-fg">
+                Rp 12.480.000
+              </p>
+              <div className="mt-4 flex flex-col items-start gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-3 py-1.5 font-mono text-[10px] font-bold text-fg-muted">
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
+                  Offline-First Ready
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-3 py-1.5 font-mono text-[10px] font-bold text-fg-muted">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+                  Dual-Stock Sync
+                </span>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-
-      {/* Panel kanan: kartu navy dengan sisi kiri melengkung. Copy dan
-          ilustrasi disusun vertikal dalam satu kolom dengan padding yang
-          sama, sehingga ilustrasi rata-tengah selaras dengan judul/subjudul
-          di atasnya — bukan dua elemen posisi independen. */}
-      <div
-        className="relative hidden flex-col overflow-hidden rounded-l-[3rem] bg-surface-inverse px-16 pt-16 pb-10 lg:flex lg:w-1/2 xl:px-24"
-      >
-        {/* Glow dekoratif — diklip oleh rounded corner panel ini. */}
-        <div
-          className="pointer-events-none absolute -top-24 right-[-6rem] size-80 rounded-full bg-accent/20 blur-3xl"
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute -bottom-24 right-[15%] size-72 rounded-full bg-accent/10 blur-3xl"
-          aria-hidden="true"
-        />
-
-        <div className="relative z-10 shrink-0">
-          <p className="max-w-sm text-pos-xl font-semibold leading-snug text-fg-inverse">
-            Kelola kasir, stok, dan laporan dalam satu aplikasi.
-          </p>
-          <p className="mt-3 max-w-sm text-pos-sm text-fg-inverse/70">
-            Godinov POS membantu bisnis Anda berjalan rapi dari outlet pertama hingga yang
-            ke-sepuluh.
-          </p>
-        </div>
-
-        {/* Ilustrasi — rata-tengah horizontal terhadap kolom yang sama
-            dengan teks di atasnya, mengisi sisa ruang vertikal panel. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/images/ilustrasi.png"
-          alt=""
-          aria-hidden="true"
-          className="relative z-20 mx-auto mt-6 h-full right-5 max-h-[36rem] w-auto max-w-full object-contain"
-        />
-      </div>
+      </aside>
     </main>
   )
 }

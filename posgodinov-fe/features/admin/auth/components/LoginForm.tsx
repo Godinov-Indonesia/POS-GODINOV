@@ -1,7 +1,7 @@
 'use client'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowRight, Eye, EyeOff, Store } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Lock, Mail, Store } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import * as React from 'react'
@@ -15,6 +15,9 @@ import { toastApiError } from '@/components/ui/toaster'
 import { useAuthFlow } from '@/features/admin/auth/hooks/useAuthFlow'
 import { getGoogleOAuthURL } from '@/lib/api/endpoints/auth'
 import { loginSchema, type LoginForm as LoginValues } from '@/lib/validation/auth'
+
+const INPUT_CLASS =
+  'h-touch rounded-[10px] pl-11 focus:border-brand-cobalt focus:ring-4 focus:ring-brand-cobalt/10 focus-visible:outline-none'
 
 /** D-01 Login — docs/04 §B.1, alur di docs/05 §1.4.4. */
 export function LoginForm() {
@@ -61,20 +64,24 @@ export function LoginForm() {
   if (outletChoices) return <OutletChooser outlets={outletChoices} onChoose={chooseOutlet} />
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <h1 className="text-pos-xl font-bold tracking-tight text-fg">Masuk ke Akun</h1>
-        <p className="text-pos-sm text-fg-muted">
+        <h1 className="text-pos-2xl font-bold leading-[1.05] tracking-[-0.04em] text-fg">
+          Masuk ke Akun
+        </h1>
+        <p className="max-w-[360px] text-[15px] leading-[1.55] text-fg-muted">
           Akses portal manajemen dan operasional kasir bisnis Anda.
         </p>
       </div>
 
       {suspended ? (
-        <Banner tone="danger">
+        <Banner tone="danger" className="rounded-xl">
           Akun bisnis Anda sedang ditangguhkan (SUSPENDED). Silakan hubungi customer support.
         </Banner>
       ) : expired ? (
-        <Banner tone="warning">Sesi Anda telah berakhir. Silakan masuk kembali.</Banner>
+        <Banner tone="warning" className="rounded-xl">
+          Sesi Anda telah berakhir. Silakan masuk kembali.
+        </Banner>
       ) : null}
 
       {/* Google OAuth Button */}
@@ -82,10 +89,10 @@ export function LoginForm() {
         type="button"
         onClick={handleGoogleLogin}
         disabled={googlePending || pending}
-        className="flex h-touch w-full items-center justify-center gap-3 rounded-full border border-border-strong bg-surface px-4 text-pos-sm font-medium text-fg transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex h-touch w-full items-center justify-center gap-3 rounded-xl border border-border bg-surface px-4 text-pos-sm font-semibold text-fg transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
       >
         {/* Google Logo SVG */}
-        <svg className="size-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+        <svg className="size-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
           <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
           <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
           <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
@@ -97,61 +104,75 @@ export function LoginForm() {
       {/* Divider */}
       <div className="flex items-center gap-3">
         <div className="h-px flex-1 bg-border" />
-        <span className="text-pos-xs tracking-wide text-fg-subtle">ATAU</span>
+        <span className="font-mono text-[10px] font-bold tracking-[0.12em] text-fg-subtle">
+          ATAU
+        </span>
         <div className="h-px flex-1 bg-border" />
       </div>
 
       <Field
         label="Email bisnis"
         htmlFor="email"
-        required
         error={errors.email?.message}
+        labelClassName="text-[13px] font-semibold"
       >
-        <Input
-          id="email"
-          type="email"
-          autoComplete="email"
-          autoFocus
-          placeholder="owner@kopicahaya.com"
-          invalid={!!errors.email}
-          className="h-touch rounded-full px-4"
-          {...register('email')}
-        />
+        <div className="relative">
+          <Mail
+            className="pointer-events-none absolute left-4 top-1/2 size-[17px] -translate-y-1/2 text-fg-subtle"
+            aria-hidden="true"
+          />
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            autoFocus
+            aria-required="true"
+            placeholder="owner@kopigodinov.id"
+            invalid={!!errors.email}
+            className={INPUT_CLASS}
+            {...register('email')}
+          />
+        </div>
       </Field>
 
       <Field
         label="Kata sandi"
         htmlFor="password"
-        required
         error={errors.password?.message}
+        labelClassName="text-[13px] font-semibold"
         labelAction={
           <Link
             href="/forgot-password"
-            className="text-pos-xs font-medium text-accent underline underline-offset-2"
+            className="text-[12px] font-medium text-brand-cobalt underline underline-offset-2"
           >
             Lupa kata sandi?
           </Link>
         }
       >
         <div className="relative">
+          <Lock
+            className="pointer-events-none absolute left-4 top-1/2 size-[17px] -translate-y-1/2 text-fg-subtle"
+            aria-hidden="true"
+          />
           <Input
             id="password"
             type={showPassword ? 'text' : 'password'}
             autoComplete="current-password"
+            aria-required="true"
             invalid={!!errors.password}
-            className="h-touch rounded-full px-4 pr-11"
+            className={`${INPUT_CLASS} pr-12`}
             {...register('password')}
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
             aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-            className="absolute inset-y-0 right-3 flex items-center text-fg-subtle hover:text-fg-muted"
+            className="absolute inset-y-0 right-3 flex items-center text-fg-subtle transition-colors hover:text-fg-muted"
           >
             {showPassword ? (
-              <EyeOff className="size-4" aria-hidden="true" />
+              <EyeOff className="size-[18px]" aria-hidden="true" />
             ) : (
-              <Eye className="size-4" aria-hidden="true" />
+              <Eye className="size-[18px]" aria-hidden="true" />
             )}
           </button>
         </div>
@@ -160,10 +181,10 @@ export function LoginForm() {
       <Button
         type="submit"
         variant="primary"
-        size="lg"
+        size="md"
         block
         disabled={pending}
-        className="rounded-full"
+        className="h-12 rounded-[10px] bg-brand-cobalt text-fg-inverse shadow-none hover:brightness-95"
       >
         {pending ? 'Memproses…' : 'Masuk'}
         {!pending ? <ArrowRight className="size-4" aria-hidden="true" /> : null}
@@ -171,21 +192,12 @@ export function LoginForm() {
 
       <p className="text-center text-pos-sm text-fg-muted">
         Belum punya akun?{' '}
-        <Link href="/register" className="font-medium text-accent underline">
+        <Link
+          href="/register"
+          className="font-semibold text-brand-cobalt underline-offset-4 hover:underline"
+        >
           Daftarkan bisnis
         </Link>
-      </p>
-
-      <p className="text-center text-pos-xs leading-relaxed text-fg-subtle">
-        Dengan masuk, Anda menyetujui{' '}
-        <Link href="/terms-of-service" className="underline underline-offset-2 hover:text-fg">
-          Ketentuan Layanan
-        </Link>{' '}
-        dan{' '}
-        <Link href="/privacy-policy" className="underline underline-offset-2 hover:text-fg">
-          Kebijakan Privasi
-        </Link>
-        .
       </p>
     </form>
   )
@@ -211,7 +223,7 @@ function OutletChooser({
             <button
               type="button"
               onClick={() => onChoose(outlet.id)}
-              className="flex min-h-touch w-full items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-left hover:border-accent hover:bg-accent-subtle"
+              className="flex min-h-touch w-full items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left hover:border-brand-cobalt hover:bg-accent-subtle"
             >
               <Store className="size-5 shrink-0 text-fg-muted" aria-hidden="true" />
               <span className="flex flex-col">
