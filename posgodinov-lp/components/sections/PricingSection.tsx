@@ -20,7 +20,7 @@ function displayPrice(plan: PricingPlan, isYearly: boolean) {
 
 function formatPrice(plan: PricingPlan, isYearly: boolean) {
   const price = displayPrice(plan, isYearly);
-  return price === null ? "Custom" : `Rp ${rupiah.format(price)}`;
+  return price === null ? "Custom" : `Rp\u00A0${rupiah.format(price)}`;
 }
 
 function priceNote(plan: PricingPlan, isYearly: boolean) {
@@ -137,7 +137,7 @@ export function PricingSection({
                   {plan.description}
                 </p>
 
-                <p className="tnum mt-5 font-mono text-[28px] font-bold leading-none tracking-tight text-[#0F172A] sm:text-[30px]">
+                <p className="tnum mt-5 whitespace-nowrap font-mono text-[clamp(28px,2.1vw,30px)] font-bold leading-none tracking-tight text-[#0F172A]">
                   {formatPrice(plan, isYearly)}
                   {!isCustom && (
                     <span className="ml-1.5 font-mono text-[12px] font-medium tracking-normal text-[#64748B]">
@@ -153,7 +153,11 @@ export function PricingSection({
                 >
                   {showCompare && monthlyPrice !== null ? (
                     <>
-                      Dari <span className="line-through">Rp {rupiah.format(monthlyPrice)}</span> /bln
+                      Dari{" "}
+                      <span className="whitespace-nowrap line-through">
+                        Rp&nbsp;{rupiah.format(monthlyPrice)}
+                      </span>{" "}
+                      /bln
                     </>
                   ) : (
                     "\u00A0"
