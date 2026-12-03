@@ -43,7 +43,7 @@ export function OnboardingGate({ readiness }: { readiness: Readiness }) {
     <div className="flex min-h-dvh flex-col bg-bg">
       <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-4 lg:px-8">
         <div className="flex items-center gap-3">
-          <Logo priority className="h-11 sm:h-14" />
+          <Logo priority className="h-8" />
           <div className="hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
           <div className="hidden flex-col leading-tight sm:flex">
             <span className="text-pos-sm font-semibold text-fg">

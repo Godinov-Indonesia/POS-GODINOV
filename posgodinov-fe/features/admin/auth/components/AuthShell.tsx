@@ -24,7 +24,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
       {/* Panel kiri: logo pinned di atas, form di-center, legal note di bawah. */}
       <section className="flex min-h-dvh flex-col px-6 py-5 sm:px-10 lg:col-span-5 lg:min-h-dvh lg:px-10 xl:px-14">
         <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col">
-          <Logo priority className="h-9 w-auto self-start" />
+          <Logo priority className="h-8 w-auto self-start" />
 
           <div className="flex flex-1 items-center py-6 lg:py-2">
             <div className="w-full">

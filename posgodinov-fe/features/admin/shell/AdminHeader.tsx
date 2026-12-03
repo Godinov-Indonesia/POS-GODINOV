@@ -74,7 +74,7 @@ export function AdminHeader({
 
       {/* Zona 2: Identitas produk — logo mendapat ruang penuh di kiri header. */}
       <div className="flex items-center shrink-0">
-        <Logo priority className="h-12 sm:h-17" />
+        <Logo priority className="h-8" />
       </div>
 
       <div className="h-8 w-px shrink-0 bg-border" aria-hidden="true" />

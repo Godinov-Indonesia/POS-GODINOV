@@ -36,10 +36,10 @@ export function Logo({
     <Image
       src={theme === 'dark' ? '/brand/godinov-pos-lockup-dark.svg' : '/brand/godinov-pos-lockup-light.svg'}
       alt="Godinov POS"
-      width={1600}
-      height={400}
+      width={930}
+      height={200}
       priority={priority}
-      className={cn('h-9 w-auto object-contain', className)}
+      className={cn('h-8 w-auto object-contain', className)}
     />
   )
 }
