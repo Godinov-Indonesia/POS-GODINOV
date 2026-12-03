@@ -20,13 +20,13 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
   }, [hydrated, status, router])
 
   return (
-    <main className="min-h-dvh bg-surface lg:grid lg:h-dvh lg:grid-cols-12 lg:overflow-hidden">
+    <main className="min-h-dvh bg-surface lg:grid lg:min-h-dvh lg:grid-cols-12">
       {/* Panel kiri: logo pinned di atas, form di-center, legal note di bawah. */}
-      <section className="flex min-h-dvh flex-col px-6 py-5 sm:px-10 lg:col-span-5 lg:h-dvh lg:overflow-y-auto lg:px-10 xl:px-14">
+      <section className="flex min-h-dvh flex-col px-6 py-5 sm:px-10 lg:col-span-5 lg:min-h-dvh lg:px-10 xl:px-14">
         <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col">
           <Logo priority className="h-9 w-auto self-start" />
 
-          <div className="flex flex-1 items-center py-6 lg:py-4">
+          <div className="flex flex-1 items-center py-6 lg:py-2">
             <div className="w-full">
               {hydrated ? children : <Skeleton className="h-64 w-full" />}
             </div>
@@ -53,13 +53,14 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
       </section>
 
       {/* Panel kanan: kartu foto inset dengan teks editorial di bawah. */}
-      <aside className="hidden bg-surface p-5 lg:col-span-7 lg:block lg:h-dvh">
-        <div className="relative h-full overflow-hidden rounded-3xl bg-surface-inverse shadow-xl">
+      <aside className="hidden bg-surface p-5 lg:col-span-7 lg:block lg:min-h-dvh">
+        <div className="relative h-full min-h-[calc(100dvh-2.5rem)] overflow-hidden rounded-3xl bg-surface-inverse shadow-xl">
           <Image
             src="/images/auth-showcase.jpg"
             alt=""
             fill
             priority
+            quality={90}
             sizes="(min-width: 1024px) 58vw, 100vw"
             className="object-cover object-center"
           />
