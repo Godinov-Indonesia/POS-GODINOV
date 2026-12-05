@@ -14,6 +14,7 @@ import {
   Plus,
   Receipt,
   ReceiptText,
+  Smartphone,
   Store,
   Tag,
   Tags,
@@ -30,7 +31,13 @@ import * as React from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { cn } from '@/lib/utils/cn'
 
-type NavItem = { href: string; label: string; icon: LucideIcon; tourId?: string }
+type NavItem = {
+  href: string
+  label: string
+  icon: LucideIcon
+  tourId?: string
+  badge?: string
+}
 type NavGroup = { title?: string; items: NavItem[] }
 
 /**
@@ -98,13 +105,20 @@ const NAV: NavGroup[] = [
     ],
   },
   {
-    title: 'Pengaturan',
+    title: 'Pengaturan & Perangkat',
     items: [
       {
         href: '/admin/settings/receipt',
         label: 'Desain Struk',
         icon: ReceiptText,
         tourId: 'nav-settings-receipt',
+      },
+      {
+        href: '/admin/unduh-app',
+        label: 'Unduh Aplikasi',
+        icon: Smartphone,
+        tourId: 'nav-app-download',
+        badge: 'Android',
       },
     ],
   },
@@ -230,7 +244,13 @@ export function AdminSidebar({
                         data-tour={item.tourId}
                         onClick={handleLinkClick}
                         aria-current={active ? 'page' : undefined}
-                        title={isCollapsed ? item.label : undefined}
+                        title={
+                          isCollapsed
+                            ? item.badge
+                              ? `${item.label} (${item.badge})`
+                              : item.label
+                            : undefined
+                        }
                         className={cn(
                           'group flex h-10 items-center gap-3 rounded-xl px-3 text-pos-sm whitespace-nowrap transition-colors',
                           active
@@ -251,6 +271,19 @@ export function AdminSidebar({
                           aria-hidden="true"
                         />
                         <span className={cn('truncate', isCollapsed && 'lg:hidden')}>{item.label}</span>
+                        {item.badge ? (
+                          <span
+                            className={cn(
+                              'ml-auto shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide',
+                              active
+                                ? 'border-white/25 bg-white/15 text-white'
+                                : 'border-white/10 bg-white/[0.06] text-white/55 group-hover:text-white/80',
+                              isCollapsed && 'lg:hidden',
+                            )}
+                          >
+                            {item.badge}
+                          </span>
+                        ) : null}
                       </Link>
                     </li>
                   )

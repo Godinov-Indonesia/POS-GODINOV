@@ -162,6 +162,14 @@ export const ADMIN_SHELL_TOUR_STEPS: TourStep[] = [
       'Atur prefix kode transaksi, logo, header/footer, dan tampilan struk thermal per outlet.',
   },
   {
+    id: 'nav-app-download',
+    target: 'nav-app-download',
+    area: 'sidebar',
+    title: 'Unduh Aplikasi Android',
+    description:
+      'Buka halaman unduhan APK godinov [POS] untuk kasir dan godinov [SO] untuk stock opname.',
+  },
+  {
     id: 'header-tour',
     target: 'header-tour',
     area: 'header',
@@ -615,18 +623,28 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
       tourKey: 'page:products-import',
       steps: [
         {
-          id: 'import-csv-card',
-          target: 'import-csv-card',
+          id: 'import-template-card',
+          target: 'import-template-card',
           area: 'main',
-          title: 'Tempel Data CSV Menu',
-          description: 'Tempel daftar produk berformat nama,harga,kategori,url_gambar,sku dari spreadsheet.',
+          title: 'Unduh Template Excel',
+          description:
+            'Pilih Produk, Kategori, atau Bahan Baku, lalu unduh template .xlsx berisi header dan dua baris contoh.',
         },
         {
-          id: 'import-example-btn',
-          target: 'import-example-btn',
+          id: 'import-upload-card',
+          target: 'import-upload-card',
           area: 'main',
-          title: 'Isi Contoh Format CSV',
-          description: 'Klik tombol ini untuk melihat contoh format valid sebelum menempel data Anda sendiri.',
+          title: 'Upload & Preview',
+          description:
+            'Tarik file Excel/CSV atau tempel data. Sistem memvalidasi setiap baris sebelum impor.',
+        },
+        {
+          id: 'import-preview-card',
+          target: 'import-preview-card',
+          area: 'main',
+          title: 'Periksa Hasil Validasi',
+          description:
+            'Baris hijau siap diimpor; baris merah menampilkan alasan yang harus diperbaiki.',
         },
       ],
     },

@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   ClipboardCheck,
   Copy,
@@ -127,9 +128,18 @@ export function ProvisioningCard({ outletId }: { outletId: string }) {
           title="Info Pemasangan Perangkat"
           description={`Panduan instalasi dan kredensial penautan untuk outlet ${outlet.name}.`}
           action={
-            <Badge tone="neutral" className="font-mono">
-              ID Outlet: {outlet.id}
-            </Badge>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Badge tone="neutral" className="font-mono">
+                ID Outlet: {outlet.id}
+              </Badge>
+              <Link
+                href="/admin/unduh-app"
+                className={cn(buttonVariants({ variant: 'neutral', size: 'sm' }), 'gap-1.5')}
+              >
+                Unduh Aplikasi Kasir &amp; SO
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </div>
           }
         />
       </div>

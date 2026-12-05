@@ -50,7 +50,7 @@ export function AdminHeader({
   const isPaidPlan = planCode.toUpperCase() !== 'FREE'
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-4 lg:px-6 w-full z-30">
+    <header className="z-30 flex h-16 w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-border bg-surface px-3 sm:gap-3 sm:px-4 lg:px-6">
       {/* Zona 1: Navigasi mobile — drawer overlay, hanya tampil < 1024px.
           Kontrol collapse desktop sengaja TIDAK diduplikasi di sini; ia
           hidup satu tempat saja (dasar sidebar) agar tidak ada dua tombol
@@ -72,18 +72,23 @@ export function AdminHeader({
         </Button>
       ) : null}
 
-      {/* Zona 2: Identitas produk tampil di mobile/tablet (desktop sudah di Sidebar) */}
-      <div className="flex items-center shrink-0 lg:hidden">
-        <Logo priority className="h-7" />
+      {/* Zona 2: Identitas produk tampil di mobile/tablet (desktop sudah di Sidebar).
+          Di layar sempit cukup ikon mark agar ruang untuk Outlet Switcher lega. */}
+      <div className="flex shrink-0 items-center lg:hidden">
+        <Logo variant="icon" priority className="h-8 w-8 sm:hidden" />
+        <Logo priority className="hidden h-8 w-auto sm:block" />
       </div>
 
       {/* Zona 3: Konteks kerja aktif — outlet mana yang sedang dilihat. */}
-      <div data-tour="outlet-switcher">
+      <div
+        data-tour="outlet-switcher"
+        className="min-w-0 flex-1 max-w-[180px] sm:max-w-xs"
+      >
         <OutletSwitcher />
       </div>
 
       {/* Zona 4: Akun — didorong penuh ke kanan */}
-      <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
         {onStartTour ? (
           <Button
             type="button"
@@ -102,39 +107,41 @@ export function AdminHeader({
         <Link
           href="/admin/subscription"
           data-tour="header-subscription"
+          aria-label={isPaidPlan ? `Paket ${planCode.toUpperCase()}` : 'Upgrade Plan'}
           className={
             isPaidPlan
-              ? 'inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-cobalt/30 bg-accent-subtle px-3.5 text-pos-xs font-semibold text-brand-cobalt transition-colors hover:bg-brand-cobalt/15'
-              : 'inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-brand-cobalt px-4 text-pos-xs font-semibold text-white shadow-[0_8px_18px_rgba(0,74,198,0.18)] transition-colors hover:bg-brand-cobalt-hover'
+              ? 'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-cobalt/30 bg-accent-subtle px-0 text-pos-xs font-semibold text-brand-cobalt transition-colors hover:bg-brand-cobalt/15 md:w-auto md:px-3.5'
+              : 'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand-cobalt px-0 text-pos-xs font-semibold text-white shadow-[0_8px_18px_rgba(0,74,198,0.18)] transition-colors hover:bg-brand-cobalt-hover md:w-auto md:px-4'
           }
           title="Kelola & Upgrade Paket Langganan"
         >
           {isPaidPlan ? (
             <>
               <Crown className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Paket {planCode.toUpperCase()}</span>
-              <span className="sm:hidden">{planCode.toUpperCase()}</span>
+              <span className="hidden md:inline">Paket {planCode.toUpperCase()}</span>
             </>
           ) : (
             <>
               <Sparkles className="size-4 shrink-0" aria-hidden="true" />
-              <span>Upgrade Plan</span>
+              <span className="hidden md:inline">Upgrade Plan</span>
             </>
           )}
         </Link>
 
         <div className="hidden h-6 w-px shrink-0 bg-border sm:block mx-1" aria-hidden="true" />
 
-        <div className="hidden items-center gap-2.5 sm:flex">
+        <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
           <div
             className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-subtle text-pos-xs font-bold text-brand-cobalt"
             aria-hidden="true"
           >
             {getInitials(business?.owner_name)}
           </div>
-          <div className="flex flex-col leading-tight">
-            <span className="text-pos-sm font-semibold text-fg">{business?.owner_name ?? '—'}</span>
-            <span className="font-mono text-[11px] text-fg-subtle">
+          <div className="hidden min-w-0 flex-col leading-tight lg:flex">
+            <span className="max-w-[160px] truncate text-pos-sm font-semibold text-fg">
+              {business?.owner_name ?? '—'}
+            </span>
+            <span className="max-w-[160px] truncate font-mono text-[11px] text-fg-subtle">
               {business?.serial_business ?? ''}
             </span>
           </div>

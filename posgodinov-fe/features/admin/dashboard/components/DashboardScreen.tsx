@@ -11,6 +11,7 @@ import { DashboardCashierDiscrepancy } from '@/features/admin/dashboard/componen
 import { DashboardCharts } from '@/features/admin/dashboard/components/DashboardCharts'
 import { DashboardCriticalItems } from '@/features/admin/dashboard/components/DashboardCriticalItems'
 import { DashboardMetrics } from '@/features/admin/dashboard/components/DashboardMetrics'
+import { DashboardQuickStart } from '@/features/admin/dashboard/components/DashboardQuickStart'
 import { DashboardTopProducts } from '@/features/admin/dashboard/components/DashboardTopProducts'
 import { useCategories } from '@/features/admin/categories/hooks/useCategories'
 import { useOpnameLogs, useWasteLogs } from '@/features/admin/inventory/hooks/useInventoryOps'
@@ -114,6 +115,7 @@ function DashboardContent({ outletId }: { outletId: string }) {
   }, [dashboardError])
 
   const rangeValid = isRangeWithinLimit(range, maxHistoryDays)
+  const showQuickStart = !isDashboardPending && dashboard?.totalTransactions === 0
 
   // Negative Opnames Count for Metrics Badge
   const negativeOpnameCount = React.useMemo(() => {
@@ -122,6 +124,8 @@ function DashboardContent({ outletId }: { outletId: string }) {
 
   return (
     <div className="flex flex-col gap-5">
+      {showQuickStart ? <DashboardQuickStart key={outletId} outletId={outletId} /> : null}
+
       {/* ── 1. KPI Metrics Grid ────────────────────────────────────────── */}
       <div data-tour="dashboard-metrics">
         <DashboardMetrics
