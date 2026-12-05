@@ -190,8 +190,8 @@ export default function BackupsPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-fg flex items-center gap-2">
-            <Database className="size-5 text-accent" />
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-[-0.035em] text-fg">
+            <Database className="size-5 text-brand-cobalt" />
             Database & Table Backups
           </h1>
           <p className="text-xs text-fg-muted mt-1">
@@ -257,7 +257,7 @@ export default function BackupsPage() {
         <Table>
           <THead>
             <tr>
-              <TH>Job ID</TH>
+              <TH className="w-[150px]">Job ID</TH>
               <TH>Target & Mode</TH>
               <TH>Penyimpanan</TH>
               <TH>Status</TH>
@@ -282,8 +282,11 @@ export default function BackupsPage() {
             ) : (
               jobs.map((job) => (
                 <TR key={job.id}>
-                  <TD className="font-mono text-[11px] text-fg-subtle">
-                    {job.id.slice(0, 8)}...
+                  <TD
+                    className="whitespace-nowrap font-mono text-[11px] text-fg-subtle"
+                    title={job.id}
+                  >
+                    {job.id}
                   </TD>
                   <TD>
                     <div className="font-semibold text-fg">
@@ -312,7 +315,7 @@ export default function BackupsPage() {
                   <TD className="font-mono">
                     {formatBytes(job.total_size_bytes)}
                   </TD>
-                  <TD className="text-fg-muted font-mono text-[11px]">
+                  <TD className="whitespace-nowrap font-mono text-[11px] text-fg-muted">
                     {formatDate(job.created_at)}
                   </TD>
                 </TR>
@@ -341,7 +344,7 @@ export default function BackupsPage() {
             <select
               value={fileScope}
               onChange={(e) => setFileScope(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
+              className="h-10 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-fg focus:border-brand-cobalt focus:outline-none focus:ring-2 focus:ring-brand-cobalt/10"
             >
               <option value="">Semua Scope (Full & Tables)</option>
               <option value="FULL">Hanya Full Dump</option>
@@ -417,7 +420,7 @@ export default function BackupsPage() {
                         <a
                           href={`/api/landlord/backups/files/${file.id}/download`}
                           download
-                          className="p-1.5 rounded-lg border border-border bg-surface hover:bg-bg-muted text-fg transition"
+                          className="rounded-lg border border-border bg-surface p-1.5 text-fg transition hover:bg-bg-muted"
                           title="Unduh Berkas (.sql.gz)"
                         >
                           <Download className="size-3.5" />

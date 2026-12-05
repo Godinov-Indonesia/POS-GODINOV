@@ -36,10 +36,10 @@ export default function DashboardOverviewPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-fg">
+          <h1 className="text-2xl font-bold tracking-[-0.035em] text-fg">
             Executive SaaS Overview
           </h1>
-          <p className="text-xs text-fg-muted mt-1">
+          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-fg-muted">
             Metrik agregat real-time performa bisnis multi-tenant POS-GODINOV.
           </p>
         </div>
@@ -109,7 +109,7 @@ export default function DashboardOverviewPage() {
             {isLoading ? (
               <div className="space-y-4">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-10 bg-bg-muted animate-pulse rounded-lg" />
+                  <div key={i} className="h-10 animate-pulse rounded-xl bg-bg-muted" />
                 ))}
               </div>
             ) : Object.entries(metrics?.businesses_by_plan || {}).length === 0 ? (
@@ -129,13 +129,13 @@ export default function DashboardOverviewPage() {
                           <span className="font-semibold text-fg uppercase tracking-wider">
                             {planCode}
                           </span>
-                          <span className="font-mono text-fg-muted">
+                          <span className="tnum font-mono text-fg-muted">
                             {count} tenant ({percentage}%)
                           </span>
                         </div>
-                        <div className="h-2 w-full bg-bg-muted rounded-full overflow-hidden">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFF6FF]">
                           <div
-                            className="h-full bg-accent rounded-full transition-all duration-500"
+                            className="h-full rounded-full bg-[#2563EB] transition-all duration-500"
                             style={{ width: `${percentage}%` }}
                           />
                         </div>
@@ -156,7 +156,7 @@ export default function DashboardOverviewPage() {
           <CardContent className="space-y-2.5">
             <Link
               href="/tenants"
-              className="flex items-center justify-between p-3 rounded-lg border border-border bg-surface hover:bg-bg-muted transition-colors group"
+              className="group flex items-center justify-between rounded-xl border border-border bg-[#F8FAFC] p-3.5 transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF]"
             >
               <div className="flex items-center gap-2.5">
                 <Building2 className="size-4 text-accent" />
@@ -169,7 +169,7 @@ export default function DashboardOverviewPage() {
 
             <Link
               href="/plans"
-              className="flex items-center justify-between p-3 rounded-lg border border-border bg-surface hover:bg-bg-muted transition-colors group"
+              className="group flex items-center justify-between rounded-xl border border-border bg-[#F8FAFC] p-3.5 transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF]"
             >
               <div className="flex items-center gap-2.5">
                 <Layers className="size-4 text-accent" />
@@ -182,7 +182,7 @@ export default function DashboardOverviewPage() {
 
             <Link
               href="/backups"
-              className="flex items-center justify-between p-3 rounded-lg border border-border bg-surface hover:bg-bg-muted transition-colors group"
+              className="group flex items-center justify-between rounded-xl border border-border bg-[#F8FAFC] p-3.5 transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF]"
             >
               <div className="flex items-center gap-2.5">
                 <Database className="size-4 text-accent" />

@@ -15,10 +15,12 @@ export async function proxyLandlordRequest(
   const token = cookieStore.get("landlord_access_token")?.value;
 
   if (!token) {
-    return NextResponse.json(
+    const response = NextResponse.json(
       { success: false, message: "Sesi tidak valid atau telah berakhir" },
       { status: 401 }
     );
+    response.cookies.delete("landlord_access_token");
+    return response;
   }
 
   const method = methodOverride || req.method;
@@ -46,16 +48,25 @@ export async function proxyLandlordRequest(
       method,
       headers,
       body: body ? body : undefined,
+      cache: "no-store",
     });
 
-    const resContentType = backendRes.headers.get("content-type");
-    if (resContentType && resContentType.includes("application/json")) {
-      const data = await backendRes.json();
-      return NextResponse.json(data, { status: backendRes.status });
+    const responseHeaders = new Headers();
+    const contentType = backendRes.headers.get("content-type");
+    if (contentType) {
+      responseHeaders.set("Content-Type", contentType);
     }
 
-    const text = await backendRes.text();
-    return new NextResponse(text, { status: backendRes.status });
+    // Teruskan body tanpa parsing agar 401 non-JSON/malformed juga tetap
+    // menghapus cookie, bukan berubah menjadi 502 sebelum sesi dibersihkan.
+    const response = new NextResponse(backendRes.body, {
+      status: backendRes.status,
+      headers: responseHeaders,
+    });
+    if (backendRes.status === 401) {
+      response.cookies.delete("landlord_access_token");
+    }
+    return response;
   } catch (err: unknown) {
     const error = err as Error;
     return NextResponse.json(

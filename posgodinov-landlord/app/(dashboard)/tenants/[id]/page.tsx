@@ -452,7 +452,7 @@ export default function TenantDetailPage() {
           </div>
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold text-fg">{business.name}</h1>
+              <h1 className="text-2xl font-bold tracking-[-0.035em] text-fg">{business.name}</h1>
               {isSuspended ? (
                 <Badge tone="danger">SUSPENDED</Badge>
               ) : (
@@ -483,10 +483,10 @@ export default function TenantDetailPage() {
 
           <div>
             <div className="text-[11px] text-fg-subtle">Saldo Wallet Merchant</div>
-            <div className="text-sm font-mono font-semibold text-success mt-0.5">
+            <div className="tnum mt-0.5 font-mono text-sm font-semibold text-success">
               {formatIDR(wallet?.balance_minor || 0)}
             </div>
-            <div className="text-[10px] text-fg-subtle mt-0.5 font-mono">
+            <div className="tnum mt-0.5 font-mono text-[10px] text-fg-subtle">
               Held: {formatIDR(wallet?.held_balance_minor || 0)}
             </div>
           </div>
@@ -523,7 +523,7 @@ export default function TenantDetailPage() {
                       <span className="font-mono text-fg-muted text-[11px]">
                         {key}
                       </span>
-                      <span className="font-mono font-semibold text-fg">
+                      <span className="tnum font-mono font-semibold text-fg">
                         {val === -1 ? "Unlimited (∞)" : val}
                       </span>
                     </div>
@@ -618,7 +618,7 @@ export default function TenantDetailPage() {
                       onClick={() => setSelectedCycle("MONTHLY")}
                       className={`py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                         selectedCycle === "MONTHLY"
-                          ? "bg-accent text-fg-inverse shadow-card"
+                          ? "bg-brand-cobalt text-white shadow-card"
                           : "text-fg-muted hover:text-fg"
                       }`}
                     >
@@ -629,7 +629,7 @@ export default function TenantDetailPage() {
                       onClick={() => setSelectedCycle("YEARLY")}
                       className={`py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                         selectedCycle === "YEARLY"
-                          ? "bg-accent text-fg-inverse shadow-card"
+                          ? "bg-brand-cobalt text-white shadow-card"
                           : "text-fg-muted hover:text-fg"
                       }`}
                     >
@@ -646,7 +646,7 @@ export default function TenantDetailPage() {
                 <select
                   value={selectedStatus}
                   onChange={(e) => setSelectedStatus(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs text-fg font-medium focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs text-fg font-medium focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                 >
                   <option value="ACTIVE">ACTIVE (Aktif Normal)</option>
                   <option value="TRIAL">TRIAL (Masa Uji Coba)</option>
@@ -668,7 +668,7 @@ export default function TenantDetailPage() {
                   ({resolvedPlan.id})
                 </span>
               </div>
-              <div className="font-mono font-semibold text-success">
+              <div className="tnum font-mono font-semibold text-success">
                 {resolvedPlan.price_minor > 0
                   ? `${formatIDR(resolvedPlan.price_minor)} / ${resolvedPlan.billing_cycle}`
                   : resolvedPlan.code === "ENTERPRISE"
@@ -683,7 +683,7 @@ export default function TenantDetailPage() {
                 placeholder="Catatan perubahan paket/status (opsional)..."
                 value={subReason}
                 onChange={(e) => setSubReason(e.target.value)}
-                className="flex-1 px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-fg focus:outline-none focus:border-accent"
+                className="flex-1 px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
               />
               <Button
                 type="submit"
@@ -752,7 +752,7 @@ export default function TenantDetailPage() {
                       <div className="text-[11px] text-fg-muted mt-0.5">
                         Tipe: <span className="text-fg">{ov.override_type}</span>{" "}
                         • Nilai:{" "}
-                        <span className="font-mono font-semibold text-fg">
+                        <span className="tnum font-mono font-semibold text-fg">
                           {ov.value_numeric !== undefined
                             ? ov.value_numeric === -1
                               ? "Unlimited (-1)"
@@ -857,7 +857,7 @@ export default function TenantDetailPage() {
                       setOverrideType("SET_LIMIT");
                     }
                   }}
-                  className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs text-fg font-mono focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs text-fg font-mono focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                 >
                   {availableFeatures.map((f) => (
                     <option key={f.key} value={f.key}>
@@ -880,7 +880,7 @@ export default function TenantDetailPage() {
                 <select
                   value={overrideType}
                   onChange={(e) => setOverrideType(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs text-fg focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                 >
                   <option value="SET_LIMIT">SET_LIMIT (Tetapkan nilai kuota pasti)</option>
                   <option value="ADD_LIMIT">ADD_LIMIT (Tambah dari kuota paket)</option>
@@ -899,7 +899,7 @@ export default function TenantDetailPage() {
                     value={overrideValue}
                     onChange={(e) => setOverrideValue(e.target.value)}
                     required
-                    className="w-full px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-fg font-mono focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-fg font-mono focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                   />
                 </div>
               ) : null}
@@ -913,7 +913,7 @@ export default function TenantDetailPage() {
                   placeholder="Contoh: Kontrak SLA Enterprise 25 cabang"
                   value={overrideNotes}
                   onChange={(e) => setOverrideNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-fg focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                 />
               </div>
 

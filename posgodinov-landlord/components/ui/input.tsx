@@ -18,9 +18,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         type={type}
         ref={ref}
         className={cn(
-          "flex h-9 w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-fg",
+          "flex h-10 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-fg shadow-[0_1px_1px_rgba(15,23,42,0.02)]",
           "placeholder:text-fg-subtle transition-colors",
-          "focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent",
+          "hover:border-border-strong focus:border-brand-cobalt focus:outline-none focus:ring-2 focus:ring-brand-cobalt/10",
           "disabled:cursor-not-allowed disabled:opacity-50",
           error && "border-danger focus:border-danger focus:ring-danger",
           className
@@ -42,7 +42,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         )}
         {inputNode}
         {hint && (
-          <p className="mt-1 text-[11px] text-muted-fg">{hint}</p>
+          <p className="mt-1 text-[11px] text-fg-subtle">{hint}</p>
         )}
       </div>
     );

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-xl border border-border bg-surface shadow-card", className)}
+      className={cn("rounded-2xl border border-border bg-surface shadow-card", className)}
       {...props}
     />
   );
@@ -46,18 +46,27 @@ export function StatCard({
   className?: string;
 }) {
   return (
-    <Card className={cn("p-5 flex flex-col justify-between transition-all hover:shadow-raised", className)}>
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-fg-muted">{label}</span>
+    <Card
+      className={cn(
+        "group flex min-h-[128px] flex-col justify-between p-4 transition-all hover:-translate-y-0.5 hover:shadow-raised sm:min-h-[136px] sm:p-5",
+        className
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.055em] text-fg-subtle">
+          {label}
+        </span>
         {Icon && (
-          <div className="flex size-8 items-center justify-center rounded-lg bg-accent-subtle text-accent">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent transition-colors group-hover:bg-brand-cobalt group-hover:text-white">
             <Icon className="size-4" />
           </div>
         )}
       </div>
-      <div className="mt-3">
-        <div className="text-2xl font-bold tracking-tight text-fg font-mono">{value}</div>
-        {hint && <p className="mt-1 text-xs text-fg-subtle">{hint}</p>}
+      <div className="mt-4">
+        <div className="tnum truncate font-mono text-[23px] font-bold leading-none tracking-[-0.035em] text-fg sm:text-[25px]">
+          {value}
+        </div>
+        {hint && <p className="mt-2 text-[11px] leading-relaxed text-fg-subtle sm:mt-2.5">{hint}</p>}
       </div>
     </Card>
   );

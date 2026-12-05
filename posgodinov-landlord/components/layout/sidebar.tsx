@@ -11,8 +11,10 @@ import {
   ScrollText,
   LogOut,
   Database,
-  ShieldAlert,
   Smartphone,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -31,6 +33,7 @@ type NavGroup = {
 
 const NAV_GROUPS: NavGroup[] = [
   {
+    title: "Workspace",
     items: [
       {
         label: "Dashboard",
@@ -38,42 +41,42 @@ const NAV_GROUPS: NavGroup[] = [
         icon: LayoutDashboard,
       },
       {
-        label: "Tenant 360",
+        label: "Tenants",
         href: "/tenants",
         icon: Building2,
       },
       {
-        label: "Plan & Fitur",
+        label: "Plans",
         href: "/plans",
         icon: Layers,
       },
     ],
   },
   {
-    title: "Infrastruktur & Bisnis",
+    title: "Platform",
     items: [
       {
-        label: "Kredensial POS Mobile",
+        label: "POS Credentials",
         href: "/pos-credentials",
         icon: Smartphone,
       },
       {
-        label: "Database Backups",
-        href: "/backups",
-        icon: Database,
-      },
-      {
-        label: "Kampanye & Iklan",
+        label: "Campaigns",
         href: "/campaigns",
         icon: Megaphone,
       },
       {
-        label: "Landing CMS",
+        label: "CMS",
         href: "/cms",
         icon: Globe,
       },
       {
-        label: "Audit Trail",
+        label: "Backups",
+        href: "/backups",
+        icon: Database,
+      },
+      {
+        label: "Audit Logs",
         href: "/audit-logs",
         icon: ScrollText,
       },
@@ -81,7 +84,17 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-export function Sidebar() {
+export function Sidebar({
+  mobileOpen = false,
+  isCollapsed = false,
+  onToggleCollapse,
+  onClose,
+}: {
+  mobileOpen?: boolean;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
+  onClose?: () => void;
+}) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -102,74 +115,153 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="w-64 border-r border-border-inverse bg-surface-inverse text-fg-inverse flex flex-col shrink-0 h-screen sticky top-0 select-none">
-      {/* Brand Header */}
-      <div className="h-16 border-b border-border-inverse px-4 flex items-center justify-between">
-        <Link href="/dashboard" className="flex items-center gap-2">
-          <Logo theme="dark" priority className="h-8 w-auto" />
-        </Link>
-      </div>
+    <>
+      {mobileOpen && (
+        <button
+          type="button"
+          aria-label="Tutup navigasi"
+          className="fixed inset-0 z-40 bg-[#0F172A]/65 backdrop-blur-sm md:hidden"
+          onClick={onClose}
+        />
+      )}
 
-      {/* Nav Menu */}
-      <nav className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
-        {NAV_GROUPS.map((group, groupIdx) => (
-          <div key={group.title ?? groupIdx}>
-            {group.title && (
-              <p className="px-3 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-fg-inverse/50">
-                {group.title}
-              </p>
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 flex h-dvh w-64 shrink-0 flex-col border-r border-white/10 bg-[#0F172A] text-white shadow-2xl transition-[width,transform] duration-200 ease-out",
+          "md:sticky md:top-0 md:z-30 md:translate-x-0 md:shadow-none",
+          isCollapsed ? "md:w-[72px]" : "md:w-64",
+          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        )}
+      >
+        {/* Brand Header */}
+        <div
+          className={cn(
+            "flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4",
+            isCollapsed && "md:justify-center md:px-2"
+          )}
+        >
+          <Link
+            href="/dashboard"
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              isCollapsed && "md:hidden"
             )}
-            <ul className="space-y-0.5">
-              {group.items.map((item) => {
-                const active = isLinkActive(item.href);
-                const Icon = item.icon;
-
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors",
-                        active
-                          ? "border-l-[3px] border-accent bg-accent-subtle pl-[9px] font-semibold text-accent"
-                          : "text-fg-inverse/80 hover:bg-fg-inverse/10 hover:text-fg-inverse"
-                      )}
-                    >
-                      <Icon className={cn("size-4 shrink-0", active ? "text-accent" : "text-fg-inverse/60")} />
-                      <span>{item.label}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-
-      {/* Footer Profile & Logout */}
-      <div className="p-3 border-t border-border-inverse">
-        <div className="px-3 py-2.5 rounded-lg bg-fg-inverse/5 border border-border-inverse mb-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-fg-inverse truncate">
-              Superadmin
-            </span>
-            <span className="text-[9px] font-mono uppercase bg-accent-subtle/20 text-accent border border-accent/30 px-1 rounded">
-              ROOT
-            </span>
-          </div>
-          <div className="text-[10px] text-fg-inverse/50 font-mono truncate mt-0.5">
-            Godinov Central Console
-          </div>
+            onClick={onClose}
+          >
+            <Logo theme="dark" priority className="h-9 w-auto" />
+          </Link>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup sidebar"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/10 hover:text-white md:hidden"
+          >
+            <X className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={isCollapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
+            title={isCollapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
+            className="hidden size-8 shrink-0 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white md:flex"
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="size-4.5" />
+            ) : (
+              <PanelLeftClose className="size-4.5" />
+            )}
+          </button>
         </div>
 
-        <button
-          onClick={handleLogout}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-danger hover:bg-danger-subtle/20 transition-colors cursor-pointer"
+        {/* Nav Menu */}
+        <nav
+          className={cn(
+            "flex-1 space-y-5 overflow-y-auto px-3 py-4",
+            isCollapsed && "md:px-2"
+          )}
         >
-          <LogOut className="size-3.5" />
-          <span>Keluar Sesi</span>
-        </button>
-      </div>
-    </aside>
+          {NAV_GROUPS.map((group, groupIdx) => (
+            <div key={group.title ?? groupIdx}>
+              {group.title && (
+                <p
+                  className={cn(
+                    "px-3 pb-2 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#64748B]",
+                    isCollapsed && "md:hidden"
+                  )}
+                >
+                  {group.title}
+                </p>
+              )}
+              <ul className="space-y-1">
+                {group.items.map((item) => {
+                  const active = isLinkActive(item.href);
+                  const Icon = item.icon;
+
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={onClose}
+                        title={isCollapsed ? item.label : undefined}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "group flex h-10 items-center gap-2.5 rounded-xl px-3 text-[12px] font-medium transition-colors",
+                          isCollapsed && "md:justify-center md:px-0",
+                          active
+                            ? "bg-[#2563EB] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.24)]"
+                            : "text-[#CBD5E1] hover:bg-white/[0.06] hover:text-white"
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            "size-4 shrink-0",
+                            active
+                              ? "text-white"
+                              : "text-[#94A3B8] group-hover:text-white"
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            "truncate",
+                            isCollapsed && "md:hidden"
+                          )}
+                        >
+                          {item.label}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        {/* Footer Profile & Logout */}
+        <div className="shrink-0 border-t border-white/10 p-3">
+          <div
+            className={cn(
+              "mb-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5",
+              isCollapsed && "md:hidden"
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-xs font-semibold text-white">
+                Superadmin
+              </span>
+              <span className="rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-wider text-blue-200">
+                Landlord
+              </span>
+            </div>
+            <div className="mt-1 flex items-center gap-1.5">
+              <span className="size-1.5 shrink-0 rounded-full bg-[#10B981]" />
+              <span className="truncate text-[10px] text-white/45">
+                Godinov Central Console
+              </span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }

@@ -27,6 +27,12 @@ export async function backendFetch<T>(
     headers,
   });
 
+  // Helper BFF ini dipakai dari Route Handlers agar mutasi cookie ikut
+  // terkirim pada response, termasuk ketika error dilempar ke pemanggil.
+  if (resp.status === 401) {
+    cookieStore.delete("landlord_access_token");
+  }
+
   const rawJson = await resp.json().catch(() => null);
 
   if (!resp.ok) {

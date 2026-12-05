@@ -29,12 +29,12 @@ export function Logo({
     <Image
       src={
         theme === "dark"
-          ? "/brand/godinov-erp-lockup-dark.svg"
-          : "/brand/godinov-erp-lockup-light.svg"
+          ? "/brand/godinov-erp-lockup-dark-crop.svg"
+          : "/brand/godinov-erp-lockup-light-crop.svg"
       }
       alt="Godinov ERP"
-      width={1600}
-      height={400}
+      width={915}
+      height={185}
       priority={priority}
       className={cn("h-9 w-auto object-contain", className)}
     />

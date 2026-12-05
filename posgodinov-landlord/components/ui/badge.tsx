@@ -2,11 +2,11 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const TONE = {
-  neutral: "bg-bg-muted text-fg-muted border-border",
-  info: "bg-accent-subtle text-accent border-accent/30",
-  success: "bg-success-subtle text-success-text border-success-text/30",
-  warning: "bg-warning-subtle text-warning-text border-warning-text/30",
-  danger: "bg-danger-subtle text-danger border-danger/30",
+  neutral: "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]",
+  info: "bg-[#EFF6FF] text-[#004AC6] border-[#BFDBFE]",
+  success: "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]",
+  warning: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+  danger: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
 } as const;
 
 export type BadgeTone = keyof typeof TONE;
@@ -24,7 +24,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap",
         TONE[tone],
         className
       )}

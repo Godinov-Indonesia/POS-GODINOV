@@ -38,7 +38,7 @@
   --godinov-white:     #FFFFFF;
 
   /* ─────────────────────── LAPIS 2 — SEMANTIK ─────────────────────── */
-  --bg:               var(--godinov-slate-50);
+  --bg:               #F7F9FB;
   --bg-muted:         var(--godinov-slate-100);
   --surface:          var(--godinov-white);
   --surface-inverse:  var(--godinov-navy-950);
@@ -53,11 +53,14 @@
 
   --brand:            var(--godinov-navy-950);
   --brand-cobalt:     #004AC6;
+  --brand-cobalt-hover: #003EA8;
   --brand-teal:       #007B71;
   --accent:           var(--godinov-blue-600);
   --accent-hover:     var(--godinov-blue-700);
   --accent-subtle:    var(--godinov-blue-50);
   --info:             var(--godinov-cyan-600);
+  --surface-soft:     #F7F9FB;
+  --table-head:       #F8FAFC;
 
   --success:          var(--godinov-emerald-600);
   --success-solid:    #047857;
@@ -72,7 +75,7 @@
   --danger-hover:     var(--godinov-red-700);
   --danger-subtle:    var(--godinov-red-50);
 
-  --focus-ring:       var(--godinov-blue-600);
+  --focus-ring:       var(--brand-cobalt);
 }
 
 /* ─────────────── PEMETAAN KE UTILITY TAILWIND v4 ─────────────── */
@@ -90,11 +93,14 @@
   --color-fg-inverse:      var(--fg-inverse);
   --color-brand:           var(--brand);
   --color-brand-cobalt:    var(--brand-cobalt);
+  --color-brand-cobalt-hover: var(--brand-cobalt-hover);
   --color-brand-teal:      var(--brand-teal);
   --color-accent:          var(--accent);
   --color-accent-hover:    var(--accent-hover);
   --color-accent-subtle:   var(--accent-subtle);
   --color-info:            var(--info);
+  --color-surface-soft:    var(--surface-soft);
+  --color-table-head:      var(--table-head);
   --color-success:         var(--success);
   --color-success-solid:   var(--success-solid);
   --color-success-text:    var(--success-text);
@@ -147,6 +153,12 @@ body {
 
 .tnum, table, input[inputmode="numeric"], input[inputmode="decimal"] {
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+::selection {
+  background: var(--accent-subtle);
+  color: var(--brand-cobalt);
 }
 
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {

@@ -6,7 +6,6 @@ import { ScrollText, Clock, ChevronLeft, ChevronRight, Laptop } from "lucide-rea
 import { apiClient } from "@/lib/api/client";
 import { formatDate } from "@/lib/utils";
 import { ApiResponse, LandlordAuditLog } from "@/lib/types";
-import { Card } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,36 +50,35 @@ export default function AuditLogsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-fg">
+          <h1 className="text-2xl font-bold tracking-[-0.035em] text-fg">
             Audit Trail &amp; Log Superadmin
           </h1>
-          <p className="text-xs text-muted-fg mt-1">
+          <p className="text-xs text-fg-muted mt-1">
             Riwayat seluruh tindakan administratif untuk kepatuhan dan audit keamanan
           </p>
         </div>
       </div>
 
-      {/* Main Table Card */}
-      <Card>
-        <Table>
-          <THead>
-            <TR>
-              <TH>Tindakan</TH>
-              <TH>Target (Type &amp; ID)</TH>
-              <TH>Metadata</TH>
-              <TH>Waktu &amp; IP</TH>
-            </TR>
-          </THead>
-          <TBody>
+      {/* Main Table */}
+      <Table>
+        <THead>
+          <TR>
+            <TH>Tindakan</TH>
+            <TH>Target (Type &amp; ID)</TH>
+            <TH>Metadata</TH>
+            <TH>Waktu &amp; IP</TH>
+          </TR>
+        </THead>
+        <TBody>
             {isLoading ? (
               <TR>
-                <TD colSpan={4} className="py-8 text-center text-muted-fg">
+                <TD colSpan={4} className="py-8 text-center text-fg-muted">
                   <Skeleton className="h-6 w-1/2 mx-auto" />
                 </TD>
               </TR>
             ) : isError ? (
               <TR>
-                <TD colSpan={4} className="py-8 text-center text-danger-text">
+                <TD colSpan={4} className="py-8 text-center text-danger">
                   {(error as Error)?.message || "Gagal memuat log audit"}
                 </TD>
               </TR>
@@ -104,13 +102,13 @@ export default function AuditLogsPage() {
                   </TD>
                   <TD>
                     <div className="font-medium text-fg">{log.target_type}</div>
-                    <div className="text-[11px] font-mono text-muted-fg mt-0.5 truncate max-w-[200px]" title={log.target_id}>
+                    <div className="text-[11px] font-mono text-fg-muted mt-0.5 truncate max-w-[200px]" title={log.target_id}>
                       {log.target_id}
                     </div>
                   </TD>
                   <TD>
                     <div
-                      className="text-[11px] font-mono text-muted-fg max-w-sm truncate bg-muted/60 px-2 py-1 rounded"
+                      className="max-w-sm truncate rounded-lg bg-bg-muted/60 px-2 py-1 font-mono text-[11px] text-fg-muted"
                       title={JSON.stringify(log.metadata)}
                     >
                       {JSON.stringify(log.metadata || {})}
@@ -118,11 +116,11 @@ export default function AuditLogsPage() {
                   </TD>
                   <TD>
                     <div className="flex items-center gap-1.5 text-xs text-fg">
-                      <Clock className="w-3.5 h-3.5 text-muted-fg" />
+                      <Clock className="w-3.5 h-3.5 text-fg-muted" />
                       <span>{formatDate(log.created_at)}</span>
                     </div>
                     {log.ip_address && (
-                      <div className="flex items-center gap-1 text-[11px] font-mono text-muted-fg mt-1">
+                      <div className="flex items-center gap-1 text-[11px] font-mono text-fg-muted mt-1">
                         <Laptop className="w-3 h-3" />
                         <span>{log.ip_address}</span>
                       </div>
@@ -135,9 +133,9 @@ export default function AuditLogsPage() {
         </Table>
 
         {/* Pagination Footer */}
-        <div className="p-3 border-t border-border flex items-center justify-between text-xs text-muted-fg">
+        <div className="flex items-center justify-between rounded-2xl border border-border bg-surface p-3 text-xs text-fg-muted shadow-card">
           <div>
-            Total <span className="font-mono font-semibold text-fg">{total}</span> rekaman log
+            Total <span className="tnum font-mono font-semibold text-fg">{total}</span> rekaman log
           </div>
           <div className="flex items-center gap-2">
             <span className="font-mono text-[11px]">
@@ -161,7 +159,6 @@ export default function AuditLogsPage() {
             </Button>
           </div>
         </div>
-      </Card>
     </div>
   );
 }

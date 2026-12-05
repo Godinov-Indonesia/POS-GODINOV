@@ -1,5 +1,7 @@
 import { ApiErrorResponse } from "../types";
 
+let redirectingToLogin = false;
+
 export class ApiError extends Error {
   statusCode: number;
   code?: string;
@@ -30,6 +32,13 @@ export async function apiClient<T>(
   });
 
   if (!response.ok) {
+    // Hard replace membuang halaman terlindungi dan cache query dari sesi lama.
+    // Middleware tetap membersihkan cookie jika response API tidak sempat melakukannya.
+    if (response.status === 401 && typeof window !== "undefined" && !redirectingToLogin) {
+      redirectingToLogin = true;
+      window.location.replace("/login?expired=1");
+    }
+
     let errorMsg = `Request gagal dengan status ${response.status}`;
     let code: string | undefined;
     let details: Record<string, unknown> | undefined;
@@ -42,10 +51,6 @@ export async function apiClient<T>(
       details = errData.details;
     } catch {
       // Fallback text
-    }
-
-    if (response.status === 401 && typeof window !== "undefined") {
-      window.location.assign("/login?reason=expired");
     }
 
     throw new ApiError(errorMsg, response.status, code, details);

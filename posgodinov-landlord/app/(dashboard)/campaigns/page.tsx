@@ -16,7 +16,6 @@ import { toast } from "sonner";
 import { apiClient } from "@/lib/api/client";
 import { formatDate } from "@/lib/utils";
 import { ApiResponse, SaaSCampaign } from "@/lib/types";
-import { Card } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -197,10 +196,10 @@ export default function CampaignsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-fg">
+          <h1 className="text-2xl font-bold tracking-[-0.035em] text-fg">
             In-App Campaigns &amp; Promosi
           </h1>
-          <p className="text-xs text-muted-fg mt-1">
+          <p className="text-xs text-fg-muted mt-1">
             Manajemen banner iklan dan pop-up in-app untuk tenant merchant
           </p>
         </div>
@@ -211,9 +210,8 @@ export default function CampaignsPage() {
         </Button>
       </div>
 
-      {/* Main Table Card */}
-      <Card>
-        <Table>
+      {/* Main Table */}
+      <Table>
           <THead>
             <TR>
               <TH>Judul &amp; Format</TH>
@@ -226,13 +224,13 @@ export default function CampaignsPage() {
           <TBody>
             {isLoading ? (
               <TR>
-                <TD colSpan={5} className="py-8 text-center text-muted-fg">
+                <TD colSpan={5} className="py-8 text-center text-fg-muted">
                   <Skeleton className="h-6 w-1/2 mx-auto" />
                 </TD>
               </TR>
             ) : isError ? (
               <TR>
-                <TD colSpan={5} className="py-8 text-center text-danger-text">
+                <TD colSpan={5} className="py-8 text-center text-danger">
                   {(error as Error)?.message || "Gagal memuat kampanye"}
                 </TD>
               </TR>
@@ -263,7 +261,7 @@ export default function CampaignsPage() {
                       <div className="font-medium text-fg">{c.title}</div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <Badge tone="info">{c.format}</Badge>
-                        <span className="text-[11px] text-muted-fg">
+                        <span className="text-[11px] text-fg-muted">
                           &bull; {c.placement}
                         </span>
                       </div>
@@ -275,13 +273,13 @@ export default function CampaignsPage() {
                     </TD>
                     <TD>
                       <div className="flex items-center gap-3 text-xs">
-                        <span className="flex items-center gap-1 text-muted-fg" title="Tayangan (Impression)">
-                          <Eye className="w-3.5 h-3.5 text-muted-fg" /> {c.impression_count}
+                        <span className="flex items-center gap-1 text-fg-muted" title="Tayangan (Impression)">
+                          <Eye className="w-3.5 h-3.5 text-fg-muted" /> {c.impression_count}
                         </span>
-                        <span className="flex items-center gap-1 text-muted-fg" title="Klik">
-                          <MousePointerClick className="w-3.5 h-3.5 text-muted-fg" /> {c.click_count}
+                        <span className="flex items-center gap-1 text-fg-muted" title="Klik">
+                          <MousePointerClick className="w-3.5 h-3.5 text-fg-muted" /> {c.click_count}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono font-medium text-fg">
+                        <span className="px-1.5 py-0.5 rounded bg-bg-muted text-[10px] font-mono font-medium text-fg">
                           {ctr}% CTR
                         </span>
                       </div>
@@ -293,7 +291,7 @@ export default function CampaignsPage() {
                         ) : (
                           <Badge tone="neutral">Nonaktif</Badge>
                         )}
-                        <span className="text-[11px] text-muted-fg">
+                        <span className="text-[11px] text-fg-muted">
                           {formatDate(c.starts_at)}
                         </span>
                       </div>
@@ -326,7 +324,6 @@ export default function CampaignsPage() {
             )}
           </TBody>
         </Table>
-      </Card>
 
       {/* Create/Edit Campaign Modal */}
       {modalOpen && (
@@ -339,7 +336,7 @@ export default function CampaignsPage() {
               <button
                 type="button"
                 onClick={closeModal}
-                className="p-1 rounded-md text-muted-fg hover:text-fg hover:bg-muted transition-colors cursor-pointer"
+                className="p-1 rounded-md text-fg-muted hover:text-fg hover:bg-bg-muted transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -373,7 +370,7 @@ export default function CampaignsPage() {
                   <select
                     value={form.format}
                     onChange={(e) => set("format", e.target.value)}
-                    className="w-full h-9 px-3 bg-surface border border-border rounded-md text-xs text-fg focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-subtle"
+                    className="w-full h-10 px-3 bg-surface border border-border rounded-xl text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                   >
                     <option value="CAROUSEL_SLIDE">CAROUSEL_SLIDE</option>
                     <option value="HEADER_BANNER">HEADER_BANNER</option>
@@ -406,7 +403,7 @@ export default function CampaignsPage() {
                   <select
                     value={form.action_type}
                     onChange={(e) => set("action_type", e.target.value)}
-                    className="w-full h-9 px-3 bg-surface border border-border rounded-md text-xs text-fg focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-subtle"
+                    className="w-full h-10 px-3 bg-surface border border-border rounded-xl text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                   >
                     <option value="INFO_ONLY">INFO_ONLY</option>
                     <option value="INTERNAL_UPGRADE">INTERNAL_UPGRADE</option>
@@ -441,7 +438,7 @@ export default function CampaignsPage() {
                   <select
                     value={form.target_tier}
                     onChange={(e) => set("target_tier", e.target.value)}
-                    className="w-full h-9 px-3 bg-surface border border-border rounded-md text-xs text-fg focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-subtle"
+                    className="w-full h-10 px-3 bg-surface border border-border rounded-xl text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                   >
                     <option value="ALL">Semua Tier (ALL)</option>
                     <option value="FREE_ONLY">Hanya Tier Free (FREE_ONLY)</option>
@@ -490,7 +487,7 @@ export default function CampaignsPage() {
                     id="is_active"
                     checked={form.is_active}
                     onChange={(e) => set("is_active", e.target.checked)}
-                    className="rounded border-border text-accent focus:ring-accent"
+                    className="size-4 rounded border-border text-brand-cobalt focus:ring-brand-cobalt/20"
                   />
                   <label htmlFor="is_active" className="text-xs text-fg cursor-pointer select-none">
                     Aktifkan kampanye segera
@@ -527,12 +524,12 @@ export default function CampaignsPage() {
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-surface border border-border rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-elevated">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-full bg-danger-subtle text-danger-text">
+              <div className="p-2.5 rounded-full bg-danger-subtle text-danger">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-base font-bold text-fg">Hapus Kampanye?</h2>
-                <p className="text-xs text-muted-fg mt-0.5">
+                <p className="text-xs text-fg-muted mt-0.5">
                   Tindakan ini permanen dan tidak dapat dibatalkan.
                 </p>
               </div>

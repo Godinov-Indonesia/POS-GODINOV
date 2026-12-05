@@ -15,10 +15,12 @@ export async function GET(
   const token = cookieStore.get("landlord_access_token")?.value;
 
   if (!token) {
-    return NextResponse.json(
+    const response = NextResponse.json(
       { success: false, message: "Sesi tidak valid atau telah berakhir" },
       { status: 401 }
     );
+    response.cookies.delete("landlord_access_token");
+    return response;
   }
 
   const url = `${BACKEND_BASE_URL}/v1/landlord/backups/files/${id}/download`;
@@ -26,11 +28,16 @@ export async function GET(
     headers: {
       Authorization: `Bearer ${token}`,
     },
+    cache: "no-store",
   });
 
   if (!backendRes.ok) {
     const err = await backendRes.json().catch(() => ({ message: "Gagal mengunduh berkas" }));
-    return NextResponse.json(err, { status: backendRes.status });
+    const response = NextResponse.json(err, { status: backendRes.status });
+    if (backendRes.status === 401) {
+      response.cookies.delete("landlord_access_token");
+    }
+    return response;
   }
 
   const headers = new Headers();

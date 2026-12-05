@@ -19,7 +19,7 @@ export function Banner({
   tone?: "info" | "warning" | "danger" | "success";
 }) {
   const STYLES = {
-    info: "bg-accent-subtle text-accent border-accent/20",
+    info: "bg-[#EFF6FF] text-[#004AC6] border-[#BFDBFE]",
     warning: "bg-warning-subtle text-warning-text border-warning/30",
     danger: "bg-danger-subtle text-danger border-danger/30",
     success: "bg-success-subtle text-success-text border-success/30",
@@ -51,7 +51,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-surface p-12 text-center",
+        "flex flex-col items-center justify-center rounded-2xl border border-dashed border-border-strong bg-surface p-12 text-center",
         className
       )}
     >

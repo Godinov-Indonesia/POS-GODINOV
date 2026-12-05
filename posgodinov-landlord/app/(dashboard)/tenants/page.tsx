@@ -96,7 +96,7 @@ export default function TenantsDirectoryPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-fg">
+        <h1 className="text-2xl font-bold tracking-[-0.035em] text-fg">
           Tenant 360 Directory
         </h1>
         <p className="text-xs text-fg-muted mt-1">
@@ -105,7 +105,7 @@ export default function TenantsDirectoryPage() {
       </div>
 
       {/* Filter and Search Bar */}
-      <Card className="p-4 flex flex-col md:flex-row gap-3 items-center justify-between">
+      <Card className="flex flex-col items-stretch justify-between gap-3 p-4 md:flex-row md:items-center">
         <div className="relative w-full md:w-80">
           <Search className="size-4 text-fg-subtle absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
@@ -131,7 +131,7 @@ export default function TenantsDirectoryPage() {
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="h-9 rounded-lg border border-border bg-surface px-3 py-1 text-xs text-fg focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="h-10 rounded-xl border border-border bg-surface px-3 py-1 text-xs text-fg focus:border-brand-cobalt focus:outline-none focus:ring-2 focus:ring-brand-cobalt/10"
           >
             <option value="">Semua Status</option>
             <option value="ACTIVE">ACTIVE</option>
@@ -159,7 +159,7 @@ export default function TenantsDirectoryPage() {
             Array.from({ length: 5 }).map((_, idx) => (
               <TR key={idx}>
                 <TD colSpan={6}>
-                  <div className="h-5 bg-bg-muted animate-pulse rounded" />
+                  <div className="h-5 animate-pulse rounded-lg bg-bg-muted" />
                 </TD>
               </TR>
             ))
@@ -179,13 +179,13 @@ export default function TenantsDirectoryPage() {
           ) : (
             businesses.map((b) => (
               <TR key={b.id}>
-                <TD>
+                <TD className="whitespace-nowrap">
                   <div className="font-semibold text-fg">{b.name}</div>
                   <div className="font-mono text-[11px] text-fg-subtle">
                     {b.serial_business}
                   </div>
                 </TD>
-                <TD>
+                <TD className="whitespace-nowrap">
                   <div className="text-fg">{b.owner_name}</div>
                   <div className="text-[11px] text-fg-subtle">{b.email}</div>
                 </TD>
@@ -195,7 +195,7 @@ export default function TenantsDirectoryPage() {
                   </Badge>
                 </TD>
                 <TD>{getStatusBadge(b.subscription_status)}</TD>
-                <TD className="text-fg-muted font-mono text-[11px]">
+                <TD className="whitespace-nowrap font-mono text-[11px] text-fg-muted">
                   {formatDate(b.created_at)}
                 </TD>
                 <TD numeric>
@@ -213,9 +213,9 @@ export default function TenantsDirectoryPage() {
       </Table>
 
       {/* Pagination Footer */}
-      <div className="px-2 flex items-center justify-between text-xs text-fg-muted">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-xs text-fg-muted shadow-card sm:flex-row sm:items-center sm:justify-between">
         <div>
-          Total <span className="font-mono font-semibold text-fg">{total}</span> tenant terdaftar
+          Total <span className="tnum font-mono font-semibold text-fg">{total}</span> tenant terdaftar
         </div>
 
         <div className="flex items-center gap-2">

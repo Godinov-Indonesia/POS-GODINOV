@@ -11,10 +11,12 @@ export async function GET() {
   const token = cookieStore.get("landlord_access_token")?.value;
 
   if (!token) {
-    return NextResponse.json(
+    const response = NextResponse.json(
       { authenticated: false, message: "Sesi tidak ditemukan" },
       { status: 401 }
     );
+    response.cookies.delete("landlord_access_token");
+    return response;
   }
 
   try {
@@ -22,15 +24,21 @@ export async function GET() {
       headers: {
         Authorization: `Bearer ${token}`,
       },
+      cache: "no-store",
     });
 
     if (!resp.ok) {
-      // Token tidak valid atau kedaluwarsa -> bersihkan cookie
-      cookieStore.delete("landlord_access_token");
-      return NextResponse.json(
-        { authenticated: false, message: "Sesi telah berakhir" },
-        { status: 401 }
+      const response = NextResponse.json(
+        {
+          authenticated: false,
+          message: resp.status === 401 ? "Sesi telah berakhir" : "Gagal memverifikasi sesi ke server",
+        },
+        { status: resp.status }
       );
+      if (resp.status === 401) {
+        response.cookies.delete("landlord_access_token");
+      }
+      return response;
     }
 
     const data = await resp.json();

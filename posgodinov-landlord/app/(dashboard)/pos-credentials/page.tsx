@@ -234,7 +234,7 @@ export default function POSCredentialsPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-fg flex items-center gap-2">
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-[-0.035em] text-fg">
             <Smartphone className="size-6 text-accent" />
             Kredensial POS Mobile
           </h1>
@@ -286,7 +286,7 @@ export default function POSCredentialsPage() {
               placeholder="Cari berdasarkan kode, nama terminal, atau catatan..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-9 pl-9 pr-3 bg-surface border border-border rounded-lg text-xs text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+              className="h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-3 text-xs text-fg placeholder:text-fg-muted focus:border-brand-cobalt focus:outline-none focus:ring-2 focus:ring-brand-cobalt/10"
             />
           </div>
           <div className="flex items-center gap-2">
@@ -294,7 +294,7 @@ export default function POSCredentialsPage() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")}
-              className="h-9 px-3 bg-surface border border-border rounded-lg text-xs text-fg focus:outline-none focus:border-accent"
+              className="h-10 rounded-xl border border-border bg-surface px-3 text-xs text-fg focus:border-brand-cobalt focus:outline-none focus:ring-2 focus:ring-brand-cobalt/10"
             >
               <option value="ALL">Semua Status</option>
               <option value="ACTIVE">Hanya Aktif</option>
@@ -305,8 +305,7 @@ export default function POSCredentialsPage() {
       </Card>
 
       {/* Credentials Table */}
-      <Card>
-        <Table>
+      <Table>
           <THead>
             <TR>
               <TH>Kode Verifikasi</TH>
@@ -458,7 +457,6 @@ export default function POSCredentialsPage() {
             )}
           </TBody>
         </Table>
-      </Card>
 
       {/* Create / Edit Modal */}
       {modalOpen && (
@@ -472,7 +470,7 @@ export default function POSCredentialsPage() {
               <button
                 type="button"
                 onClick={closeModal}
-                className="p-1 rounded-md text-fg-muted hover:text-fg hover:bg-muted transition-colors cursor-pointer"
+                className="p-1 rounded-md text-fg-muted hover:text-fg hover:bg-bg-muted transition-colors cursor-pointer"
               >
                 <X className="size-4" />
               </button>
@@ -493,7 +491,7 @@ export default function POSCredentialsPage() {
                       setForm((prev) => ({ ...prev, code: e.target.value.toUpperCase() }))
                     }
                     placeholder="Contoh: POS-XXXX-XXXX-XXXX"
-                    className="flex-1 h-9 px-3 bg-surface border border-border rounded-md text-xs font-mono text-fg uppercase focus:outline-none focus:border-accent disabled:bg-bg-muted disabled:text-fg-muted"
+                    className="flex-1 h-10 px-3 bg-surface border border-border rounded-xl text-xs font-mono text-fg uppercase focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10 disabled:bg-bg-muted disabled:text-fg-muted"
                   />
                   {!editingId && (
                     <Button
@@ -535,7 +533,7 @@ export default function POSCredentialsPage() {
                   onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))}
                   rows={2}
                   placeholder="Keterangan tambahan untuk teknisi atau supervisor..."
-                  className="w-full p-2.5 bg-surface border border-border rounded-md text-xs text-fg focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none"
+                  className="w-full rounded-xl border border-border bg-surface p-2.5 text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10 resize-none"
                 />
               </div>
 
@@ -577,7 +575,7 @@ export default function POSCredentialsPage() {
                   type="datetime-local"
                   value={form.expires_at}
                   onChange={(e) => setForm((prev) => ({ ...prev, expires_at: e.target.value }))}
-                  className="w-full h-9 px-3 bg-surface border border-border rounded-md text-xs text-fg focus:outline-none focus:border-accent"
+                  className="w-full h-10 px-3 bg-surface border border-border rounded-xl text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                 />
                 <p className="text-[10px] text-fg-muted mt-0.5">Kosongkan jika kunci berlaku selamanya.</p>
               </div>
@@ -589,7 +587,7 @@ export default function POSCredentialsPage() {
                     type="checkbox"
                     checked={form.is_active}
                     onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
-                    className="size-4 rounded border-border text-accent focus:ring-accent"
+                    className="size-4 rounded border-border text-brand-cobalt focus:ring-brand-cobalt/20"
                   />
                   <span className="text-xs font-medium text-fg">Kredensial Aktif</span>
                 </label>

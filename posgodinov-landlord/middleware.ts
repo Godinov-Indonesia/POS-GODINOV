@@ -22,6 +22,18 @@ export function middleware(request: NextRequest) {
 
   // Jika sudah login tapi mengakses halaman /login
   if (isAuthPage) {
+    const sessionExpired =
+      request.nextUrl.searchParams.get("expired") === "1" ||
+      request.nextUrl.searchParams.get("reason") === "expired";
+
+    // Cookie dapat bertahan lebih lama daripada token. Jangan pantulkan sesi
+    // kedaluwarsa kembali ke dashboard hanya karena cookie masih ada.
+    if (sessionExpired) {
+      const response = NextResponse.next();
+      response.cookies.delete("landlord_access_token");
+      return response;
+    }
+
     if (token) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }

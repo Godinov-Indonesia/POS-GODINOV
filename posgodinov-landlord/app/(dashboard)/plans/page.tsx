@@ -197,7 +197,7 @@ export default function PlanMatrixPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-fg">
+          <h1 className="text-2xl font-bold tracking-[-0.035em] text-fg">
             SaaS Plan & Feature Matrix Editor
           </h1>
           <p className="text-xs text-fg-muted mt-1">
@@ -242,12 +242,12 @@ export default function PlanMatrixPage() {
           Belum ada paket langganan yang terdaftar.
         </Card>
       ) : (
-        <div className="w-full overflow-x-auto rounded-xl border border-border bg-surface shadow-card">
-          <table className="w-full text-left text-xs border-collapse">
+        <div className="w-full overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
+          <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="bg-bg-muted border-b border-border">
-                <th className="py-4 px-4 font-semibold text-fg-muted w-64 uppercase tracking-wider text-[11px]">
-                  Fitur & Kuota SaaS
+              <tr className="border-b border-border bg-table-head">
+                <th className="w-64 px-4 py-4 text-[10.5px] font-semibold uppercase tracking-[0.085em] text-fg-subtle">
+                  Fitur &amp; Kuota SaaS
                 </th>
                 {plans.map((plan) => (
                   <th
@@ -262,39 +262,35 @@ export default function PlanMatrixPage() {
                         <Badge tone="danger">Nonaktif</Badge>
                       )}
                     </div>
-                    <div className="flex items-center justify-center gap-1.5 mt-1">
-                      <span className="text-xs font-mono text-accent font-semibold">
+                    <div className="mt-1 flex items-center justify-center gap-1.5">
+                      <span className="tnum font-mono text-xs font-semibold text-brand-cobalt">
                         {formatIDR(plan.price_minor)}
                       </span>
-                      <span className="text-[10px] text-fg-subtle font-normal">
+                      <span className="text-[10px] font-normal text-fg-subtle">
                         / {plan.billing_cycle?.toLowerCase()}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditPlan(plan)}
-                        className="p-1 text-fg-subtle hover:text-accent hover:bg-bg-muted rounded transition-colors cursor-pointer"
-                        title="Ubah harga & informasi paket"
-                      >
-                        <Pencil className="size-3" />
-                      </button>
                     </div>
-                    <div className="flex items-center justify-center gap-1.5 mt-2.5">
+                    <div className="mt-3 flex items-center justify-center gap-1.5">
                       <Button
                         variant="neutral"
                         size="sm"
                         onClick={() => handleOpenEditPlan(plan)}
+                        title="Edit harga & informasi paket"
+                        className="gap-1 whitespace-nowrap px-2.5 text-[11px]"
                       >
                         <Pencil className="size-3" />
-                        <span>Edit Harga</span>
+                        <span>Edit</span>
                       </Button>
                       <Button
                         variant="primary"
                         size="sm"
                         onClick={() => handleSavePlan(plan.id)}
                         disabled={updateMutation.isPending}
+                        title="Simpan perubahan fitur paket"
+                        className="gap-1 whitespace-nowrap px-2.5 text-[11px]"
                       >
                         <Save className="size-3" />
-                        <span>Simpan Fitur</span>
+                        <span>Simpan</span>
                       </Button>
                     </div>
                   </th>
@@ -308,7 +304,7 @@ export default function PlanMatrixPage() {
                 return (
                   <tr
                     key={key}
-                    className="hover:bg-bg-muted/50 transition-colors"
+                    className="transition-colors hover:bg-[#F8FAFC]"
                   >
                     <td className="py-3 px-4">
                       <div className="font-mono font-medium text-fg">
@@ -351,7 +347,7 @@ export default function PlanMatrixPage() {
                               onClick={() =>
                                 handleToggle(plan.id, key, val.is_enabled)
                               }
-                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                              className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                 val.is_enabled
                                   ? "bg-success-subtle text-success-text border-success-text/30 hover:bg-success/20"
                                   : "bg-bg-muted text-fg-subtle border-border hover:bg-bg-muted/80"
@@ -477,7 +473,7 @@ export default function PlanMatrixPage() {
                       billing_cycle: e.target.value,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-fg text-xs focus:outline-none focus:border-accent"
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
                 >
                   <option value="MONTHLY">Bulanan (MONTHLY)</option>
                   <option value="YEARLY">Tahunan (YEARLY)</option>
@@ -498,7 +494,7 @@ export default function PlanMatrixPage() {
                       description: e.target.value,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-fg text-xs focus:outline-none focus:border-accent resize-none"
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-fg focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10 resize-none"
                   placeholder="Keterangan tier paket..."
                 />
               </div>
@@ -515,7 +511,7 @@ export default function PlanMatrixPage() {
                           is_public: e.target.checked,
                         })
                       }
-                      className="rounded border-border text-accent focus:ring-0 cursor-pointer"
+                      className="size-4 cursor-pointer rounded border-border text-brand-cobalt focus:ring-brand-cobalt/20"
                     />
                     <span className="text-fg text-xs">Publik</span>
                   </label>
@@ -529,7 +525,7 @@ export default function PlanMatrixPage() {
                           is_active: e.target.checked,
                         })
                       }
-                      className="rounded border-border text-accent focus:ring-0 cursor-pointer"
+                      className="size-4 cursor-pointer rounded border-border text-brand-cobalt focus:ring-brand-cobalt/20"
                     />
                     <span className="text-fg text-xs">Aktif</span>
                   </label>

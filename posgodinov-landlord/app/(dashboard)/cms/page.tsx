@@ -114,10 +114,10 @@ export default function LandingCMSPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-fg">
+          <h1 className="text-2xl font-bold tracking-[-0.035em] text-fg">
             Landing Page CMS &amp; On-Demand Revalidation
           </h1>
-          <p className="text-xs text-muted-fg mt-1">
+          <p className="text-xs text-fg-muted mt-1">
             Kelola konten promosi publik, FAQ, banner hero, dan pemicu invalidasi cache ISR landing page
           </p>
         </div>
@@ -184,7 +184,7 @@ export default function LandingCMSPage() {
                 value={heroSubtitle}
                 onChange={(e) => setHeroSubtitle(e.target.value)}
                 rows={3}
-                className="w-full px-3 py-2 bg-surface border border-border rounded-md text-xs text-fg focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent-subtle resize-none"
+                className="w-full resize-none rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-fg focus:border-brand-cobalt focus:outline-none focus:ring-2 focus:ring-brand-cobalt/10"
               />
             </div>
           </CardContent>
@@ -203,7 +203,7 @@ export default function LandingCMSPage() {
                   type="checkbox"
                   checked={announcementActive}
                   onChange={(e) => setAnnouncementActive(e.target.checked)}
-                  className="rounded border-border text-accent focus:ring-accent"
+                  className="size-4 rounded border-border text-brand-cobalt focus:ring-brand-cobalt/20"
                 />
                 <span>Tampilkan Pengumuman</span>
               </label>
@@ -274,7 +274,7 @@ export default function LandingCMSPage() {
                   onChange={(e) => setApkPosUrl(e.target.value)}
                   placeholder="https://cdn.example.com/pos-godinov-kasir.apk"
                 />
-                <p className="text-[11px] text-muted-fg mt-1">
+                <p className="text-[11px] text-fg-muted mt-1">
                   App kasir frontline untuk kasir counter
                 </p>
               </div>
@@ -287,7 +287,7 @@ export default function LandingCMSPage() {
                   onChange={(e) => setApkSoUrl(e.target.value)}
                   placeholder="https://cdn.example.com/pos-godinov-so.apk"
                 />
-                <p className="text-[11px] text-muted-fg mt-1">
+                <p className="text-[11px] text-fg-muted mt-1">
                   App sales order untuk tim sales lapangan
                 </p>
               </div>
