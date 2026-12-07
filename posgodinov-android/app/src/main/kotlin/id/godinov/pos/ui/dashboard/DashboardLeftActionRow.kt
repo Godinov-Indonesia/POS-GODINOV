@@ -2,8 +2,10 @@ package id.godinov.pos.ui.dashboard
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -58,72 +61,92 @@ internal fun DashboardLeftActionRow(
         }
     }
 
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        QuickActionButton(
-            title = "Pending",
-            icon = PosIcons.PauseCircle,
-            iconBg = colorScheme.primary.copy(alpha = 0.1f),
-            iconTint = colorScheme.primary,
-            badgeCount = heldOrdersCount,
-            onClick = runAction(onOpenMenuPending),
-            modifier = Modifier.weight(1f),
-        )
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isCompactPhone = maxWidth < 600.dp
+        val rowModifier =
+            if (isCompactPhone) {
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxWidth()
+            }
 
-        QuickActionButton(
-            title = "Void",
-            icon = PosIcons.Block,
-            iconBg = colorScheme.errorContainer.copy(alpha = 0.35f),
-            iconTint = colorScheme.error,
-            badgeCount = 0,
-            onClick = runAction(onVoid),
-            modifier = Modifier.weight(1f),
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = rowModifier,
+        ) {
+            val itemMod: (Int) -> Modifier = { widthDp ->
+                if (isCompactPhone) Modifier.width(widthDp.dp) else Modifier.weight(1f)
+            }
 
-        QuickActionButton(
-            title = "Waste",
-            icon = PosIcons.DeleteOutline,
-            iconBg = colorScheme.secondaryContainer.copy(alpha = 0.4f),
-            iconTint = colorScheme.secondary,
-            badgeCount = 0,
-            onClick = runAction(onWaste),
-            modifier = Modifier.weight(1f),
-        )
+            QuickActionButton(
+                title = "Pending",
+                icon = PosIcons.PauseCircle,
+                iconBg = colorScheme.primary.copy(alpha = 0.1f),
+                iconTint = colorScheme.primary,
+                badgeCount = heldOrdersCount,
+                onClick = runAction(onOpenMenuPending),
+                compact = isCompactPhone,
+                modifier = itemMod(76),
+            )
 
-        QuickActionButton(
-            title = "Riwayat",
-            icon = PosIcons.ReceiptLong,
-            iconBg = colorScheme.tertiaryContainer.copy(alpha = 0.25f),
-            iconTint = colorScheme.tertiary,
-            badgeCount = 0,
-            onClick = runAction(onOpenHistory),
-            modifier = Modifier.weight(1f),
-        )
+            QuickActionButton(
+                title = "Void",
+                icon = PosIcons.Block,
+                iconBg = colorScheme.errorContainer.copy(alpha = 0.35f),
+                iconTint = colorScheme.error,
+                badgeCount = 0,
+                onClick = runAction(onVoid),
+                compact = isCompactPhone,
+                modifier = itemMod(70),
+            )
 
-        QuickActionButton(
-            title = "Tutup Shift",
-            icon = PosIcons.ManageAccounts,
-            iconBg = colorScheme.surfaceContainerHigh,
-            iconTint = colorScheme.onSurfaceVariant,
-            badgeCount = 0,
-            onClick = runAction(onCloseShift),
-            modifier = Modifier.weight(1f),
-        )
+            QuickActionButton(
+                title = "Waste",
+                icon = PosIcons.DeleteOutline,
+                iconBg = colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                iconTint = colorScheme.secondary,
+                badgeCount = 0,
+                onClick = runAction(onWaste),
+                compact = isCompactPhone,
+                modifier = itemMod(72),
+            )
 
-        QuickActionButton(
-            title = "Lainnya",
-            icon = PosIcons.MoreHoriz,
-            iconBg = if (isMoreMenuOpen) colorScheme.primary.copy(alpha = 0.16f) else colorScheme.primaryContainer.copy(alpha = 0.2f),
-            iconTint = colorScheme.primary,
-            badgeCount = menuQrOrdersCount,
-            badgeColor = colorScheme.error,
-            badgeTextColor = colorScheme.onError,
-            highlighted = isMoreMenuOpen,
-            onClick = runAction(onToggleMoreMenu),
-            modifier = Modifier.weight(1f),
-        )
+            QuickActionButton(
+                title = "Riwayat",
+                icon = PosIcons.ReceiptLong,
+                iconBg = colorScheme.tertiaryContainer.copy(alpha = 0.25f),
+                iconTint = colorScheme.tertiary,
+                badgeCount = 0,
+                onClick = runAction(onOpenHistory),
+                compact = isCompactPhone,
+                modifier = itemMod(76),
+            )
+
+            QuickActionButton(
+                title = "Tutup Shift",
+                icon = PosIcons.ManageAccounts,
+                iconBg = colorScheme.surfaceContainerHigh,
+                iconTint = colorScheme.onSurfaceVariant,
+                badgeCount = 0,
+                onClick = runAction(onCloseShift),
+                compact = isCompactPhone,
+                modifier = itemMod(92),
+            )
+
+            QuickActionButton(
+                title = "Lainnya",
+                icon = PosIcons.MoreHoriz,
+                iconBg = if (isMoreMenuOpen) colorScheme.primary.copy(alpha = 0.16f) else colorScheme.primaryContainer.copy(alpha = 0.2f),
+                iconTint = colorScheme.primary,
+                badgeCount = menuQrOrdersCount,
+                badgeColor = colorScheme.error,
+                badgeTextColor = colorScheme.onError,
+                highlighted = isMoreMenuOpen,
+                onClick = runAction(onToggleMoreMenu),
+                compact = isCompactPhone,
+                modifier = itemMod(76),
+            )
+        }
     }
 }
 
@@ -240,6 +263,7 @@ private fun QuickActionButton(
     badgeColor: Color = MaterialTheme.colorScheme.primary,
     badgeTextColor: Color = MaterialTheme.colorScheme.onPrimary,
     highlighted: Boolean = false,
+    compact: Boolean = false,
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
@@ -249,7 +273,7 @@ private fun QuickActionButton(
         color = if (highlighted) colorScheme.primaryContainer.copy(alpha = 0.14f) else colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, if (highlighted) colorScheme.primary else colorScheme.surfaceContainerHigh.copy(alpha = 0.8f)),
         shadowElevation = 2.dp,
-        modifier = modifier.height(76.dp),
+        modifier = modifier.height(if (compact) 64.dp else 76.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -261,7 +285,7 @@ private fun QuickActionButton(
                     contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
-                            .size(36.dp)
+                            .size(if (compact) 30.dp else 36.dp)
                             .clip(MaterialTheme.shapes.medium)
                             .background(iconBg),
                 ) {
@@ -269,15 +293,15 @@ private fun QuickActionButton(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(if (compact) 18.dp else 22.dp),
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(if (compact) 3.dp else 4.dp))
 
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = if (compact) 11.sp else 13.sp),
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

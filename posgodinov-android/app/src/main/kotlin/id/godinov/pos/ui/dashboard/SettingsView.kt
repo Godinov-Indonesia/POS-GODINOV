@@ -236,21 +236,30 @@ fun SettingsScreen(
 private fun SettingsTopBar(onBack: () -> Unit, onRefresh: () -> Unit) {
     val colorScheme = MaterialTheme.colorScheme
     Surface(color = colorScheme.surfaceContainerLowest, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
-        ) {
-            Surface(onClick = onBack, shape = RoundedCornerShape(50), color = colorScheme.surfaceContainerLow, modifier = Modifier.height(48.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 14.dp)) {
-                    Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Dashboard", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
-                    Text("Kembali ke Dashboard", style = MaterialTheme.typography.labelLarge, color = colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactPhone = maxWidth < 600.dp
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().height(if (isCompactPhone) 58.dp else 64.dp).padding(horizontal = if (isCompactPhone) 12.dp else 16.dp),
+            ) {
+                Surface(onClick = onBack, shape = RoundedCornerShape(50), color = colorScheme.surfaceContainerLow, modifier = Modifier.height(if (isCompactPhone) 42.dp else 48.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 14.dp)) {
+                        Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Dashboard", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                        Text(
+                            if (isCompactPhone) "Pengaturan" else "Kembali ke Dashboard",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-            }
-            Surface(onClick = onRefresh, shape = RoundedCornerShape(12.dp), color = colorScheme.surfaceContainerLow, shadowElevation = 1.dp, modifier = Modifier.height(44.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 12.dp)) {
-                    Icon(PosIcons.Refresh, contentDescription = null, tint = colorScheme.onSurface, modifier = Modifier.size(18.dp))
-                    Text("Segarkan", style = MaterialTheme.typography.labelLarge, color = colorScheme.onSurface)
+                Surface(onClick = onRefresh, shape = RoundedCornerShape(12.dp), color = colorScheme.surfaceContainerLow, shadowElevation = 1.dp, modifier = Modifier.height(if (isCompactPhone) 42.dp else 44.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Icon(PosIcons.Refresh, contentDescription = null, tint = colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                        Text("Segarkan", style = MaterialTheme.typography.labelLarge, color = colorScheme.onSurface)
+                    }
                 }
             }
         }

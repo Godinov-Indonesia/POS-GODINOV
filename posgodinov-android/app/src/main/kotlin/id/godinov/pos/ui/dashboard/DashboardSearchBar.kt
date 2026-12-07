@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import id.godinov.pos.data.local.ProductEntity
@@ -61,11 +63,14 @@ internal fun DashboardSearchBar(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    Box(modifier = modifier.fillMaxWidth().zIndex(10f)) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth().zIndex(10f)) {
+        val isCompactPhone = maxWidth < 600.dp
+        val barHeight = if (isCompactPhone) 48.dp else 60.dp
+
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isCompactPhone) 8.dp else 12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 // Button Katalog on the LEFT of the search column
@@ -79,21 +84,24 @@ internal fun DashboardSearchBar(
                     color = colorScheme.primary,
                     contentColor = colorScheme.onPrimary,
                     shadowElevation = 2.dp,
-                    modifier = Modifier.height(60.dp),
+                    modifier = Modifier.height(barHeight),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(horizontal = 22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompactPhone) 6.dp else 8.dp),
+                        modifier = Modifier.padding(horizontal = if (isCompactPhone) 14.dp else 22.dp),
                     ) {
                         Icon(
                             imageVector = PosIcons.MenuBook,
                             contentDescription = null,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(if (isCompactPhone) 20.dp else 24.dp),
                         )
                         Text(
                             text = "Katalog",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style =
+                                (if (isCompactPhone) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium)
+                                    .copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
                         )
                     }
                 }
@@ -104,27 +112,29 @@ internal fun DashboardSearchBar(
                     color = colorScheme.surfaceContainerLowest,
                     border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.outlineVariant),
                     shadowElevation = 1.dp,
-                    modifier = Modifier.weight(1f).height(60.dp),
+                    modifier = Modifier.weight(1f).height(barHeight),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = if (isCompactPhone) 12.dp else 14.dp),
                     ) {
                         Icon(
                             imageVector = PosIcons.Search,
                             contentDescription = "Pencarian",
                             tint = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(if (isCompactPhone) 18.dp else 20.dp),
                         )
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(if (isCompactPhone) 8.dp else 10.dp))
 
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) {
                                 Text(
-                                    text = "Cari nama produk atau ketik barcode...",
+                                    text = if (isCompactPhone) "Cari produk / barcode..." else "Cari nama produk atau ketik barcode...",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colorScheme.outline,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             BasicTextField(

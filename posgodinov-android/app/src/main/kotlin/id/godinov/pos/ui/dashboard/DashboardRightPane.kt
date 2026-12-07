@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.godinov.pos.data.promo.AppliedPromoSummary
@@ -58,14 +59,44 @@ internal fun DashboardRightPane(
     onSelectReturnReason: (String) -> Unit = {},
     onConfirmWasteMode: () -> Unit = {},
     onConfirmReturnMode: () -> Unit = {},
+    isCompact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val dismissIme = {
+    val dismissIme: () -> Unit = {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
+    }
+
+    if (isCompact) {
+        CompactPhoneCheckoutDock(
+            itemCount = itemCount,
+            grandTotalRupiah = grandTotalRupiah,
+            discountRupiah = discountRupiah,
+            taxRupiah = taxRupiah,
+            attachedMember = attachedMember,
+            memberInputQuery = memberInputQuery,
+            onMemberQueryChange = onMemberQueryChange,
+            onSubmitMember = onSubmitMember,
+            onRemoveMember = onRemoveMember,
+            onCheckout = onCheckout,
+            appliedPromoCode = appliedPromoCode,
+            onClearPromoCode = onClearPromoCode,
+            registerMode = registerMode,
+            wasteReasonCode = wasteReasonCode,
+            onSelectWasteReason = onSelectWasteReason,
+            returnRefundMethod = returnRefundMethod,
+            returnReasonCode = returnReasonCode,
+            onSelectReturnMethod = onSelectReturnMethod,
+            onSelectReturnReason = onSelectReturnReason,
+            onConfirmWasteMode = onConfirmWasteMode,
+            onConfirmReturnMode = onConfirmReturnMode,
+            dismissIme = dismissIme,
+            modifier = modifier,
+        )
+        return
     }
 
     Surface(
@@ -471,6 +502,311 @@ internal fun DashboardRightPane(
                             letterSpacing = 2.sp,
                         ),
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactPhoneCheckoutDock(
+    itemCount: Int,
+    grandTotalRupiah: Long,
+    discountRupiah: Long,
+    taxRupiah: Long,
+    attachedMember: AttachedMember?,
+    memberInputQuery: String,
+    onMemberQueryChange: (String) -> Unit,
+    onSubmitMember: (String) -> Unit,
+    onRemoveMember: () -> Unit,
+    onCheckout: () -> Unit,
+    appliedPromoCode: String?,
+    onClearPromoCode: () -> Unit,
+    registerMode: RegisterMode,
+    wasteReasonCode: String,
+    onSelectWasteReason: (String) -> Unit,
+    returnRefundMethod: String,
+    returnReasonCode: String,
+    onSelectReturnMethod: (String) -> Unit,
+    onSelectReturnReason: (String) -> Unit,
+    onConfirmWasteMode: () -> Unit,
+    onConfirmReturnMode: () -> Unit,
+    dismissIme: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = colorScheme.surfaceContainerLowest,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.surfaceContainerHigh),
+        shadowElevation = 3.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (registerMode == RegisterMode.WASTE) {
+                ReasonChipsGrid(
+                    options = listOf("DAMAGED" to "Rusak", "EXPIRED" to "Kedaluwarsa", "SPILL" to "Tumpah", "OTHER" to "Lainnya"),
+                    selectedCode = wasteReasonCode,
+                    onSelect = onSelectWasteReason,
+                )
+                Surface(
+                    onClick = {
+                        dismissIme()
+                        onConfirmWasteMode()
+                    },
+                    shape = MaterialTheme.shapes.large,
+                    color = colorScheme.secondary,
+                    contentColor = colorScheme.onSecondary,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "SELESAIKAN WASTE (Rp 0)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                return@Column
+            }
+
+            if (registerMode == RegisterMode.RETURN) {
+                ReasonChipsGrid(
+                    options = listOf("DEFECTIVE" to "Rusak", "WRONG_ITEM" to "Salah Menu", "CUSTOMER_DISSATISFIED" to "Keluhan", "OTHER" to "Lainnya"),
+                    selectedCode = returnReasonCode,
+                    onSelect = onSelectReturnReason,
+                )
+                ReasonChipsGrid(
+                    options = listOf("CASH" to "Tunai", "QRIS_REVERSAL" to "QRIS", "CARD_REVERSAL" to "Kartu", "EXCHANGE" to "Tukar"),
+                    selectedCode = returnRefundMethod,
+                    onSelect = onSelectReturnMethod,
+                )
+                Surface(
+                    onClick = {
+                        dismissIme()
+                        onConfirmReturnMode()
+                    },
+                    shape = MaterialTheme.shapes.large,
+                    color = colorScheme.error,
+                    contentColor = colorScheme.onError,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "SELESAI & CETAK STRUK RETUR",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                return@Column
+            }
+
+            // Slim Member Row
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = colorScheme.surfaceContainerLow,
+                border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (attachedMember != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = PosIcons.Person,
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "${attachedMember.name} • ${attachedMember.tier}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Surface(
+                            onClick = {
+                                dismissIme()
+                                onRemoveMember()
+                            },
+                            shape = MaterialTheme.shapes.small,
+                            color = colorScheme.errorContainer,
+                            contentColor = colorScheme.onErrorContainer,
+                        ) {
+                            Text(
+                                text = "Hapus",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = PosIcons.Person,
+                            contentDescription = null,
+                            tint = colorScheme.outline,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (memberInputQuery.isEmpty()) {
+                                Text(
+                                    text = "Input No. HP / ID Member...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.outline,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = memberInputQuery,
+                                onValueChange = onMemberQueryChange,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(color = colorScheme.onSurface),
+                                cursorBrush = SolidColor(colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        dismissIme()
+                                        onSubmitMember(memberInputQuery)
+                                    },
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (memberInputQuery.isNotEmpty()) {
+                            Surface(
+                                onClick = {
+                                    dismissIme()
+                                    onSubmitMember(memberInputQuery)
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                color = colorScheme.primary,
+                                contentColor = colorScheme.onPrimary,
+                            ) {
+                                Text(
+                                    text = "Cari",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (itemCount > 0 && appliedPromoCode != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                ) {
+                    Icon(
+                        imageVector = PosIcons.Percent,
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "Voucher: $appliedPromoCode",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        onClick = {
+                            dismissIme()
+                            onClearPromoCode()
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        color = colorScheme.errorContainer,
+                        contentColor = colorScheme.onErrorContainer,
+                    ) {
+                        Text(
+                            text = "Hapus",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+
+            // Compact Total + CASHOUT Row
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    val metaParts = buildList {
+                        add("$itemCount item")
+                        if (discountRupiah > 0L) add("Diskon -Rp ${formatRupiah(discountRupiah)}")
+                        if (taxRupiah > 0L) add("Pajak Rp ${formatRupiah(taxRupiah)}")
+                    }
+                    Text(
+                        text = metaParts.joinToString(" • "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val displayText =
+                        if (grandTotalRupiah < 0L) "-Rp ${formatRupiah(-grandTotalRupiah)}"
+                        else "Rp ${formatRupiah(grandTotalRupiah)}"
+                    Text(
+                        text = displayText,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            fontSize = 22.sp,
+                            letterSpacing = (-0.5).sp,
+                        ),
+                        color = colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Surface(
+                    onClick = {
+                        dismissIme()
+                        onCheckout()
+                    },
+                    shape = MaterialTheme.shapes.large,
+                    color = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary,
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.height(50.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 22.dp),
+                    ) {
+                        Text(
+                            text = "CASHOUT",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

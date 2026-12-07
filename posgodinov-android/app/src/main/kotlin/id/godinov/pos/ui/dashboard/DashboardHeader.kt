@@ -5,12 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.godinov.pos.R
@@ -68,12 +71,100 @@ internal fun DashboardHeader(
     Surface(
         color = colorScheme.surfaceContainerLowest,
         shadowElevation = 1.dp,
-        modifier = modifier.fillMaxWidth().height(64.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactPhone = maxWidth < 600.dp
+            if (isCompactPhone) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 14.dp),
+                ) {
+                    val dotColor = if (isOnline) extendedColors.onlineDot else extendedColors.offlineDot
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier =
+                            Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(dotColor.copy(alpha = 0.2f))
+                                .semantics {
+                                    contentDescription = if (isOnline) "Online" else "Offline"
+                                },
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = businessName.ifBlank { "Nama Bisnis" },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = outletName.ifBlank { "Nama Outlet" },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        modifier = Modifier.widthIn(max = 116.dp),
+                    ) {
+                        Text(
+                            text = activeShift?.staffName?.ifBlank { "Kasir Aktif" } ?: "Kasir Aktif",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = activeShift?.staffRole?.ifBlank { "Cashier" } ?: "Cashier",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier =
+                            Modifier
+                                .size(36.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(colorScheme.surfaceContainerLow)
+                                .border(1.dp, colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium),
+                    ) {
+                        Icon(
+                            imageVector = PosIcons.Settings,
+                            contentDescription = "Pengaturan Terminal",
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -188,6 +279,8 @@ internal fun DashboardHeader(
                         color = colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
             }
         }
     }

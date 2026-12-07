@@ -356,7 +356,7 @@ fun DashboardScreen(
                                     onToggleMoreMenu = { isMoreMenuOpen = !isMoreMenuOpen },
                                 )
                             }
-                            val renderRightPane: @Composable (Modifier) -> Unit = { paneMod ->
+                            val renderRightPane: @Composable (Modifier, Boolean) -> Unit = { paneMod, compact ->
                                 DashboardRightPane(
                                     itemCount = uiState.displayItemCount,
                                     grandTotalRupiah = uiState.displayTotalRupiah,
@@ -381,6 +381,7 @@ fun DashboardScreen(
                                     onSelectReturnReason = onSelectReturnReason,
                                     onConfirmWasteMode = onConfirmWasteMode,
                                     onConfirmReturnMode = onConfirmReturnMode,
+                                    isCompact = compact,
                                     modifier = paneMod,
                                 )
                             }
@@ -398,7 +399,7 @@ fun DashboardScreen(
                                         renderCart(Modifier.weight(1f).fillMaxWidth())
                                         renderActions()
                                     }
-                                    renderRightPane(Modifier.weight(1.0f).fillMaxHeight())
+                                    renderRightPane(Modifier.weight(1.0f).fillMaxHeight(), false)
                                 }
                             } else {
                                 Column(
@@ -408,7 +409,7 @@ fun DashboardScreen(
                                     renderSearch()
                                     renderCart(Modifier.weight(1f).fillMaxWidth())
                                     renderActions()
-                                    renderRightPane(Modifier)
+                                    renderRightPane(Modifier.fillMaxWidth(), true)
                                 }
                             }
                         }

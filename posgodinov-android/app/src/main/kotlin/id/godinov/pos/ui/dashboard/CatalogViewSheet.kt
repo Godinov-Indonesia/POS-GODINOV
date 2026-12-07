@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -61,58 +62,65 @@ internal fun CatalogViewSheet(
         color = colorScheme.surface,
         modifier = Modifier.fillMaxSize(),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header bar
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(colorScheme.surfaceContainerLowest)
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-            ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isCompactPhone = maxWidth < 600.dp
+            val hPad = if (isCompactPhone) 14.dp else 24.dp
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Header bar
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(colorScheme.surfaceContainerLowest)
+                            .padding(horizontal = hPad, vertical = if (isCompactPhone) 12.dp else 16.dp),
                 ) {
-                    Icon(
-                        imageVector = PosIcons.MenuBook,
-                        contentDescription = null,
-                        tint = colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Text(
-                        text = "Katalog Produk & Kategori",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = colorScheme.onSurface,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = PosIcons.MenuBook,
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(if (isCompactPhone) 20.dp else 24.dp),
+                        )
+                        Text(
+                            text = if (isCompactPhone) "Katalog Produk" else "Katalog Produk & Kategori",
+                            style = (if (isCompactPhone) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Bold),
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = PosIcons.Close,
+                            contentDescription = "Tutup katalog",
+                            tint = colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(36.dp),
+                HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+
+                // Category Chips Row (Horizontal Scroll)
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(colorScheme.surfaceContainerLowest)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = hPad, vertical = if (isCompactPhone) 10.dp else 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = PosIcons.Close,
-                        contentDescription = "Tutup katalog",
-                        tint = colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
-
-            // Category Chips Row (Horizontal Scroll)
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(colorScheme.surfaceContainerLowest)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
                 CategoryFilterChip(
                     label = "Semua Kategori",
                     isSelected = selectedCategoryId == null,
@@ -185,10 +193,10 @@ internal fun CatalogViewSheet(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 180.dp),
-                        contentPadding = PaddingValues(20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        columns = if (isCompactPhone) GridCells.Fixed(2) else GridCells.Adaptive(minSize = 180.dp),
+                        contentPadding = PaddingValues(if (isCompactPhone) 12.dp else 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompactPhone) 10.dp else 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactPhone) 10.dp else 14.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(products, key = { it.id }) { product ->
@@ -203,6 +211,7 @@ internal fun CatalogViewSheet(
                     }
                 }
             }
+        }
         }
     }
 }

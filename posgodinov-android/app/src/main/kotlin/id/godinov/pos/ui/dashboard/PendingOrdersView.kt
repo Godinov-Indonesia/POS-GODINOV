@@ -122,27 +122,55 @@ fun PendingOrdersScreen(
 private fun PendingTopBar(heldCount: Int, maxCount: Int, ttlMinutes: Int, onBack: () -> Unit) {
     val colorScheme = MaterialTheme.colorScheme
     Surface(color = colorScheme.surfaceContainerLowest, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(onClick = onBack, shape = RoundedCornerShape(50), color = colorScheme.surfaceContainer, shadowElevation = 1.dp, modifier = Modifier.height(48.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Kasir", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
-                        Text("Kembali ke Kasir", style = MaterialTheme.typography.titleSmall, color = colorScheme.onSurface)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactPhone = maxWidth < 600.dp
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (isCompactPhone) 12.dp else 16.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompactPhone) 10.dp else 12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (isCompactPhone) {
+                        Surface(
+                            onClick = onBack,
+                            shape = RoundedCornerShape(50),
+                            color = colorScheme.surfaceContainer,
+                            shadowElevation = 1.dp,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Kasir", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    } else {
+                        Surface(onClick = onBack, shape = RoundedCornerShape(50), color = colorScheme.surfaceContainer, shadowElevation = 1.dp, modifier = Modifier.height(48.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+                                Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Kasir", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                                Text("Kembali ke Kasir", style = MaterialTheme.typography.titleSmall, color = colorScheme.onSurface)
+                            }
+                        }
                     }
+                    Text(
+                        text = "Pesanan Pending",
+                        style = (if (isCompactPhone) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Bold),
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text("Pesanan Pending", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colorScheme.onSurface)
-            }
-            Surface(shape = MaterialTheme.shapes.medium, color = colorScheme.secondaryContainer) {
-                Text(
-                    text = "$heldCount/$maxCount Slot • Batas $ttlMinutes mnt",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                Surface(shape = MaterialTheme.shapes.medium, color = colorScheme.secondaryContainer) {
+                    Text(
+                        text = if (isCompactPhone) "$heldCount/$maxCount Slot" else "$heldCount/$maxCount Slot • Batas $ttlMinutes mnt",
+                        style = (if (isCompactPhone) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge).copy(fontWeight = FontWeight.Bold),
+                        color = colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = if (isCompactPhone) 8.dp else 12.dp, vertical = if (isCompactPhone) 6.dp else 8.dp),
+                    )
+                }
             }
         }
     }

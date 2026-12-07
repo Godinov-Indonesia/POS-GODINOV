@@ -195,63 +195,100 @@ private fun HistoryHeaderAndSearchBar(
     }
 
     Surface(color = colorScheme.surfaceContainerLowest, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
-                    Surface(onClick = onBack, shape = RoundedCornerShape(50), color = colorScheme.surfaceContainer, shadowElevation = 1.dp, modifier = Modifier.height(48.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
-                            Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Kasir", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
-                            Text("Kembali ke Kasir", style = MaterialTheme.typography.titleSmall, color = colorScheme.onSurface, maxLines = 1)
-                        }
-                    }
-                    Text("Riwayat Transaksi", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (shiftLabel.isNotBlank()) {
-                    Surface(shape = MaterialTheme.shapes.medium, color = colorScheme.secondaryContainer) {
-                        Text(shiftLabel, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                    }
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, if (!lookupError.isNullOrBlank()) colorScheme.error else colorScheme.outlineVariant),
-                    modifier = Modifier.weight(1f).height(48.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 4.dp)) {
-                        Icon(PosIcons.Search, contentDescription = null, tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.weight(1f)) {
-                            if (searchCode.isEmpty()) {
-                                Text("Cari kode struk server (min. 6 karakter)", style = MaterialTheme.typography.bodySmall, color = LocalGodinovColors.current.placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactPhone = maxWidth < 600.dp
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (isCompactPhone) 12.dp else 16.dp, vertical = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompactPhone) 10.dp else 12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        if (isCompactPhone) {
+                            Surface(onClick = onBack, shape = RoundedCornerShape(50), color = colorScheme.surfaceContainer, shadowElevation = 1.dp, modifier = Modifier.size(40.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Kasir", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                                }
                             }
-                            BasicTextField(
-                                value = searchCode, onValueChange = onSearchCodeChange, singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface, fontFamily = JetBrainsMonoFontFamily),
-                                cursorBrush = SolidColor(colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { triggerSearch() }),
-                                modifier = Modifier.fillMaxWidth(),
+                        } else {
+                            Surface(onClick = onBack, shape = RoundedCornerShape(50), color = colorScheme.surfaceContainer, shadowElevation = 1.dp, modifier = Modifier.height(48.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+                                    Icon(PosIcons.ArrowBack, contentDescription = "Kembali ke Kasir", tint = colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                                    Text("Kembali ke Kasir", style = MaterialTheme.typography.titleSmall, color = colorScheme.onSurface, maxLines = 1)
+                                }
+                            }
+                        }
+                        Text(
+                            "Riwayat Transaksi",
+                            style = (if (isCompactPhone) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Bold),
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (shiftLabel.isNotBlank()) {
+                        Surface(shape = MaterialTheme.shapes.medium, color = colorScheme.secondaryContainer) {
+                            Text(
+                                shiftLabel,
+                                style = (if (isCompactPhone) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge).copy(fontWeight = FontWeight.Bold),
+                                color = colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = if (isCompactPhone) 8.dp else 12.dp, vertical = if (isCompactPhone) 6.dp else 8.dp),
                             )
                         }
-                        if (searchCode.isNotEmpty()) {
-                            IconButton(onClick = { onSearchCodeChange("") }) {
-                                Icon(PosIcons.Close, contentDescription = "Hapus pencarian", tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, if (!lookupError.isNullOrBlank()) colorScheme.error else colorScheme.outlineVariant),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 4.dp)) {
+                            Icon(PosIcons.Search, contentDescription = null, tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.weight(1f)) {
+                                if (searchCode.isEmpty()) {
+                                    Text(
+                                        if (isCompactPhone) "Kode struk (min. 6 kar.)" else "Cari kode struk server (min. 6 karakter)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LocalGodinovColors.current.placeholder,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchCode, onValueChange = onSearchCodeChange, singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface, fontFamily = JetBrainsMonoFontFamily),
+                                    cursorBrush = SolidColor(colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(onSearch = { triggerSearch() }),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            if (searchCode.isNotEmpty()) {
+                                IconButton(onClick = { onSearchCodeChange("") }) {
+                                    Icon(PosIcons.Close, contentDescription = "Hapus pencarian", tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
+                    Button(onClick = triggerSearch, enabled = canSearch, shape = MaterialTheme.shapes.medium, modifier = Modifier.height(48.dp)) {
+                        Text(if (isLookingUp) "..." else if (isCompactPhone) "Cari" else "Cari Struk", maxLines = 1)
+                    }
                 }
-                Button(onClick = triggerSearch, enabled = canSearch, shape = MaterialTheme.shapes.medium, modifier = Modifier.height(48.dp)) {
-                    Text(if (isLookingUp) "Mencari..." else "Cari Struk", maxLines = 1)
-                }
-            }
 
             if (!lookupError.isNullOrBlank()) {
                 Text(lookupError, style = MaterialTheme.typography.bodySmall, color = colorScheme.error)
             } else if (trimmed.isNotEmpty() && trimmed.length < 6) {
                 Text("Masukkan minimal 6 karakter kode struk.", style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
+            }
             }
         }
     }
