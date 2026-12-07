@@ -10,18 +10,22 @@ class PosGodinovSoApp extends StatelessWidget {
   const PosGodinovSoApp({super.key});
 
   Future<Widget> _resolveInitialScreen() async {
-    final tokenStorage = getIt<TokenStorage>();
-    final token = await tokenStorage.getDeviceToken();
-    if (token == null || token.isEmpty) {
+    try {
+      final tokenStorage = getIt<TokenStorage>();
+      final token = await tokenStorage.getDeviceToken();
+      if (token == null || token.isEmpty) {
+        return const DeviceBindingScreen();
+      }
+
+      final staffId = await tokenStorage.getActiveStaffId();
+      if (staffId == null || staffId.isEmpty) {
+        return const StaffSelectScreen();
+      }
+
+      return const SessionListScreen();
+    } catch (_) {
       return const DeviceBindingScreen();
     }
-
-    final staffId = await tokenStorage.getActiveStaffId();
-    if (staffId == null || staffId.isEmpty) {
-      return const StaffSelectScreen();
-    }
-
-    return const SessionListScreen();
   }
 
   @override

@@ -5,7 +5,12 @@ class TokenStorage {
   final FlutterSecureStorage _storage;
 
   TokenStorage([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
+      : _storage = storage ??
+            const FlutterSecureStorage(
+              aOptions: AndroidOptions(
+                resetOnError: true,
+              ),
+            );
 
   static const _keyDeviceToken = 'so_device_token';
   static const _keyOutletId = 'so_outlet_id';
