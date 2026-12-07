@@ -33,8 +33,8 @@ export const pricingContent = {
       name: "Warung",
       description:
         "Untuk 1 toko yang butuh transaksi lancar tanpa batas kuota dan bebas selisih laci.",
-      monthlyPrice: 99000,
-      yearlyPricePerMonth: 79200,
+      monthlyPrice: 75000,
+      yearlyPricePerMonth: 60000,
       outletLimit: "1 Cabang",
       deviceLimit: "Maks. 2 Perangkat",
       ctaText: "Coba 14 Hari",
