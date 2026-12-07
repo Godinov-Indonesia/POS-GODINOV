@@ -1,6 +1,6 @@
 'use client'
 
-import { AlertTriangle, Boxes, Plus } from 'lucide-react'
+import { AlertTriangle, Boxes, Plus, QrCode } from 'lucide-react'
 import Link from 'next/link'
 import * as React from 'react'
 
@@ -10,6 +10,10 @@ import { EmptyState, SkeletonTable } from '@/components/ui/feedback'
 import { Money, Num, formatQuantity } from '@/components/ui/money'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
 import { toast, toastApiError } from '@/components/ui/toaster'
+import {
+  RawMaterialQrModal,
+  type QrLabelItem,
+} from '@/features/admin/inventory/components/RawMaterialQrModal'
 import {
   useDeleteRawMaterial,
   useRawMaterials,
@@ -45,6 +49,22 @@ function RawMaterialTable({ outletId }: { outletId: string }) {
   const { data, isPending, error } = useRawMaterials(outletId)
   const deleteRawMaterial = useDeleteRawMaterial(outletId)
   const [pendingDelete, setPendingDelete] = React.useState<RawMaterialView | null>(null)
+  const [qrItems, setQrItems] = React.useState<QrLabelItem[]>([])
+
+  const materialsWithSku = React.useMemo<QrLabelItem[]>(
+    () =>
+      (data ?? [])
+        .filter((m): m is RawMaterialView & { sku: string } => Boolean(m.sku?.trim()))
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          sku: m.sku.trim(),
+          unit: m.unit,
+          package_unit: m.package_unit,
+          quantity_per_package: m.quantity_per_package,
+        })),
+    [data],
+  )
 
   React.useEffect(() => {
     if (error) toastApiError(error, 'Gagal memuat bahan baku')
@@ -80,6 +100,26 @@ function RawMaterialTable({ outletId }: { outletId: string }) {
 
   return (
     <>
+      {materialsWithSku.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5">
+          <div className="flex items-center gap-2 text-pos-xs text-fg-muted">
+            <QrCode className="size-4 text-accent" aria-hidden="true" />
+            <span>
+              <strong className="font-semibold text-fg">{materialsWithSku.length}</strong> dari{' '}
+              {data.length} bahan baku memiliki SKU siap cetak label QR untuk Godinov SO.
+            </span>
+          </div>
+          <Button
+            variant="neutral"
+            size="sm"
+            onClick={() => setQrItems(materialsWithSku)}
+          >
+            <QrCode className="size-3.5" aria-hidden="true" />
+            Cetak Semua QR ({materialsWithSku.length})
+          </Button>
+        </div>
+      ) : null}
+
       <div data-tour="inventory-table">
         <Table>
           <THead>
@@ -141,7 +181,39 @@ function RawMaterialTable({ outletId }: { outletId: string }) {
                     <Money minor={material.cost_per_unit_minor} size="sm" />
                   </TD>
                   <TD>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-fg hover:text-accent"
+                        title={
+                          material.sku?.trim()
+                            ? `Unduh / Cetak Label QR (${material.sku})`
+                            : 'Isi SKU terlebih dahulu untuk membuat label QR'
+                        }
+                        onClick={() => {
+                          const sku = material.sku?.trim()
+                          if (!sku) {
+                            toast.info(
+                              `Isi kolom SKU pada "${material.name}" terlebih dahulu untuk membuat label QR.`,
+                            )
+                            return
+                          }
+                          setQrItems([
+                            {
+                              id: material.id,
+                              name: material.name,
+                              sku,
+                              unit: material.unit,
+                              package_unit: material.package_unit,
+                              quantity_per_package: material.quantity_per_package,
+                            },
+                          ])
+                        }}
+                      >
+                        <QrCode className="size-3.5" aria-hidden="true" />
+                        QR
+                      </Button>
                       <Link
                         href={`/admin/inventory/${material.id}/edit`}
                         data-tour={idx === 0 ? 'inventory-row-edit-btn' : undefined}
@@ -173,6 +245,12 @@ function RawMaterialTable({ outletId }: { outletId: string }) {
         pending={deleteRawMaterial.isPending}
         title={`Hapus ${pendingDelete?.name ?? ''}?`}
         description="Menghapus bahan baku tidak otomatis menghapus resep produk yang menggunakannya. Pastikan Anda memeriksa kembali resep produk terkait setelah menghapus bahan ini."
+      />
+
+      <RawMaterialQrModal
+        open={qrItems.length > 0}
+        onClose={() => setQrItems([])}
+        items={qrItems}
       />
     </>
   )

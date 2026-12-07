@@ -1,5 +1,6 @@
 'use client'
 
+import { QrCode, Sparkles } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import * as React from 'react'
 
@@ -9,6 +10,7 @@ import { Banner, Skeleton } from '@/components/ui/feedback'
 import { Field } from '@/components/ui/field'
 import { Input, NumericInput } from '@/components/ui/input'
 import { toast, toastApiError } from '@/components/ui/toaster'
+import { RawMaterialQrModal } from '@/features/admin/inventory/components/RawMaterialQrModal'
 import {
   useCreateRawMaterial,
   useRawMaterials,
@@ -260,8 +262,25 @@ function FormShell({
 }) {
   useSubTour('rm-stock-tab-unit', !embedded && showStock && form.stock_input_mode === 'unit')
 
+  const [qrPreviewOpen, setQrPreviewOpen] = React.useState(false)
+
   const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [key]: e.target.value }))
+
+  const generateAutoSku = () => {
+    const letters = form.name
+      .toUpperCase()
+      .replace(/[^A-Z0-9\s]/g, '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w.slice(0, 3))
+      .join('')
+    const rand = Math.floor(1000 + Math.random() * 9000)
+    const sku = letters ? `RM-${letters}-${rand}` : `RM-${rand}`
+    setForm((prev) => ({ ...prev, sku }))
+  }
 
   const switchStockMode = (mode: 'package' | 'unit') => {
     if (mode === form.stock_input_mode) return
@@ -304,8 +323,35 @@ function FormShell({
                 <Input id="name" value={form.name} onChange={set('name')} autoFocus />
               </Field>
 
-              <Field label="SKU / Kode Bahan" htmlFor="sku" hint="Opsional.">
-                <Input id="sku" value={form.sku} onChange={set('sku')} placeholder="Contoh: RM-001" />
+              <Field
+                label="SKU / Kode Bahan"
+                htmlFor="sku"
+                hint="Dipakai sebagai kode QR / barcode untuk scan cepat di aplikasi Godinov SO."
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    id="sku"
+                    value={form.sku}
+                    onChange={set('sku')}
+                    placeholder="Contoh: RM-KOPI-001"
+                    className="min-w-0 flex-1 font-mono"
+                  />
+                  <Button type="button" variant="neutral" size="sm" onClick={generateAutoSku}>
+                    <Sparkles className="size-3.5" aria-hidden="true" />
+                    Buat Otomatis
+                  </Button>
+                  {form.sku.trim() ? (
+                    <Button
+                      type="button"
+                      variant="neutral"
+                      size="sm"
+                      onClick={() => setQrPreviewOpen(true)}
+                    >
+                      <QrCode className="size-3.5" aria-hidden="true" />
+                      Label QR
+                    </Button>
+                  ) : null}
+                </div>
               </Field>
 
               <Field
@@ -519,6 +565,25 @@ function FormShell({
           </form>
         </CardContent>
       </Card>
+
+      <RawMaterialQrModal
+        open={qrPreviewOpen}
+        onClose={() => setQrPreviewOpen(false)}
+        items={
+          form.sku.trim()
+            ? [
+                {
+                  id: 'form-preview',
+                  name: form.name.trim() || 'Bahan Baku',
+                  sku: form.sku.trim(),
+                  unit: form.unit.trim() || 'pcs',
+                  package_unit: form.package_unit.trim() || null,
+                  quantity_per_package: parseNumber(form.quantity_per_package) ?? null,
+                },
+              ]
+            : []
+        }
+      />
     </div>
   )
 }
