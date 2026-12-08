@@ -28,6 +28,10 @@ export async function proxyLandlordRequest(
 
   const headers = new Headers();
   headers.set("Authorization", `Bearer ${token}`);
+  const idempotencyKey = req.headers.get("Idempotency-Key");
+  if (idempotencyKey) {
+    headers.set("Idempotency-Key", idempotencyKey);
+  }
   if (req.headers.get("Content-Type")) {
     headers.set("Content-Type", req.headers.get("Content-Type")!);
   } else if (method !== "GET" && method !== "DELETE") {
@@ -55,6 +59,10 @@ export async function proxyLandlordRequest(
     const contentType = backendRes.headers.get("content-type");
     if (contentType) {
       responseHeaders.set("Content-Type", contentType);
+    }
+    const idempotencyReplayed = backendRes.headers.get("x-idempotency-replayed");
+    if (idempotencyReplayed) {
+      responseHeaders.set("X-Idempotency-Replayed", idempotencyReplayed);
     }
 
     // Teruskan body tanpa parsing agar 401 non-JSON/malformed juga tetap

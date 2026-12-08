@@ -151,6 +151,11 @@ export interface BusinessDetailResponse {
     status?: string;
     merchant_payment_mode?: "PLATFORM_MANAGED" | "DISABLED";
     xendit_sub_account_id?: string | null;
+    xendit_account_type?: string | null;
+    xendit_account_status?: string | null;
+    xendit_account_email?: string | null;
+    xendit_invited_at?: string | null;
+    xendit_synced_at?: string | null;
     created_at: string;
   };
   subscription?: Subscription;

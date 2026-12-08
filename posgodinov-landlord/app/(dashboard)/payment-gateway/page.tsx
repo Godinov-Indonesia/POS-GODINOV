@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   CreditCard,
@@ -28,7 +28,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, createIdempotencyKey } from "@/lib/api/client";
 import { cn, formatDate } from "@/lib/utils";
 import {
   ApiResponse,
@@ -120,6 +120,8 @@ export default function PaymentGatewayPage() {
     id: string;
     type: "test" | "activate" | "deactivate";
   } | null>(null);
+  const createSubmitLockRef = useRef(false);
+  const createIdempotencyRef = useRef<{ sig: string; key: string } | null>(null);
 
   const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ["landlord-payment-gateways", activeScope],
@@ -138,24 +140,35 @@ export default function PaymentGatewayPage() {
   };
 
   const createMutation = useMutation({
-    mutationFn: (payload: {
-      name: string;
-      provider: PaymentProvider;
-      environment: PaymentEnvironment;
-      scope: PaymentScope;
-      credentials: PaymentGatewayCredentialsInput;
+    mutationFn: ({
+      payload,
+      idempotencyKey,
+    }: {
+      payload: {
+        name: string;
+        provider: PaymentProvider;
+        environment: PaymentEnvironment;
+        scope: PaymentScope;
+        credentials: PaymentGatewayCredentialsInput;
+      };
+      idempotencyKey: string;
     }) =>
       apiClient<ApiResponse<PaymentGatewayConfig>>("/api/landlord/payment-gateways", {
         method: "POST",
         body: JSON.stringify(payload),
+        idempotencyKey,
       }),
     onSuccess: (res) => {
+      createIdempotencyRef.current = null;
       toast.success(res.message || "Konfigurasi payment gateway berhasil dibuat");
       invalidateGateways();
       closeModal();
     },
     onError: (err: Error) => {
       toast.error(err.message || "Gagal membuat konfigurasi payment gateway");
+    },
+    onSettled: () => {
+      createSubmitLockRef.current = false;
     },
   });
 
@@ -280,6 +293,7 @@ export default function PaymentGatewayPage() {
   });
 
   const openCreateModal = () => {
+    createIdempotencyRef.current = null;
     setEditingConfig(null);
     setForm(createDefaultForm(activeScope));
     setShowSecrets({});
@@ -305,6 +319,7 @@ export default function PaymentGatewayPage() {
   };
 
   const closeModal = () => {
+    createIdempotencyRef.current = null;
     setModalOpen(false);
     setEditingConfig(null);
     setShowSecrets({});
@@ -369,12 +384,25 @@ export default function PaymentGatewayPage() {
       return;
     }
 
-    createMutation.mutate({
+    if (createSubmitLockRef.current || createMutation.isPending) return;
+    const createPayload = {
       name: trimmedName,
       provider: form.provider,
       environment: form.environment,
       scope: form.scope,
       credentials,
+    };
+    const sig = JSON.stringify(createPayload);
+    if (!createIdempotencyRef.current || createIdempotencyRef.current.sig !== sig) {
+      createIdempotencyRef.current = {
+        sig,
+        key: createIdempotencyKey("pg-create"),
+      };
+    }
+    createSubmitLockRef.current = true;
+    createMutation.mutate({
+      payload: createPayload,
+      idempotencyKey: createIdempotencyRef.current.key,
     });
   };
 
