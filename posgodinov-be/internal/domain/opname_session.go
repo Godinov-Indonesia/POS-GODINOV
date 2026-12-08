@@ -42,7 +42,7 @@ const (
 
 // OpnameSession merepresentasikan satu siklus stock opname.
 type OpnameSession struct {
-	ID            string     `json:"id" gorm:"primaryKey;column:id"`
+	ID            string     `json:"id" gorm:"primaryKey;column:id;default:gen_random_uuid()"`
 	OutletID      string     `json:"outlet_id" gorm:"column:outlet_id"`
 	BusinessID    string     `json:"business_id" gorm:"column:business_id"`
 	Scope         string     `json:"scope" gorm:"column:scope"`
@@ -62,7 +62,7 @@ type OpnameSession struct {
 // OpnameFormItem — material yang dipilih admin untuk dihitung kasir.
 // Diisi saat OPEN, tidak berubah setelah PUBLISHED.
 type OpnameFormItem struct {
-	ID            string `json:"id" gorm:"primaryKey;column:id"`
+	ID            string `json:"id" gorm:"primaryKey;column:id;default:gen_random_uuid()"`
 	SessionID     string `json:"-" gorm:"column:session_id"`
 	RawMaterialID string `json:"raw_material_id" gorm:"column:raw_material_id"`
 }
@@ -72,7 +72,7 @@ type OpnameFormItem struct {
 // Unique per (session, material, kasir). Final actual_stock per material =
 // SUM(actual_stock) dari semua kasir.
 type OpnameCountEntry struct {
-	ID             string    `json:"id" gorm:"primaryKey;column:id"`
+	ID             string    `json:"id" gorm:"primaryKey;column:id;default:gen_random_uuid()"`
 	SessionID      string    `json:"-" gorm:"column:session_id"`
 	RawMaterialID  string    `json:"raw_material_id" gorm:"column:raw_material_id"`
 	CountedBy      string    `json:"counted_by" gorm:"column:counted_by"`
@@ -89,7 +89,7 @@ type OpnameCountEntry struct {
 // actual_stock = SUM dari semua OpnameCountEntry untuk material ini.
 // system_stock, difference, fraud_flag diisi saat Close (snapshot).
 type OpnameSessionItem struct {
-	ID            string `json:"-" gorm:"primaryKey;column:id"`
+	ID            string `json:"-" gorm:"primaryKey;column:id;default:gen_random_uuid()"`
 	SessionID     string `json:"-" gorm:"column:session_id"`
 	RawMaterialID string `json:"-" gorm:"column:raw_material_id"`
 

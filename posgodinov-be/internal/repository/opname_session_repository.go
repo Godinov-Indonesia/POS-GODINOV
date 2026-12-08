@@ -7,6 +7,7 @@ import (
 
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/domain"
+	"posgodinov-backend/pkg/utils"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -23,6 +24,9 @@ func NewOpnameSessionRepository(db *gorm.DB) domain.OpnameSessionRepository {
 
 func (r *opnameSessionRepository) Create(ctx context.Context, session *domain.OpnameSession) error {
 	db := database.GetDB(ctx, r.db)
+	if session.ID == "" {
+		session.ID = utils.NewUUID()
+	}
 	return db.WithContext(ctx).Create(session).Error
 }
 
@@ -63,6 +67,7 @@ func (r *opnameSessionRepository) SetFormItems(ctx context.Context, sessionID st
 		items := make([]domain.OpnameFormItem, 0, len(rawMaterialIDs))
 		for _, rmID := range rawMaterialIDs {
 			items = append(items, domain.OpnameFormItem{
+				ID:            utils.NewUUID(),
 				SessionID:     sessionID,
 				RawMaterialID: rmID,
 			})
@@ -79,6 +84,14 @@ func (r *opnameSessionRepository) ListFormItems(ctx context.Context, sessionID s
 }
 
 func (r *opnameSessionRepository) UpsertCountEntries(ctx context.Context, entries []*domain.OpnameCountEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	for _, entry := range entries {
+		if entry != nil && entry.ID == "" {
+			entry.ID = utils.NewUUID()
+		}
+	}
 	db := database.GetDB(ctx, r.db)
 	err := db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{
