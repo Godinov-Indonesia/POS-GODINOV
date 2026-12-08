@@ -12,6 +12,7 @@ import {
   LogOut,
   Database,
   Smartphone,
+  CreditCard,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -59,6 +60,11 @@ const NAV_GROUPS: NavGroup[] = [
         label: "POS Credentials",
         href: "/pos-credentials",
         icon: Smartphone,
+      },
+      {
+        label: "Payment Gateway",
+        href: "/payment-gateway",
+        icon: CreditCard,
       },
       {
         label: "Campaigns",

@@ -19,6 +19,7 @@ import {
   Layers,
   Save,
   Lock,
+  CreditCard,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -80,6 +81,12 @@ export default function TenantDetailPage() {
   const [overrideType, setOverrideType] = useState("SET_LIMIT");
   const [overrideValue, setOverrideValue] = useState("10");
   const [overrideNotes, setOverrideNotes] = useState("");
+
+  // Merchant Payment (Xendit xenPlatform) draft state
+  const [paymentModeDraft, setPaymentModeDraft] = useState<
+    "PLATFORM_MANAGED" | "DISABLED" | null
+  >(null);
+  const [subAccountDraft, setSubAccountDraft] = useState<string | null>(null);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["tenant-detail", businessId],
@@ -313,6 +320,46 @@ export default function TenantDetailPage() {
       toast.error(err.message || "Gagal menghapus override");
     },
   });
+
+  // Update Merchant Payment Config (Xendit xenPlatform) Mutation
+  const updatePaymentConfigMutation = useMutation({
+    mutationFn: (payload: {
+      merchant_payment_mode: "PLATFORM_MANAGED" | "DISABLED";
+      xendit_sub_account_id: string | null;
+    }) =>
+      apiClient(`/api/landlord/businesses/${businessId}/payment-config`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      toast.success("Konfigurasi pembayaran merchant berhasil disimpan");
+      setPaymentModeDraft(null);
+      setSubAccountDraft(null);
+      queryClient.invalidateQueries({ queryKey: ["tenant-detail", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["landlord-tenants"] });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Gagal menyimpan konfigurasi pembayaran merchant");
+    },
+  });
+
+  const merchantPaymentMode: "PLATFORM_MANAGED" | "DISABLED" =
+    paymentModeDraft ??
+    (detail?.business?.merchant_payment_mode === "PLATFORM_MANAGED"
+      ? "PLATFORM_MANAGED"
+      : "DISABLED");
+
+  const xenditSubAccountId: string =
+    subAccountDraft ?? detail?.business?.xendit_sub_account_id ?? "";
+
+  const handleSavePaymentConfig = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedSubAccount = xenditSubAccountId.trim();
+    updatePaymentConfigMutation.mutate({
+      merchant_payment_mode: merchantPaymentMode,
+      xendit_sub_account_id: trimmedSubAccount || null,
+    });
+  };
 
   const handleSaveSubscription = (e: React.FormEvent) => {
     e.preventDefault();
@@ -785,6 +832,87 @@ export default function TenantDetailPage() {
           </div>
         </Card>
       </div>
+
+      {/* Merchant Payment Config (Xendit xenPlatform) */}
+      <Card className="p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+            <CreditCard className="size-4 text-accent" />
+            <span>Pembayaran Merchant (Xendit xenPlatform)</span>
+          </div>
+          {business.merchant_payment_mode === "PLATFORM_MANAGED" ? (
+            <Badge tone="success">Aktif — Xendit xenPlatform</Badge>
+          ) : (
+            <Badge tone="neutral">Nonaktif</Badge>
+          )}
+        </div>
+
+        <p className="text-xs text-fg-muted leading-relaxed">
+          Atur mode pembayaran QRIS pelanggan untuk tenant ini. Ketika aktif, transaksi QRIS kasir dan Menu QR diteruskan melalui akun utama Xendit xenPlatform dengan routing sub-akun (<code className="font-mono text-[11px] text-accent">for-user-id</code>) agar settlement dana langsung masuk ke rekening sub-akun merchant.
+        </p>
+
+        <form onSubmit={handleSavePaymentConfig} className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">
+                Mode Pembayaran Merchant
+              </label>
+              <select
+                value={merchantPaymentMode}
+                onChange={(e) =>
+                  setPaymentModeDraft(
+                    e.target.value as "PLATFORM_MANAGED" | "DISABLED"
+                  )
+                }
+                className="w-full h-10 px-3 bg-surface border border-border rounded-xl text-xs text-fg font-medium focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
+              >
+                <option value="PLATFORM_MANAGED">
+                  Aktif — Xendit xenPlatform
+                </option>
+                <option value="DISABLED">Nonaktif</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">
+                Xendit Sub-Account ID (for-user-id)
+              </label>
+              <input
+                type="text"
+                value={xenditSubAccountId}
+                onChange={(e) => setSubAccountDraft(e.target.value)}
+                placeholder="Contoh: 642a1b2c3d4e5f6a7b8c9d0e"
+                className="w-full h-10 px-3 bg-surface border border-border rounded-xl text-xs font-mono text-fg placeholder:font-sans placeholder:text-fg-subtle focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
+              />
+              <p className="mt-1 text-[11px] text-fg-subtle">
+                ID sub-akun bisnis Xendit milik tenant untuk header <code className="font-mono">for-user-id</code>.
+              </p>
+            </div>
+          </div>
+
+          {merchantPaymentMode === "PLATFORM_MANAGED" && !xenditSubAccountId.trim() && (
+            <Banner tone="warning">
+              Xendit Sub-Account ID sangat disarankan diisi saat mode <strong>Aktif — Xendit xenPlatform</strong> dipilih agar dana QRIS langsung settle ke sub-akun merchant.
+            </Banner>
+          )}
+
+          <div className="flex items-center justify-end pt-2 border-t border-border">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={updatePaymentConfigMutation.isPending}
+            >
+              <Save className="size-3.5" />
+              <span>
+                {updatePaymentConfigMutation.isPending
+                  ? "Menyimpan..."
+                  : "Simpan Konfigurasi Pembayaran"}
+              </span>
+            </Button>
+          </div>
+        </form>
+      </Card>
 
       {/* Modal Suspend */}
       {suspendModalOpen && (
