@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import id.godinov.pos.data.local.PrinterConnectionType
 import id.godinov.pos.data.local.PrinterFontDensity
 import id.godinov.pos.data.local.PrinterRole
+import id.godinov.pos.data.local.ReceiptConfigState
 import id.godinov.pos.data.local.SavedPrinterProfile
 import id.godinov.pos.data.printer.BluetoothThermalPrinter
 import id.godinov.pos.data.printer.ThermalPrinterManager
@@ -71,6 +73,11 @@ fun SettingsScreen(
     onAttemptKioskExit: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    businessName: String = "",
+    outletName: String = "",
+    outletAddress: String = "",
+    receiptConfig: ReceiptConfigState = ReceiptConfigState(),
+    receiptLogoBitmap: ImageBitmap? = null,
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
@@ -179,6 +186,11 @@ fun SettingsScreen(
                     onManualSync = onManualSync,
                     onAttemptKioskExit = onAttemptKioskExit,
                     modifier = m,
+                    businessName = businessName,
+                    outletName = outletName,
+                    outletAddress = outletAddress,
+                    receiptConfig = receiptConfig,
+                    receiptLogoBitmap = receiptLogoBitmap,
                 )
             }
 

@@ -1,10 +1,6 @@
-import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 
-import { WasteReport } from '@/features/admin/reports/components/InventoryReports'
-
-export const metadata: Metadata = { title: 'Laporan Waste' }
-
-/** D-18 — docs/04 §B.1. */
+/** Halaman Laporan Waste telah dinonaktifkan; arahkan ke Pembukuan. */
 export default function WasteReportPage() {
-  return <WasteReport />
+  redirect('/admin/reports/bookkeeping')
 }

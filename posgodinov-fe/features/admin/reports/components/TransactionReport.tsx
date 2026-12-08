@@ -19,6 +19,7 @@ import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '@/lib/constants/payment'
 import { formatDateTimeId, isRangeWithinLimit } from '@/lib/time'
+import { humanizeEnum } from '@/lib/utils/humanize'
 
 /** D-21 Laporan Transaksi — docs/04 §B.1. */
 export function TransactionReport() {
@@ -188,7 +189,9 @@ function ReportContent({ outletId }: { outletId: string }) {
                                 >
                                   {pr.name}
                                   {pr.code ? ` (${pr.code})` : ''}
-                                  {pr.is_flagged && pr.flag_reason ? ` · ${pr.flag_reason}` : ''}
+                                  {pr.is_flagged && pr.flag_reason
+                                    ? ` · ${humanizeEnum(pr.flag_reason)}`
+                                    : ''}
                                 </Badge>
                               ))}
                             </div>

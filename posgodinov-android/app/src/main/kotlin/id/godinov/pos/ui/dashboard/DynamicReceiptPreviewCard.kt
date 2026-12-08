@@ -96,7 +96,7 @@ internal fun DynamicReceiptPreviewCard(
     val headerTextAlign = if (isCenterHeader) TextAlign.Center else TextAlign.Start
     val showWatermark = receiptConfig.showWatermark || !receiptConfig.isCustomEnabled
 
-    val resolvedTitle = receiptConfig.headerTitle.ifBlank { receipt.outletName.ifBlank { receipt.businessName }.ifBlank { "GODINOV POS" } }
+    val resolvedTitle = receiptConfig.headerTitle.ifBlank { receipt.outletName.ifBlank { receipt.businessName }.ifBlank { "Outlet" } }
     val resolvedSubtitle = receiptConfig.headerSubtitle.ifBlank {
         if (receiptConfig.headerTitle.isBlank() && receipt.businessName.isNotBlank() && receipt.businessName != receipt.outletName) receipt.businessName else ""
     }
@@ -271,6 +271,55 @@ private fun ReceiptBarcodeStrip(color: Color, modifier: Modifier = Modifier) {
             val w = units * unitWidth
             drawRect(color = color, topLeft = Offset(x, 0f), size = Size(w, size.height))
             x += w + (unitWidth * 2f)
+        }
+    }
+}
+
+@Composable
+internal fun SettingsReceiptPreviewSection(
+    businessName: String,
+    outletName: String,
+    outletAddress: String,
+    receiptConfig: ReceiptConfigState,
+    logoBitmap: ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val sampleReceipt = remember(businessName, outletName, outletAddress, receiptConfig.prefix) {
+        ReceiptPreviewModel(
+            shortCode = "${receiptConfig.prefix}-CONTOH-0001",
+            timestampLabel = "Contoh Pratinjau Struk",
+            businessName = businessName,
+            outletName = outletName,
+            outletAddress = outletAddress,
+            cashierName = "Kasir",
+            customerName = "Pelanggan",
+            lines = listOf(ReceiptPreviewLine("Menu Contoh", 1, 25_000L, 25_000L)),
+            subtotalRupiah = 25_000L,
+            grandTotalRupiah = 25_000L,
+            paymentMethodLabel = "Tunai",
+            tenderedRupiah = 50_000L,
+            changeOrDeficitRupiah = 25_000L,
+        )
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colorScheme.surfaceContainerLowest,
+        shadowElevation = 2.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(18.dp)) {
+            Text(
+                text = "Pratinjau Struk (Sinkron Web)",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = colorScheme.onSurface,
+            )
+            Text(
+                text = "Desain header, logo, pemisah, dan catatan kaki mengikuti pengaturan Receipt Designer di dasbor web.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant,
+            )
+            DynamicReceiptPreviewCard(receipt = sampleReceipt, receiptConfig = receiptConfig, logoBitmap = logoBitmap)
         }
     }
 }

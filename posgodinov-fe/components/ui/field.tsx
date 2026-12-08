@@ -14,7 +14,7 @@ export function Label({
     <label className={cn('text-pos-sm font-medium text-fg', className)} {...props}>
       {children}
       {required ? (
-        <span className="ml-1 text-danger" aria-hidden="true">
+        <span className="ml-1 text-red-600" aria-hidden="true">
           *
         </span>
       ) : null}

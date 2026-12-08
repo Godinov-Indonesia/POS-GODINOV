@@ -43,6 +43,7 @@ import { PageHeader } from '@/features/admin/shell/PageHeader'
 import type { ShiftDetailView } from '@/lib/api/endpoints/reports'
 import { formatDateTimeId } from '@/lib/time'
 import { cn } from '@/lib/utils/cn'
+import { humanizeEnum } from '@/lib/utils/humanize'
 
 type TabKey = 'review' | 'transactions' | 'voids' | 'prints' | 'wastes' | 'returns'
 
@@ -174,7 +175,7 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
       .map((r) => ({
         entityType: 'RETURN' as const,
         id: r.id,
-        title: `Retur ${r.refundMethod} - ${r.reason || 'Retur barang'}`,
+        title: `Retur ${humanizeEnum(r.refundMethod)} - ${r.reason || 'Retur barang'}`,
         subtitle: `Transaksi asal: ${r.transactionId}`,
         amountMinor: r.refundAmountMinor,
         reviewStatus: r.reviewStatus,
@@ -186,8 +187,8 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
       .map((v) => ({
         entityType: 'VOID_LOG' as const,
         id: v.id,
-        title: `Void (${v.scope}): ${v.productName || 'Pesanan'}`,
-        subtitle: `Kasir: ${v.staffName} • ${v.quantityBefore} → ${v.quantityAfter} (${v.reasonCode})`,
+        title: `Pembatalan (${humanizeEnum(v.scope)}): ${v.productName || 'Pesanan'}`,
+        subtitle: `Kasir: ${v.staffName} • ${v.quantityBefore} → ${v.quantityAfter} (${humanizeEnum(v.reasonCode)})`,
         amountMinor: v.valueAmountMinor,
         reviewStatus: v.reviewStatus,
         reviewNotes: v.reviewNotes,
@@ -198,8 +199,8 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
       .map((se) => ({
         entityType: 'SECURITY_EVENT' as const,
         id: se.id,
-        title: `Audit Keamanan: ${se.eventType}`,
-        subtitle: `Tingkat: ${se.severity}`,
+        title: `Audit Keamanan: ${humanizeEnum(se.eventType)}`,
+        subtitle: `Tingkat: ${humanizeEnum(se.severity)}`,
         amountMinor: null as number | null,
         reviewStatus: se.reviewStatus,
         reviewNotes: se.reviewNotes,
@@ -697,8 +698,8 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
                             <span className="font-semibold text-fg">
                               {v.productName || 'Transaksi / Keranjang'}
                             </span>
-                            <span className="font-mono text-pos-xs text-fg-subtle">
-                              Scope: {v.scope}
+                            <span className="text-pos-xs text-fg-subtle">
+                              {humanizeEnum(v.scope)}
                             </span>
                           </div>
                         </TD>
@@ -710,7 +711,9 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
                         </TD>
                         <TD>
                           <div className="flex flex-col">
-                            <span className="font-medium text-fg">{v.reasonCode}</span>
+                            <span className="font-medium text-fg">
+                              {humanizeEnum(v.reasonCode)}
+                            </span>
                             {v.reasonNotes ? (
                               <span className="text-pos-xs text-fg-muted italic">
                                 &quot;{v.reasonNotes}&quot;
@@ -797,8 +800,8 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
                     <TBody>
                       {detail.securityEvents.map((se) => (
                         <TR key={se.id}>
-                          <TD className="font-mono text-pos-xs font-semibold text-fg">
-                            {se.eventType}
+                          <TD className="text-pos-xs font-semibold text-fg">
+                            {humanizeEnum(se.eventType)}
                           </TD>
                           <TD>
                             {se.severity === 'CRITICAL' ? (
@@ -863,8 +866,8 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
                         <TD>
                           <span className="text-pos-xs text-fg">{w.reason}</span>
                           {w.reasonCode ? (
-                            <span className="font-mono text-pos-xs text-fg-subtle block">
-                              [{w.reasonCode}]
+                            <span className="text-pos-xs text-fg-subtle block">
+                              {humanizeEnum(w.reasonCode)}
                             </span>
                           ) : null}
                         </TD>
@@ -910,7 +913,9 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
                     {detail.returns.list.map((r) => (
                       <TR key={r.id}>
                         <TD className="font-mono text-pos-xs font-medium">{r.transactionId}</TD>
-                        <TD className="font-mono text-pos-xs">{r.refundMethod}</TD>
+                        <TD className="text-pos-xs font-medium text-fg">
+                          {humanizeEnum(r.refundMethod)}
+                        </TD>
                         <TD numeric>
                           <Money minor={r.refundAmountMinor} size="sm" tone="danger" />
                         </TD>
@@ -1064,17 +1069,24 @@ function TenderSummaryCard({
 }
 
 function ReviewStatusBadge({ status }: { status: string }) {
-  switch (status) {
+  switch (status?.toUpperCase()) {
     case 'NEEDS_REVIEW':
-      return <Badge tone="warning">Menunggu Review</Badge>
+    case 'PENDING_REVIEW':
+      return <Badge tone="warning">Menunggu Tinjauan Manajer</Badge>
+    case 'SELF_OVERRIDE_REVIEW_QUEUED':
+      return <Badge tone="warning">Menunggu Tinjauan Manajer (Otorisasi Mandiri)</Badge>
     case 'APPROVED':
-      return <Badge tone="success">Disetujui</Badge>
+    case 'MANAGER_APPROVED':
+      return <Badge tone="success">Disetujui Manajer</Badge>
     case 'REJECTED':
-      return <Badge tone="danger">Ditolak</Badge>
+      return <Badge tone="danger">Ditolak Manajer</Badge>
     case 'APPROVED_LOCAL':
       return <Badge tone="info">PIN Supervisor</Badge>
-    default:
+    case 'NONE':
+    case '':
       return null
+    default:
+      return <Badge tone="neutral">{humanizeEnum(status)}</Badge>
   }
 }
 

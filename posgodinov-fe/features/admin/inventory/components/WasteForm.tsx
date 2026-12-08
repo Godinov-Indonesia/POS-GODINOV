@@ -132,7 +132,7 @@ function WasteInner({ outletId }: { outletId: string }) {
         }),
       )
       toast.success(`${filled.length} waste dicatat`)
-      router.replace('/admin/reports/waste')
+      router.replace('/admin/inventory')
     } catch (err) {
       toastApiError(err, 'Gagal mencatat waste')
     }

@@ -52,7 +52,7 @@ object ReceiptLogoCache {
             val targetFile = File(appCtx.filesDir, LOGO_FILE_NAME)
             val cleanUrl = config.logoUrl?.trim().orEmpty()
 
-            if (!config.isCustomEnabled || cleanUrl.isBlank()) {
+            if (!config.isCustomEnabled || !config.showLogo || cleanUrl.isBlank()) {
                 deleteSafely(targetFile)
                 storage.saveCachedReceiptLogoUrl("")
                 return@withContext null

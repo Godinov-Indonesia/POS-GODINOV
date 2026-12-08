@@ -271,6 +271,11 @@ fun DashboardScreen(
                         onManualSync = onManualSync,
                         onAttemptKioskExit = onAttemptKioskExit,
                         onDismiss = onDismissSettings,
+                        businessName = uiState.businessName,
+                        outletName = uiState.outletName,
+                        outletAddress = uiState.outletAddress,
+                        receiptConfig = uiState.receiptConfig,
+                        receiptLogoBitmap = receiptLogoBitmap,
                     )
                 }
 

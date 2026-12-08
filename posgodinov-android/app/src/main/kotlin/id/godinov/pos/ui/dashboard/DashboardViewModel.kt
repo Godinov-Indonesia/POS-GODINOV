@@ -2128,16 +2128,22 @@ internal class DashboardViewModel : ViewModel() {
         if (_uiState.value.isPrintingReceipt) return
         _uiState.update { it.copy(isPrintingReceipt = true) }
         viewModelScope.launch {
+            var proLogoBitmap: Bitmap? = null
             var watermarkBitmap: Bitmap? = null
             try {
+                val snap = _uiState.value
+                proLogoBitmap = withContext(Dispatchers.IO) { ReceiptLogoCache.decodeCachedLogoBitmap(context) }
                 watermarkBitmap = withContext(Dispatchers.IO) { decodeWatermarkBitmap(context) }
                 val bytes =
                     EscPosReceiptBuilder.buildTestPrintBytes(
-                        outletName = _uiState.value.outletName,
-                        deviceId = _uiState.value.deviceId,
+                        outletName = snap.outletName,
+                        deviceId = snap.deviceId,
                         paperWidthMm = profile.paperWidthMm,
                         printerLabel = profile.name,
                         watermarkBitmap = watermarkBitmap,
+                        receiptConfig = snap.receiptConfig,
+                        outletAddress = snap.outletAddress,
+                        proLogoBitmap = proLogoBitmap,
                     )
                 val result = ThermalPrinterManager.printToSingle(context, profile, bytes)
                 when (result) {
@@ -2146,6 +2152,7 @@ internal class DashboardViewModel : ViewModel() {
                 }
             } finally {
                 _uiState.update { it.copy(isPrintingReceipt = false) }
+                proLogoBitmap?.recycle()
                 watermarkBitmap?.recycle()
             }
         }
@@ -2161,17 +2168,23 @@ internal class DashboardViewModel : ViewModel() {
         }
         _uiState.update { it.copy(isPrintingReceipt = true) }
         viewModelScope.launch {
+            var proLogoBitmap: Bitmap? = null
             var watermarkBitmap: Bitmap? = null
             try {
+                val snap = _uiState.value
+                proLogoBitmap = withContext(Dispatchers.IO) { ReceiptLogoCache.decodeCachedLogoBitmap(context) }
                 watermarkBitmap = withContext(Dispatchers.IO) { decodeWatermarkBitmap(context) }
                 val report =
                     ThermalPrinterManager.printToAllEnabled(context, enabledTargets) { profile ->
                         EscPosReceiptBuilder.buildTestPrintBytes(
-                            outletName = _uiState.value.outletName,
-                            deviceId = _uiState.value.deviceId,
+                            outletName = snap.outletName,
+                            deviceId = snap.deviceId,
                             paperWidthMm = profile.paperWidthMm,
                             printerLabel = profile.name,
                             watermarkBitmap = watermarkBitmap,
+                            receiptConfig = snap.receiptConfig,
+                            outletAddress = snap.outletAddress,
+                            proLogoBitmap = proLogoBitmap,
                         )
                     }
                 if (report.failures.isEmpty()) {
@@ -2184,6 +2197,7 @@ internal class DashboardViewModel : ViewModel() {
                 }
             } finally {
                 _uiState.update { it.copy(isPrintingReceipt = false) }
+                proLogoBitmap?.recycle()
                 watermarkBitmap?.recycle()
             }
         }
