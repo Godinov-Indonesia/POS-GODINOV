@@ -106,6 +106,10 @@ object PosShiftApi {
                         setFixedLengthStreamingMode(payload.size)
                         setRequestProperty("Authorization", "Bearer $deviceToken")
                         setRequestProperty("X-POS-Contract-Version", "2")
+                        val cleanShiftId = req.shiftId.trim()
+                        if (cleanShiftId.isNotEmpty()) {
+                            setRequestProperty("Idempotency-Key", "pos-shift-$cleanShiftId")
+                        }
                         setRequestProperty("Content-Type", "application/json; charset=utf-8")
                         setRequestProperty("Accept", "application/json")
                     }

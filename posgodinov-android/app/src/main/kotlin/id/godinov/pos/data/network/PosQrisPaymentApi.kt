@@ -41,12 +41,13 @@ object PosQrisPaymentApi {
         transactionId: String,
         expiryMinutes: Int = 15,
     ): PosQrisApiResult {
+        val cleanTxId = transactionId.trim()
         val body =
             JSONObject()
                 .apply {
                     put("amount_minor", amountRupiah.coerceAtLeast(0L) * 100L)
                     if (shiftId.isNotBlank()) put("shift_id", shiftId.trim())
-                    if (transactionId.isNotBlank()) put("transaction_id", transactionId.trim())
+                    if (cleanTxId.isNotEmpty()) put("transaction_id", cleanTxId)
                     put("expiry_minutes", expiryMinutes.coerceIn(1, 60))
                 }.toString()
         return executeRequest(
@@ -55,6 +56,7 @@ object PosQrisPaymentApi {
             deviceToken = deviceToken,
             bodyJson = body,
             fallbackError = "Gagal membuat pembayaran QRIS dinamis.",
+            idempotencyKey = cleanTxId.takeIf { it.isNotEmpty() }?.let { "pos-qris-$it" },
         )
     }
 
@@ -94,6 +96,7 @@ object PosQrisPaymentApi {
         deviceToken: String,
         bodyJson: String?,
         fallbackError: String,
+        idempotencyKey: String? = null,
     ): PosQrisApiResult =
         withContext(Dispatchers.IO) {
             var connection: HttpURLConnection? = null
@@ -106,6 +109,9 @@ object PosQrisPaymentApi {
                         readTimeout = 15_000
                         setRequestProperty("Authorization", "Bearer $deviceToken")
                         setRequestProperty("X-POS-Contract-Version", "2")
+                        if (!idempotencyKey.isNullOrBlank()) {
+                            setRequestProperty("Idempotency-Key", idempotencyKey)
+                        }
                         setRequestProperty("Accept", "application/json")
                         if (payloadBytes != null) {
                             doOutput = true
