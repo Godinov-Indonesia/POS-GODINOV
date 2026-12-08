@@ -1,51 +1,38 @@
 "use client";
 
 import { useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { Eyebrow } from "@/components/common/Eyebrow";
 import { Reveal } from "@/components/common/Reveal";
+import { PricingCard } from "@/components/sections/pricing/PricingCard";
 import type { PricingPlan } from "@/lib/content";
 import { cn } from "@/lib/utils";
 
-const rupiah = new Intl.NumberFormat("id-ID");
-const YEARLY_DISCOUNT = 0.2;
-
 type BillingCycle = "monthly" | "yearly";
-
-function displayPrice(plan: PricingPlan, isYearly: boolean) {
-  if (plan.customPrice || plan.monthlyPrice === null) return null;
-  if (!isYearly) return plan.monthlyPrice;
-  return Math.round(plan.monthlyPrice * (1 - YEARLY_DISCOUNT));
-}
-
-function formatPrice(plan: PricingPlan, isYearly: boolean) {
-  const price = displayPrice(plan, isYearly);
-  return price === null ? "Custom" : `Rp\u00A0${rupiah.format(price)}`;
-}
-
-function priceNote(plan: PricingPlan, isYearly: boolean) {
-  if (plan.customPrice || plan.monthlyPrice === null) {
-    return "Sesuai kebutuhan jaringan";
-  }
-  if (plan.monthlyPrice === 0) return "Gratis selamanya";
-  if (isYearly) {
-    const perMonth = displayPrice(plan, true) ?? 0;
-    return `Ditagih Rp ${rupiah.format(perMonth * 12)} / tahun`;
-  }
-  return "per outlet / bulan";
-}
 
 export function PricingSection({
   plans,
   heading,
   subheading,
+  yearlyDiscountNote,
 }: {
   plans: PricingPlan[];
   heading: string;
   subheading: string;
+  yearlyDiscountNote?: string;
 }) {
   const [billing, setBilling] = useState<BillingCycle>("monthly");
+  const [showComparison, setShowComparison] = useState(false);
   const isYearly = billing === "yearly";
+
+  const toggleSavingsLabel =
+    yearlyDiscountNote?.trim() ||
+    plans.find((p) => p.highlighted && p.yearlySavingsLabel)
+      ?.yearlySavingsLabel ||
+    plans.find((p) => p.yearlySavingsLabel)?.yearlySavingsLabel ||
+    "";
+
+  const comparisonFeatures = plans[0]?.features ?? [];
 
   return (
     <section
@@ -69,7 +56,7 @@ export function PricingSection({
           <div
             role="group"
             aria-label="Pilih siklus penagihan"
-            className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F7F9FB] p-1"
+            className="inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F7F9FB] p-1"
           >
             <button
               type="button"
@@ -95,116 +82,141 @@ export function PricingSection({
                   : "text-[#64748B] hover:text-[#0F172A]"
               )}
             >
-              Tahunan
-              <span
-                className={cn(
-                  "ml-2 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold transition-colors duration-200",
-                  isYearly
-                    ? "bg-[#ECFDF5] text-[#059669]"
-                    : "bg-[#E2E8F0] text-[#475569]"
-                )}
-              >
-                Hemat 20%
-              </span>
+              <span>Tahunan</span>
+              {toggleSavingsLabel && (
+                <span
+                  className={cn(
+                    "tnum ml-2 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold transition-colors duration-200",
+                    isYearly
+                      ? "bg-[#ECFDF5] text-[#059669]"
+                      : "bg-[#E2E8F0] text-[#475569]"
+                  )}
+                >
+                  {toggleSavingsLabel}
+                </span>
+              )}
             </button>
           </div>
         </div>
 
-        <div className="mt-9 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          {plans.map((plan) => {
-            const isPopular = Boolean(plan.highlighted);
-            const isExternal = plan.ctaHref.startsWith("http");
-            const isCustom = Boolean(plan.customPrice) || plan.monthlyPrice === null;
-            const monthlyPrice = plan.monthlyPrice;
-            const showCompare = isYearly && monthlyPrice !== null && monthlyPrice > 0;
-
-            return (
-              <div
-                key={plan.id}
-                className={cn(
-                  "relative flex h-full flex-col rounded-2xl bg-white p-6 transition-colors duration-200 sm:p-7",
-                  isPopular ? "border-2 border-[#0F172A]" : "border border-[#E2E8F0]"
-                )}
-              >
-                {isPopular && (
-                  <span className="absolute -top-3 left-6 rounded-full bg-[#0F172A] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-white sm:left-7">
-                    Paling Populer
-                  </span>
-                )}
-
-                <p className="text-[18px] font-semibold tracking-[-0.01em] text-[#0F172A]">{plan.name}</p>
-                <p className="mt-0.5 text-[13px] leading-[1.45] text-[#64748B] sm:text-[14px]">
-                  {plan.description}
-                </p>
-
-                <p className="tnum mt-5 whitespace-nowrap font-mono text-[clamp(28px,2.1vw,30px)] font-bold leading-none tracking-tight text-[#0F172A]">
-                  {formatPrice(plan, isYearly)}
-                  {!isCustom && (
-                    <span className="ml-1.5 font-mono text-[12px] font-medium tracking-normal text-[#64748B]">
-                      /bln
-                    </span>
-                  )}
-                </p>
-                <p
-                  className={cn(
-                    "tnum mt-1 min-h-4 text-[11px] leading-4 text-[#64748B]",
-                    showCompare ? "visible" : "invisible"
-                  )}
-                >
-                  {showCompare && monthlyPrice !== null ? (
-                    <>
-                      Dari{" "}
-                      <span className="whitespace-nowrap line-through">
-                        Rp&nbsp;{rupiah.format(monthlyPrice)}
-                      </span>{" "}
-                      /bln
-                    </>
-                  ) : (
-                    "\u00A0"
-                  )}
-                </p>
-                <p className="tnum mt-0.5 min-h-[18px] text-[12px] leading-[1.4] text-[#64748B] sm:text-[13px]">
-                  {priceNote(plan, isYearly)}
-                </p>
-
-                <a
-                  href={plan.ctaHref}
-                  target={isExternal ? "_blank" : undefined}
-                  rel={isExternal ? "noopener noreferrer" : undefined}
-                  className={cn(
-                    "mt-5 flex h-11 items-center justify-center rounded-full px-4 text-center text-[14px] font-medium transition-colors sm:text-[15px]",
-                    isPopular
-                      ? "bg-[#004AC6] text-white hover:bg-[#003EA8]"
-                      : "border border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#94A3B8] hover:bg-[#F7F9FB]"
-                  )}
-                >
-                  {plan.ctaText}
-                </a>
-
-                <ul className="mt-5 space-y-2 border-t border-[#E2E8F0] pt-4">
-                  {plan.features.map((feature) => (
-                    <li
-                      key={feature.name}
-                      className="flex items-start gap-2 text-[13px] leading-[1.45] sm:text-[14px]"
-                    >
-                      {feature.included ? (
-                        <Check size={15} className="mt-0.5 shrink-0 text-[#007B71]" />
-                      ) : (
-                        <X size={15} className="mt-0.5 shrink-0 text-[#94A3B8]" />
-                      )}
-                      <span className={feature.included ? "text-[#0F172A]" : "text-[#94A3B8]"}>
-                        {feature.name}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
+        <div className="mx-auto mt-9 grid max-w-6xl grid-cols-1 gap-6 md:grid-cols-3">
+          {plans.map((plan) => (
+            <PricingCard key={plan.id} plan={plan} isYearly={isYearly} />
+          ))}
         </div>
 
+        {comparisonFeatures.length > 0 && (
+          <div className="mx-auto mt-8 max-w-6xl">
+            <div className="flex justify-center">
+              <button
+                type="button"
+                aria-expanded={showComparison}
+                aria-controls="lp-pricing-comparison"
+                onClick={() => setShowComparison((prev) => !prev)}
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 text-[13px] font-medium text-[#0F172A] transition-colors hover:border-[#94A3B8] hover:bg-[#F7F9FB] sm:text-[14px]"
+              >
+                <span>
+                  {showComparison
+                    ? "Tutup perbandingan fitur"
+                    : "Lihat perbandingan lengkap semua fitur"}
+                </span>
+                <ChevronDown
+                  size={16}
+                  className={cn(
+                    "transition-transform duration-200",
+                    showComparison && "rotate-180"
+                  )}
+                />
+              </button>
+            </div>
+
+            {showComparison && (
+              <div
+                id="lp-pricing-comparison"
+                className="mt-6 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs"
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[600px] border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-[#E2E8F0] bg-[#F7F9FB]">
+                        <th className="px-4 py-3.5 text-[12px] font-semibold uppercase tracking-[0.04em] text-[#475569] sm:px-6">
+                          Fitur Platform
+                        </th>
+                        {plans.map((plan) => (
+                          <th
+                            key={plan.id}
+                            className={cn(
+                              "px-4 py-3.5 text-center text-[13px] font-semibold sm:px-6 sm:text-[14px]",
+                              plan.highlighted
+                                ? "text-[#004AC6]"
+                                : "text-[#0F172A]"
+                            )}
+                          >
+                            {plan.name}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {comparisonFeatures.map((baseFeat, idx) => (
+                        <tr
+                          key={baseFeat.key || baseFeat.name}
+                          className="transition-colors hover:bg-[#F7F9FB]/60"
+                        >
+                          <td className="px-4 py-3 text-[13px] font-medium text-[#0F172A] sm:px-6 sm:text-[14px]">
+                            {baseFeat.name}
+                          </td>
+                          {plans.map((plan) => {
+                            const cell =
+                              plan.features.find(
+                                (f) =>
+                                  (baseFeat.key && f.key === baseFeat.key) ||
+                                  f.name === baseFeat.name
+                              ) ?? plan.features[idx];
+
+                            return (
+                              <td
+                                key={`${plan.id}-${baseFeat.key || baseFeat.name}`}
+                                className="px-4 py-3 text-center text-[13px] sm:px-6"
+                              >
+                                {cell?.valueLabel ? (
+                                  <span className="tnum inline-block rounded-full bg-[#F1F5F9] px-2.5 py-0.5 font-mono text-[12px] font-semibold text-[#0F172A]">
+                                    {cell.valueLabel}
+                                  </span>
+                                ) : cell?.included ? (
+                                  <Check
+                                    size={16}
+                                    aria-label="Tersedia"
+                                    className={cn(
+                                      "mx-auto",
+                                      plan.highlighted
+                                        ? "text-[#004AC6]"
+                                        : "text-[#007B71]"
+                                    )}
+                                  />
+                                ) : (
+                                  <X
+                                    size={16}
+                                    aria-label="Tidak tersedia"
+                                    className="mx-auto text-[#CBD5E1]"
+                                  />
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <p className="mt-6 text-center text-[12px] text-[#64748B] sm:text-[13px]">
-          Semua harga belum termasuk PPN. Pilih bulanan atau tahunan, batalkan kapan saja tanpa penalti.
+          Semua harga belum termasuk PPN. Pilih bulanan atau tahunan, batalkan
+          kapan saja tanpa penalti.
         </p>
       </Reveal>
     </section>

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Building2,
   Check,
+  ChevronDown,
   Copy,
   CreditCard,
   Crown,
@@ -30,30 +31,12 @@ import type {
   SaaSPlanFeature,
 } from '@/lib/types/api'
 
-const FEATURE_LABELS: Record<string, string> = {
-  max_outlets: 'Maksimal Cabang Outlet',
-  max_products: 'Maksimal Katalog Produk',
-  max_raw_materials: 'Maksimal Bahan Baku (Inventori)',
-  max_staff_per_outlet: 'Maksimal Staff per Outlet',
-  history_days_limit: 'Riwayat Transaksi & Laporan (Hari)',
-  cloud_storage_mb: 'Penyimpanan Cloud (MB)',
-  staff_transfer: 'Mutasi / Transfer Staff Antar-Outlet',
-  export_reports: 'Export Laporan ke CSV / Excel',
-  stock_opname_collaborative: 'Stock Opname Kolaboratif (Blind SO)',
-  dual_stock_auto_unpack: 'Konversi Stok Gudang Otomatis (Dual-Stock)',
-  custom_branding: 'Kustomisasi Struk & Branding Toko',
-  custom_receipt: 'Desain Struk Kustom & Tanpa Watermark',
-  api_webhook_access: 'Akses Integrasi API & Webhook',
-  no_ads: 'Dashboard Bebas Iklan & Banner Promo',
-  promo_engine: 'Mesin Promo Otomatis, Kupon & Paket Bundling',
-}
-
 const FALLBACK_PLANS: SaaSPlan[] = [
   {
     id: 'plan_free',
     code: 'FREE',
-    name: 'Gratis (Starter)',
-    description: 'Cocok untuk usaha rintisan dengan 1 outlet dan kebutuhan kasir dasar.',
+    name: 'Starter',
+    description: 'Paket gratis permanen untuk UMKM rintisan 1 outlet dengan kebutuhan kasir & stok dasar.',
     price_minor: 0,
     billing_cycle: 'LIFETIME',
     is_public: true,
@@ -62,22 +45,25 @@ const FALLBACK_PLANS: SaaSPlan[] = [
     features: [
       { id: 'f1', plan_id: 'plan_free', feature_key: 'max_outlets', is_enabled: true, limit_value: 1 },
       { id: 'f2', plan_id: 'plan_free', feature_key: 'max_products', is_enabled: true, limit_value: 50 },
-      { id: 'f3', plan_id: 'plan_free', feature_key: 'max_raw_materials', is_enabled: true, limit_value: 30 },
-      { id: 'f4', plan_id: 'plan_free', feature_key: 'max_staff_per_outlet', is_enabled: true, limit_value: 3 },
+      { id: 'f3', plan_id: 'plan_free', feature_key: 'max_raw_materials', is_enabled: true, limit_value: 50 },
+      { id: 'f4', plan_id: 'plan_free', feature_key: 'max_staff_per_outlet', is_enabled: true, limit_value: 2 },
       { id: 'f5', plan_id: 'plan_free', feature_key: 'history_days_limit', is_enabled: true, limit_value: 30 },
-      { id: 'f6', plan_id: 'plan_free', feature_key: 'export_reports', is_enabled: false, limit_value: 0 },
-      { id: 'f7', plan_id: 'plan_free', feature_key: 'staff_transfer', is_enabled: false, limit_value: 0 },
-      { id: 'f8', plan_id: 'plan_free', feature_key: 'no_ads', is_enabled: false, limit_value: 0 },
-      { id: 'f9', plan_id: 'plan_free', feature_key: 'custom_receipt', is_enabled: false, limit_value: 0 },
-      { id: 'f10', plan_id: 'plan_free', feature_key: 'promo_engine', is_enabled: false, limit_value: 0 },
+      { id: 'f6', plan_id: 'plan_free', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
+      { id: 'f7', plan_id: 'plan_free', feature_key: 'no_ads', is_enabled: false, limit_value: 0 },
+      { id: 'f8', plan_id: 'plan_free', feature_key: 'stock_opname_collaborative', is_enabled: false, limit_value: 0 },
+      { id: 'f9', plan_id: 'plan_free', feature_key: 'promo_engine', is_enabled: false, limit_value: 0 },
+      { id: 'f10', plan_id: 'plan_free', feature_key: 'custom_receipt', is_enabled: false, limit_value: 0 },
+      { id: 'f11', plan_id: 'plan_free', feature_key: 'export_reports', is_enabled: false, limit_value: 0 },
+      { id: 'f12', plan_id: 'plan_free', feature_key: 'staff_transfer', is_enabled: false, limit_value: 0 },
+      { id: 'f13', plan_id: 'plan_free', feature_key: 'api_webhook_access', is_enabled: false, limit_value: 0 },
     ],
   },
   {
     id: 'plan_pro_monthly',
     code: 'PRO',
     name: 'Pro Growth Monthly',
-    description: 'Ideal untuk bisnis berkembang dengan multi-outlet, laporan lengkap, dan bebas iklan.',
-    price_minor: 14900000,
+    description: 'Solusi lengkap bisnis berkembang multi-outlet, multi-staf, kontrol stok, dan promo otomatis.',
+    price_minor: 7900000,
     billing_cycle: 'MONTHLY',
     is_public: true,
     is_active: true,
@@ -88,21 +74,22 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'p3', plan_id: 'plan_pro_monthly', feature_key: 'max_raw_materials', is_enabled: true, limit_value: -1 },
       { id: 'p4', plan_id: 'plan_pro_monthly', feature_key: 'max_staff_per_outlet', is_enabled: true, limit_value: 10 },
       { id: 'p5', plan_id: 'plan_pro_monthly', feature_key: 'history_days_limit', is_enabled: true, limit_value: -1 },
-      { id: 'p6', plan_id: 'plan_pro_monthly', feature_key: 'export_reports', is_enabled: true, limit_value: 0 },
-      { id: 'p7', plan_id: 'plan_pro_monthly', feature_key: 'staff_transfer', is_enabled: true, limit_value: 0 },
+      { id: 'p6', plan_id: 'plan_pro_monthly', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
+      { id: 'p7', plan_id: 'plan_pro_monthly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
       { id: 'p8', plan_id: 'plan_pro_monthly', feature_key: 'stock_opname_collaborative', is_enabled: true, limit_value: 0 },
-      { id: 'p9', plan_id: 'plan_pro_monthly', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
-      { id: 'p10', plan_id: 'plan_pro_monthly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
-      { id: 'p11', plan_id: 'plan_pro_monthly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
-      { id: 'p12', plan_id: 'plan_pro_monthly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
+      { id: 'p9', plan_id: 'plan_pro_monthly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
+      { id: 'p10', plan_id: 'plan_pro_monthly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
+      { id: 'p11', plan_id: 'plan_pro_monthly', feature_key: 'export_reports', is_enabled: true, limit_value: 0 },
+      { id: 'p12', plan_id: 'plan_pro_monthly', feature_key: 'staff_transfer', is_enabled: true, limit_value: 0 },
+      { id: 'p13', plan_id: 'plan_pro_monthly', feature_key: 'api_webhook_access', is_enabled: false, limit_value: 0 },
     ],
   },
   {
     id: 'plan_pro_yearly',
     code: 'PRO',
     name: 'Pro Growth Yearly',
-    description: 'Paket Pro tahunan lebih hemat (gratis 2 bulan) untuk pertumbuhan jangka panjang.',
-    price_minor: 149000000,
+    description: 'Solusi lengkap bisnis berkembang multi-outlet, multi-staf, kontrol stok, dan promo otomatis.',
+    price_minor: 88000000,
     billing_cycle: 'YEARLY',
     is_public: true,
     is_active: true,
@@ -113,21 +100,22 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'py3', plan_id: 'plan_pro_yearly', feature_key: 'max_raw_materials', is_enabled: true, limit_value: -1 },
       { id: 'py4', plan_id: 'plan_pro_yearly', feature_key: 'max_staff_per_outlet', is_enabled: true, limit_value: 10 },
       { id: 'py5', plan_id: 'plan_pro_yearly', feature_key: 'history_days_limit', is_enabled: true, limit_value: -1 },
-      { id: 'py6', plan_id: 'plan_pro_yearly', feature_key: 'export_reports', is_enabled: true, limit_value: 0 },
-      { id: 'py7', plan_id: 'plan_pro_yearly', feature_key: 'staff_transfer', is_enabled: true, limit_value: 0 },
+      { id: 'py6', plan_id: 'plan_pro_yearly', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
+      { id: 'py7', plan_id: 'plan_pro_yearly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
       { id: 'py8', plan_id: 'plan_pro_yearly', feature_key: 'stock_opname_collaborative', is_enabled: true, limit_value: 0 },
-      { id: 'py9', plan_id: 'plan_pro_yearly', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
-      { id: 'py10', plan_id: 'plan_pro_yearly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
-      { id: 'py11', plan_id: 'plan_pro_yearly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
-      { id: 'py12', plan_id: 'plan_pro_yearly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
+      { id: 'py9', plan_id: 'plan_pro_yearly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
+      { id: 'py10', plan_id: 'plan_pro_yearly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
+      { id: 'py11', plan_id: 'plan_pro_yearly', feature_key: 'export_reports', is_enabled: true, limit_value: 0 },
+      { id: 'py12', plan_id: 'plan_pro_yearly', feature_key: 'staff_transfer', is_enabled: true, limit_value: 0 },
+      { id: 'py13', plan_id: 'plan_pro_yearly', feature_key: 'api_webhook_access', is_enabled: false, limit_value: 0 },
     ],
   },
   {
     id: 'plan_enterprise',
     code: 'ENTERPRISE',
     name: 'Enterprise Monthly',
-    description: 'Solusi tanpa batas kuota untuk jaringan franchise dan operasional skala besar.',
-    price_minor: 49900000,
+    description: 'Solusi tanpa batas kuota untuk jaringan franchise dan chain store yang butuh integrasi penuh.',
+    price_minor: 0,
     billing_cycle: 'MONTHLY',
     is_public: true,
     is_active: true,
@@ -138,23 +126,22 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'e3', plan_id: 'plan_enterprise', feature_key: 'max_raw_materials', is_enabled: true, limit_value: -1 },
       { id: 'e4', plan_id: 'plan_enterprise', feature_key: 'max_staff_per_outlet', is_enabled: true, limit_value: -1 },
       { id: 'e5', plan_id: 'plan_enterprise', feature_key: 'history_days_limit', is_enabled: true, limit_value: -1 },
-      { id: 'e6', plan_id: 'plan_enterprise', feature_key: 'export_reports', is_enabled: true, limit_value: 0 },
-      { id: 'e7', plan_id: 'plan_enterprise', feature_key: 'staff_transfer', is_enabled: true, limit_value: 0 },
+      { id: 'e6', plan_id: 'plan_enterprise', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
+      { id: 'e7', plan_id: 'plan_enterprise', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
       { id: 'e8', plan_id: 'plan_enterprise', feature_key: 'stock_opname_collaborative', is_enabled: true, limit_value: 0 },
-      { id: 'e9', plan_id: 'plan_enterprise', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
-      { id: 'e10', plan_id: 'plan_enterprise', feature_key: 'custom_branding', is_enabled: true, limit_value: 0 },
-      { id: 'e11', plan_id: 'plan_enterprise', feature_key: 'api_webhook_access', is_enabled: true, limit_value: 0 },
-      { id: 'e12', plan_id: 'plan_enterprise', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
-      { id: 'e13', plan_id: 'plan_enterprise', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
-      { id: 'e14', plan_id: 'plan_enterprise', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
+      { id: 'e9', plan_id: 'plan_enterprise', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
+      { id: 'e10', plan_id: 'plan_enterprise', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
+      { id: 'e11', plan_id: 'plan_enterprise', feature_key: 'export_reports', is_enabled: true, limit_value: 0 },
+      { id: 'e12', plan_id: 'plan_enterprise', feature_key: 'staff_transfer', is_enabled: true, limit_value: 0 },
+      { id: 'e13', plan_id: 'plan_enterprise', feature_key: 'api_webhook_access', is_enabled: true, limit_value: 0 },
     ],
   },
   {
     id: 'plan_enterprise_yearly',
     code: 'ENTERPRISE',
     name: 'Enterprise Yearly',
-    description: 'Solusi tanpa batas kuota tahunan (hemat 2 bulan) untuk jaringan franchise.',
-    price_minor: 499000000,
+    description: 'Solusi tanpa batas kuota untuk jaringan franchise dan chain store yang butuh integrasi penuh.',
+    price_minor: 0,
     billing_cycle: 'YEARLY',
     is_public: true,
     is_active: true,
@@ -165,18 +152,171 @@ const FALLBACK_PLANS: SaaSPlan[] = [
       { id: 'ey3', plan_id: 'plan_enterprise_yearly', feature_key: 'max_raw_materials', is_enabled: true, limit_value: -1 },
       { id: 'ey4', plan_id: 'plan_enterprise_yearly', feature_key: 'max_staff_per_outlet', is_enabled: true, limit_value: -1 },
       { id: 'ey5', plan_id: 'plan_enterprise_yearly', feature_key: 'history_days_limit', is_enabled: true, limit_value: -1 },
-      { id: 'ey6', plan_id: 'plan_enterprise_yearly', feature_key: 'export_reports', is_enabled: true, limit_value: 0 },
-      { id: 'ey7', plan_id: 'plan_enterprise_yearly', feature_key: 'staff_transfer', is_enabled: true, limit_value: 0 },
+      { id: 'ey6', plan_id: 'plan_enterprise_yearly', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
+      { id: 'ey7', plan_id: 'plan_enterprise_yearly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
       { id: 'ey8', plan_id: 'plan_enterprise_yearly', feature_key: 'stock_opname_collaborative', is_enabled: true, limit_value: 0 },
-      { id: 'ey9', plan_id: 'plan_enterprise_yearly', feature_key: 'dual_stock_auto_unpack', is_enabled: true, limit_value: 0 },
-      { id: 'ey10', plan_id: 'plan_enterprise_yearly', feature_key: 'custom_branding', is_enabled: true, limit_value: 0 },
-      { id: 'ey11', plan_id: 'plan_enterprise_yearly', feature_key: 'api_webhook_access', is_enabled: true, limit_value: 0 },
-      { id: 'ey12', plan_id: 'plan_enterprise_yearly', feature_key: 'no_ads', is_enabled: true, limit_value: 0 },
-      { id: 'ey13', plan_id: 'plan_enterprise_yearly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
-      { id: 'ey14', plan_id: 'plan_enterprise_yearly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
+      { id: 'ey9', plan_id: 'plan_enterprise_yearly', feature_key: 'promo_engine', is_enabled: true, limit_value: 0 },
+      { id: 'ey10', plan_id: 'plan_enterprise_yearly', feature_key: 'custom_receipt', is_enabled: true, limit_value: 0 },
+      { id: 'ey11', plan_id: 'plan_enterprise_yearly', feature_key: 'export_reports', is_enabled: true, limit_value: 0 },
+      { id: 'ey12', plan_id: 'plan_enterprise_yearly', feature_key: 'staff_transfer', is_enabled: true, limit_value: 0 },
+      { id: 'ey13', plan_id: 'plan_enterprise_yearly', feature_key: 'api_webhook_access', is_enabled: true, limit_value: 0 },
     ],
   },
 ]
+
+const COMPARISON_FEATURES: {
+  key: string
+  label: string
+  isNumeric?: boolean
+  unit?: string
+}[] = [
+  { key: 'max_outlets', label: 'Maksimal Cabang Outlet', isNumeric: true, unit: 'Outlet' },
+  { key: 'max_products', label: 'Maksimal Katalog Produk', isNumeric: true, unit: 'Produk' },
+  { key: 'max_raw_materials', label: 'Maksimal Bahan Baku', isNumeric: true, unit: 'Bahan' },
+  { key: 'max_staff_per_outlet', label: 'Maksimal Staf Kasir / Outlet', isNumeric: true, unit: 'Staf' },
+  { key: 'history_days_limit', label: 'Batas Riwayat Laporan', isNumeric: true, unit: 'Hari' },
+  { key: 'dual_stock_auto_unpack', label: 'Dual-Stock & Auto-Unpack' },
+  { key: 'no_ads', label: 'Bebas Iklan (Ad-Free)' },
+  { key: 'stock_opname_collaborative', label: 'Stock Opname Kolaboratif (Mobile SO)' },
+  { key: 'promo_engine', label: 'Promo Engine, Kupon & Bundling' },
+  { key: 'custom_receipt', label: 'Desain Struk Kustom & Tanpa Watermark' },
+  { key: 'export_reports', label: 'Ekspor Laporan Excel / CSV / PDF' },
+  { key: 'staff_transfer', label: 'Transfer Staf Antar Outlet' },
+  { key: 'api_webhook_access', label: 'Akses REST API & Webhooks' },
+]
+
+const SALES_WHATSAPP_URL = 'https://wa.me/6289673935314'
+
+function normalizePlanTitle(name: string): string {
+  const cleaned = name.replace(/\s+(monthly|yearly|bulanan|tahunan)$/i, '').trim()
+  return cleaned || name
+}
+
+function getPlanHighlights(plan: SaaSPlan): {
+  header?: string
+  bullets: string[]
+} {
+  const code = plan.code.toUpperCase()
+  const byKey = new Map<string, SaaSPlanFeature>()
+  for (const pf of plan.features ?? []) {
+    byKey.set(pf.feature_key, pf)
+  }
+
+  const getLimit = (key: string): number | null => {
+    const pf = byKey.get(key)
+    return pf ? pf.limit_value : null
+  }
+  const isOn = (key: string): boolean => Boolean(byKey.get(key)?.is_enabled)
+
+  if (code === 'FREE') {
+    const outlets = getLimit('max_outlets') ?? 1
+    const products = getLimit('max_products') ?? 50
+    const materials = getLimit('max_raw_materials') ?? 50
+    const staff = getLimit('max_staff_per_outlet') ?? 2
+    const history = getLimit('history_days_limit') ?? 30
+
+    const bullets = [
+      outlets === -1
+        ? 'Cabang Outlet Tanpa Batas'
+        : outlets === 1
+          ? '1 Cabang Outlet'
+          : `Hingga ${outlets} Cabang Outlet`,
+      products === -1 && materials === -1
+        ? 'Produk & Bahan Baku Tanpa Batas'
+        : `Hingga ${products === -1 ? '∞' : products} Produk & ${materials === -1 ? '∞' : materials} Bahan Baku`,
+      staff === -1 ? 'Staf Kasir Tanpa Batas' : `Maks. ${staff} Staf Kasir / Outlet`,
+      history === -1 ? 'Riwayat Laporan Tanpa Batas' : `Riwayat Laporan ${history} Hari`,
+    ]
+    if (isOn('dual_stock_auto_unpack')) {
+      bullets.push('Dual-Stock & Auto-Unpack')
+    }
+    return { bullets }
+  }
+
+  if (code === 'PRO') {
+    const outlets = getLimit('max_outlets') ?? 5
+    const products = getLimit('max_products') ?? -1
+    const materials = getLimit('max_raw_materials') ?? -1
+    const staff = getLimit('max_staff_per_outlet') ?? 10
+    const history = getLimit('history_days_limit') ?? -1
+
+    return {
+      header: 'Semua di Starter, ditambah:',
+      bullets: [
+        outlets === -1 ? 'Cabang Outlet Tanpa Batas' : `Hingga ${outlets} Cabang Outlet`,
+        products === -1 && materials === -1 && history === -1
+          ? 'Produk, Bahan & Riwayat Tanpa Batas'
+          : `Produk ${products === -1 ? '∞' : products}, Bahan ${materials === -1 ? '∞' : materials} & Riwayat ${history === -1 ? '∞' : `${history} Hari`}`,
+        staff === -1 ? 'Staf Kasir Tanpa Batas' : `Maks. ${staff} Staf Kasir / Outlet`,
+        'Stock Opname Mobile (godinov SO)',
+        'Promo Engine, Bundling & Struk Kustom',
+        'Ekspor Excel & Bebas Iklan (Ad-Free)',
+      ],
+    }
+  }
+
+  return {
+    header: 'Semua di Pro Growth, ditambah:',
+    bullets: [
+      'Cabang & Staf Tanpa Batas',
+      'Akses REST API & Webhooks',
+      'Modul Kustom Sesuai SOP Bisnis',
+      'Server Dedicated & Pendampingan Khusus',
+    ],
+  }
+}
+
+function getComparisonCell(
+  plan: SaaSPlan,
+  spec: { key: string; isNumeric?: boolean; unit?: string },
+): { text?: string; included: boolean } {
+  const pf =
+    plan.features?.find((f) => f.feature_key === spec.key) ??
+    (spec.key === 'custom_receipt'
+      ? plan.features?.find((f) => f.feature_key === 'custom_branding')
+      : undefined)
+
+  if (!pf) {
+    return { included: false }
+  }
+
+  if (spec.isNumeric) {
+    if (pf.limit_value === -1) {
+      return { text: 'Tanpa Batas', included: true }
+    }
+    if (pf.limit_value > 0) {
+      return {
+        text: spec.unit ? `${pf.limit_value} ${spec.unit}` : `${pf.limit_value}`,
+        included: true,
+      }
+    }
+    return { included: false }
+  }
+
+  return { included: Boolean(pf.is_enabled) }
+}
+
+function computeYearlySavingsBadge(allPlans: SaaSPlan[]): string {
+  const proMonthly = allPlans.find(
+    (p) => p.code.toUpperCase() === 'PRO' && p.billing_cycle.toUpperCase() === 'MONTHLY',
+  )
+  const proYearly = allPlans.find(
+    (p) => p.code.toUpperCase() === 'PRO' && p.billing_cycle.toUpperCase() === 'YEARLY',
+  )
+  if (!proMonthly || !proYearly || proMonthly.price_minor <= 0 || proYearly.price_minor <= 0) {
+    return 'Hemat 7%'
+  }
+  const annualized = proMonthly.price_minor * 12
+  if (proYearly.price_minor >= annualized) return ''
+  const savings = annualized - proYearly.price_minor
+  const savedMonths = savings / proMonthly.price_minor
+  const roundedMonths = Math.round(savedMonths)
+  if (roundedMonths >= 1 && Math.abs(savedMonths - roundedMonths) < 0.05) {
+    return `Hemat ${roundedMonths} Bulan`
+  }
+  const pct = Math.round((savings / annualized) * 100)
+  return pct > 0 ? `Hemat ${pct}%` : ''
+}
 
 function formatCycle(cycle: string): string {
   switch (cycle?.toUpperCase()) {
@@ -191,32 +331,10 @@ function formatCycle(cycle: string): string {
   }
 }
 
-function formatFeatureItem(pf: SaaSPlanFeature): { label: string; badge: string | null; enabled: boolean } {
-  const label = pf.feature?.name || FEATURE_LABELS[pf.feature_key] || pf.feature_key
-  const isNumeric =
-    pf.feature?.value_type === 'NUMERIC_LIMIT' ||
-    pf.feature_key.startsWith('max_') ||
-    pf.feature_key.endsWith('_limit') ||
-    pf.feature_key.endsWith('_mb')
-
-  if (isNumeric) {
-    return {
-      label,
-      badge: pf.limit_value === -1 ? 'Tanpa Batas (∞)' : `${pf.limit_value}`,
-      enabled: pf.is_enabled && pf.limit_value !== 0,
-    }
-  }
-
-  return {
-    label,
-    badge: null,
-    enabled: pf.is_enabled,
-  }
-}
-
 export function SubscriptionOfferingScreen() {
   const queryClient = useQueryClient()
   const [billingCycle, setBillingCycle] = React.useState<'MONTHLY' | 'YEARLY'>('MONTHLY')
+  const [showComparison, setShowComparison] = React.useState(false)
   const [selectedPlan, setSelectedPlan] = React.useState<SaaSPlan | null>(null)
   const [paymentMethod, setPaymentMethod] = React.useState<'QRIS' | 'VA' | 'WALLET'>('QRIS')
   const [checkoutResult, setCheckoutResult] = React.useState<CheckoutSubscriptionResponse | null>(
@@ -244,6 +362,11 @@ export function SubscriptionOfferingScreen() {
     ;(data?.plans ?? []).forEach((p) => map.set(p.id, p))
     return Array.from(map.values()).sort((a, b) => a.sort_order - b.sort_order)
   }, [data?.plans])
+
+  const yearlySavingsBadge = React.useMemo(
+    () => computeYearlySavingsBadge(allPlans),
+    [allPlans],
+  )
 
   const plans = React.useMemo(() => {
     return allPlans.filter((p) => {
@@ -388,56 +511,73 @@ export function SubscriptionOfferingScreen() {
       <div className="flex flex-col items-center justify-center gap-2">
         <div
           data-tour="sub-billing-cycle-toggle"
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-surface p-1 shadow-xs"
+          className="inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-border bg-surface p-1 shadow-xs"
         >
           <button
             type="button"
             onClick={() => setBillingCycle('MONTHLY')}
             className={
               billingCycle === 'MONTHLY'
-                ? 'rounded-full bg-brand-cobalt px-5 py-2 text-pos-xs font-bold text-white shadow-xs transition-colors'
-                : 'rounded-full px-5 py-2 text-pos-xs font-semibold text-fg-muted hover:text-fg transition-colors'
+                ? 'rounded-full bg-[#004AC6] px-4 py-2 text-pos-xs font-bold text-white shadow-xs transition-colors sm:px-5'
+                : 'rounded-full px-4 py-2 text-pos-xs font-semibold text-fg-muted transition-colors hover:text-fg sm:px-5'
             }
           >
-            Bulanan (Monthly)
+            Bulanan
           </button>
           <button
             type="button"
             onClick={() => setBillingCycle('YEARLY')}
             className={
               billingCycle === 'YEARLY'
-                ? 'inline-flex items-center gap-1.5 rounded-full bg-brand-cobalt px-5 py-2 text-pos-xs font-bold text-white shadow-xs transition-colors'
-                : 'inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-pos-xs font-semibold text-fg-muted hover:text-fg transition-colors'
+                ? 'inline-flex items-center gap-1.5 rounded-full bg-[#004AC6] px-4 py-2 text-pos-xs font-bold text-white shadow-xs transition-colors sm:px-5'
+                : 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-pos-xs font-semibold text-fg-muted transition-colors hover:text-fg sm:px-5'
             }
           >
-            <span>Tahunan (Annually)</span>
-            <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-              Hemat 2 Bulan
-            </span>
+            <span>Tahunan</span>
+            {yearlySavingsBadge ? (
+              <span
+                className={
+                  billingCycle === 'YEARLY'
+                    ? 'whitespace-nowrap rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white'
+                    : 'whitespace-nowrap rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300'
+                }
+              >
+                {yearlySavingsBadge}
+              </span>
+            ) : null}
           </button>
         </div>
       </div>
 
-      {/* Grid Offering Paket Langganan */}
-      <section data-tour="sub-plan-cards" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      {/* Grid Offering Paket Langganan — 3 Kolom Proporsional */}
+      <section data-tour="sub-plan-cards" className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {plans.map((plan) => {
-          const isPro = plan.code.toUpperCase() === 'PRO'
+          const code = plan.code.toUpperCase()
+          const isPro = code === 'PRO'
+          const isEnterprise = code === 'ENTERPRISE'
           const isCurrent =
             plan.id === currentPlanId ||
-            (plan.code.toUpperCase() === 'FREE' && currentPlanCode === 'FREE')
-          const isFree = plan.code.toUpperCase() === 'FREE' || plan.billing_cycle === 'LIFETIME'
+            (code === 'FREE' && currentPlanCode === 'FREE')
+          const isFree = code === 'FREE' || plan.billing_cycle === 'LIFETIME'
+          const isCustomEnterprise = isEnterprise && plan.price_minor <= 0
+          const displayTitle = normalizePlanTitle(plan.name)
+          const { header: featureHeader, bullets } = getPlanHighlights(plan)
+          const perMonthInYearly =
+            plan.billing_cycle?.toUpperCase() === 'YEARLY' && plan.price_minor > 0
+              ? Math.round(plan.price_minor / 12)
+              : null
 
           return (
             <div
               key={plan.id}
               className={
                 isPro
-                  ? 'relative flex flex-col justify-between rounded-2xl border-2 border-accent bg-surface p-6 shadow-md'
+                  ? 'relative flex flex-col justify-between rounded-2xl border-2 border-[#004AC6] bg-surface p-6 shadow-xl'
                   : 'relative flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 shadow-xs'
               }
             >
               {isPro ? (
-                <div className="absolute -top-3.5 left-6 inline-flex items-center gap-1 rounded-full bg-brand-cobalt px-3 py-1 text-pos-xs font-bold text-white shadow-xs">
+                <div className="absolute -top-3.5 left-6 inline-flex items-center gap-1 rounded-full bg-[#004AC6] px-3 py-1 text-pos-xs font-bold text-white shadow-xs">
                   <Sparkles className="size-3.5" aria-hidden="true" />
                   <span>Paling Populer</span>
                 </div>
@@ -445,92 +585,212 @@ export function SubscriptionOfferingScreen() {
 
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-pos-lg font-bold text-fg">{plan.name}</h2>
-                  <span className="rounded-md bg-bg-muted px-2 py-0.5 font-mono text-pos-xs font-semibold text-fg-muted uppercase">
+                  <h2 className="text-pos-lg font-bold text-fg">{displayTitle}</h2>
+                  <span className="shrink-0 rounded-md bg-bg-muted px-2 py-0.5 font-mono text-pos-xs font-semibold text-fg-muted uppercase">
                     {plan.code}
                   </span>
                 </div>
 
-                <p className="mt-2 min-h-[2.5rem] text-pos-sm text-fg-muted">{plan.description}</p>
+                <p className="mt-2 min-h-[2.75rem] text-pos-sm leading-relaxed text-fg-muted">
+                  {plan.description}
+                </p>
 
                 <div className="mt-5 border-y border-border py-4">
                   {isFree ? (
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="text-pos-2xl font-extrabold text-fg">Gratis</span>
-                      <span className="text-pos-xs text-fg-muted">Selamanya</span>
+                    <div>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-mono text-pos-2xl font-extrabold text-fg tabular-nums">
+                          Rp 0
+                        </span>
+                        <span className="text-pos-xs text-fg-muted">/bln</span>
+                      </div>
+                      <p className="mt-0.5 text-pos-xs text-fg-subtle">Gratis selamanya</p>
+                    </div>
+                  ) : isCustomEnterprise ? (
+                    <div>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-mono text-pos-2xl font-extrabold text-fg">
+                          Custom
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-pos-xs text-fg-subtle">
+                        Sesuai kebutuhan jaringan outlet
+                      </p>
                     </div>
                   ) : (
                     <div>
                       <div className="flex items-baseline gap-1.5">
-                        <span className="font-mono text-pos-2xl font-extrabold text-fg">
-                          {formatIdr(plan.price_minor)}
+                        <span className="font-mono text-pos-2xl font-extrabold text-fg tabular-nums">
+                          {formatIdr(perMonthInYearly ?? plan.price_minor)}
                         </span>
-                        <span className="text-pos-xs text-fg-muted">
-                          {formatCycle(plan.billing_cycle)}
-                        </span>
+                        <span className="text-pos-xs text-fg-muted">/bln</span>
                       </div>
-                      <p className="mt-0.5 text-pos-xs text-fg-subtle">
-                        Belum termasuk PPN 11% • Aktivasi instan
+                      <p className="mt-0.5 text-pos-xs text-fg-subtle tabular-nums">
+                        {perMonthInYearly
+                          ? `Ditagih ${formatIdr(plan.price_minor)} / tahun • Belum PPN 11%`
+                          : `Ditagih per bulan (${formatCycle(plan.billing_cycle)}) • Belum PPN 11%`}
                       </p>
                     </div>
                   )}
                 </div>
 
-                {/* Daftar Fitur Paket */}
-                <ul className="mt-5 space-y-2.5 text-pos-sm">
-                  {(plan.features ?? []).map((pf) => {
-                    const item = formatFeatureItem(pf)
-                    return (
-                      <li
-                        key={pf.feature_key}
-                        className={
-                          item.enabled
-                            ? 'flex items-start justify-between gap-2 text-fg'
-                            : 'flex items-start justify-between gap-2 text-fg-subtle line-through opacity-60'
-                        }
-                      >
-                        <div className="flex items-start gap-2">
-                          {item.enabled ? (
-                            <Check className="mt-0.5 size-4 shrink-0 text-accent" />
-                          ) : (
-                            <X className="mt-0.5 size-4 shrink-0 text-fg-subtle" />
-                          )}
-                          <span>{item.label}</span>
-                        </div>
-                        {item.badge ? (
-                          <span className="shrink-0 rounded bg-bg-muted px-1.5 py-0.5 font-mono text-pos-xs font-semibold text-fg">
-                            {item.badge}
-                          </span>
-                        ) : null}
+                {/* Pola Ringkas Cumulative Inheritance (4–6 Poin Positif) */}
+                <div className="mt-5">
+                  {featureHeader ? (
+                    <p className="mb-2.5 text-pos-xs font-semibold text-fg-muted">
+                      {featureHeader}
+                    </p>
+                  ) : null}
+                  <ul className="space-y-2.5 text-pos-sm">
+                    {bullets.map((bullet) => (
+                      <li key={bullet} className="flex items-start gap-2.5 text-fg">
+                        <Check
+                          className={
+                            isPro
+                              ? 'mt-0.5 size-4 shrink-0 text-[#004AC6]'
+                              : 'mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400'
+                          }
+                        />
+                        <span>{bullet}</span>
                       </li>
-                    )
-                  })}
-                </ul>
+                    ))}
+                  </ul>
+                </div>
               </div>
 
-              <div className="mt-8 pt-2">
+              <div className="mt-7 pt-2">
                 {isCurrent ? (
-                  <Button variant="neutral" className="w-full" disabled>
+                  <Button variant="neutral" className="h-11 w-full" disabled>
                     Paket Aktif Saat Ini
                   </Button>
                 ) : isFree ? (
-                  <Button variant="ghost" className="w-full" disabled>
+                  <Button variant="neutral" className="h-11 w-full" disabled>
                     Paket Dasar
                   </Button>
+                ) : isCustomEnterprise ? (
+                  <a
+                    href={SALES_WHATSAPP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-4 text-pos-sm font-semibold text-fg transition-colors hover:bg-bg-muted"
+                  >
+                    <span>Hubungi Sales</span>
+                    <ExternalLink className="size-4" aria-hidden="true" />
+                  </a>
                 ) : (
                   <Button
                     variant={isPro ? 'primary' : 'neutral'}
-                    className="w-full"
+                    className={
+                      isPro
+                        ? 'h-11 w-full bg-[#004AC6] text-white hover:bg-[#003EA8]'
+                        : 'h-11 w-full'
+                    }
                     onClick={() => openCheckout(plan)}
                   >
                     <Sparkles className="size-4" aria-hidden="true" />
-                    <span>Upgrade ke {plan.name}</span>
+                    <span>Upgrade ke {displayTitle}</span>
                   </Button>
                 )}
               </div>
             </div>
           )
         })}
+      </section>
+
+      {/* Accordion Perbandingan Lengkap Semua Fitur (13 saas_features) */}
+      <section className="space-y-4">
+        <div className="flex justify-center">
+          <button
+            type="button"
+            aria-expanded={showComparison}
+            aria-controls="fe-pricing-comparison"
+            onClick={() => setShowComparison((prev) => !prev)}
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-border-strong bg-surface px-5 text-pos-sm font-semibold text-fg shadow-xs transition-colors hover:bg-bg-muted"
+          >
+            <span>
+              {showComparison
+                ? 'Tutup perbandingan fitur'
+                : 'Lihat perbandingan lengkap semua fitur'}
+            </span>
+            <ChevronDown
+              className={
+                showComparison
+                  ? 'size-4 rotate-180 transition-transform duration-200'
+                  : 'size-4 transition-transform duration-200'
+              }
+            />
+          </button>
+        </div>
+
+        {showComparison ? (
+          <div
+            id="fe-pricing-comparison"
+            className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs"
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-border bg-bg-muted/60">
+                    <th className="px-4 py-3.5 text-pos-xs font-semibold uppercase tracking-wider text-fg-muted sm:px-6">
+                      Fitur Platform
+                    </th>
+                    {plans.map((plan) => (
+                      <th
+                        key={plan.id}
+                        className={
+                          plan.code.toUpperCase() === 'PRO'
+                            ? 'px-4 py-3.5 text-center text-pos-sm font-bold text-[#004AC6] sm:px-6'
+                            : 'px-4 py-3.5 text-center text-pos-sm font-bold text-fg sm:px-6'
+                        }
+                      >
+                        {normalizePlanTitle(plan.name)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {COMPARISON_FEATURES.map((spec) => (
+                    <tr key={spec.key} className="transition-colors hover:bg-bg-muted/30">
+                      <td className="px-4 py-3 text-pos-sm font-medium text-fg sm:px-6">
+                        {spec.label}
+                      </td>
+                      {plans.map((plan) => {
+                        const cell = getComparisonCell(plan, spec)
+                        const isProPlan = plan.code.toUpperCase() === 'PRO'
+                        return (
+                          <td
+                            key={`${plan.id}-${spec.key}`}
+                            className="px-4 py-3 text-center text-pos-sm sm:px-6"
+                          >
+                            {cell.text ? (
+                              <span className="inline-block rounded-full bg-bg-muted px-2.5 py-0.5 font-mono text-pos-xs font-semibold text-fg tabular-nums">
+                                {cell.text}
+                              </span>
+                            ) : cell.included ? (
+                              <Check
+                                aria-label="Tersedia"
+                                className={
+                                  isProPlan
+                                    ? 'mx-auto size-4 text-[#004AC6]'
+                                    : 'mx-auto size-4 text-emerald-600 dark:text-emerald-400'
+                                }
+                              />
+                            ) : (
+                              <X
+                                aria-label="Tidak tersedia"
+                                className="mx-auto size-4 text-fg-subtle opacity-40"
+                              />
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {/* Jaminan Keamanan & Aktivasi */}
@@ -743,6 +1003,7 @@ export function SubscriptionOfferingScreen() {
                         </Button>
                         <Button
                           variant="primary"
+                          className="bg-[#004AC6] text-white hover:bg-[#003EA8]"
                           disabled={
                             checkoutMut.isPending || (paymentMethod === 'WALLET' && !walletEnough)
                           }

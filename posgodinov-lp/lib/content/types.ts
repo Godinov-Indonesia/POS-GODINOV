@@ -21,14 +21,19 @@ export interface BentoItem {
 
 export interface PricingPlan {
   id: string;
+  code?: "FREE" | "PRO" | "ENTERPRISE" | string;
   name: string;
   description: string;
   monthlyPrice: number | null;
   yearlyPricePerMonth: number | null;
+  yearlyTotalPrice?: number | null;
+  yearlySavingsLabel?: string | null;
   highlighted?: boolean;
   outletLimit: string;
   deviceLimit: string;
-  features: { name: string; included: boolean }[];
+  featureHeader?: string;
+  highlights: string[];
+  features: { key?: string; name: string; valueLabel?: string; included: boolean }[];
   ctaText: string;
   ctaHref: string;
   customPrice?: boolean;

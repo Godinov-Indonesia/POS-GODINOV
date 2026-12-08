@@ -4,6 +4,7 @@ import {
   BookOpen,
   Boxes,
   ClipboardCheck,
+  CreditCard,
   FileBarChart,
   Layers,
   LayoutDashboard,
@@ -112,6 +113,12 @@ const NAV: NavGroup[] = [
         label: 'Desain Struk',
         icon: ReceiptText,
         tourId: 'nav-settings-receipt',
+      },
+      {
+        href: '/admin/subscription',
+        label: 'Langganan',
+        icon: CreditCard,
+        tourId: 'nav-subscription',
       },
       {
         href: '/admin/unduh-app',

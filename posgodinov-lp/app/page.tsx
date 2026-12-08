@@ -24,6 +24,7 @@ export default async function HomePage() {
         plans={content.pricing.plans}
         heading={content.pricing.heading}
         subheading={content.pricing.subheading}
+        yearlyDiscountNote={content.pricing.yearlyDiscountNote}
       />
       <FaqSection
         items={content.faq.items}
