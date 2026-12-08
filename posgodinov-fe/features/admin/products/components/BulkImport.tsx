@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import * as React from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -78,24 +79,39 @@ const STEPS = [
 
 /** Impor Massal — Produk, Kategori, dan Bahan Baku. */
 export function BulkImport() {
+  const searchParams = useSearchParams()
+  const rawKind = searchParams.get('kind')
+  const initialKind: ImportKind =
+    rawKind === 'categories' || rawKind === 'raw-materials' || rawKind === 'products'
+      ? rawKind
+      : 'products'
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Impor Massal"
         description="Unduh template Excel, unggah kembali, lalu periksa validasi sebelum impor."
       />
-      <OutletGuard>{(outletId) => <ImportInner outletId={outletId} />}</OutletGuard>
+      <OutletGuard>
+        {(outletId) => <BulkImportContent outletId={outletId} initialKind={initialKind} />}
+      </OutletGuard>
     </div>
   )
 }
 
-function ImportInner({ outletId }: { outletId: string }) {
+export function BulkImportContent({
+  outletId,
+  initialKind = 'products',
+}: {
+  outletId: string
+  initialKind?: ImportKind
+}) {
   const { data: categories, isPending: categoriesPending } = useCategories(outletId)
   const createProducts = useCreateProductsBulk(outletId)
   const createCategories = useCreateCategoriesBulk(outletId)
   const createRawMaterials = useCreateRawMaterialsBulk(outletId)
 
-  const [kind, setKind] = React.useState<ImportKind>('products')
+  const [kind, setKind] = React.useState<ImportKind>(initialKind)
   const [matrix, setMatrix] = React.useState<SpreadsheetMatrix | null>(null)
   const [fileName, setFileName] = React.useState<string | null>(null)
   const [sourceMode, setSourceMode] = React.useState<'file' | 'text'>('file')

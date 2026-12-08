@@ -20,11 +20,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import id.godinov.pos.BuildConfig
 import id.godinov.pos.data.local.ActiveShiftSession
 import id.godinov.pos.data.local.BoundTerminal
 import id.godinov.pos.data.local.OutboxSyncWorker
 import id.godinov.pos.data.local.TerminalStorage
 import id.godinov.pos.data.network.MasterDataSnapshot
+import id.godinov.pos.data.network.ReceiptLogoCache
 import id.godinov.pos.ui.activation.KeyActivationRoute
 import id.godinov.pos.ui.cashier.CashierLoginRoute
 import id.godinov.pos.ui.components.dismissKeyboardOnTap
@@ -152,6 +154,12 @@ fun PosAppRoot(
                         onFeedbackConsumed = { pendingFeedback = null },
                         onMasterDataSaved = { snapshot ->
                             storage.saveMasterData(snapshot)
+                            ReceiptLogoCache.syncLogoIfNeeded(
+                                context = context,
+                                config = snapshot.receiptConfig,
+                                storage = storage,
+                                baseUrl = BuildConfig.API_BASE_URL,
+                            )
                             masterSnapshot = snapshot.slimForMemory()
                         },
                         onUnlockToCashier = { snapshot ->

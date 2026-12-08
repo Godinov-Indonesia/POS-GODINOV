@@ -177,7 +177,7 @@ function RestockInner({ outletId }: { outletId: string }) {
         }),
       )
       toast.success(`${filled.length} restock dicatat`)
-      router.replace('/admin/reports/restock')
+      router.replace('/admin/inventory')
     } catch (err) {
       toastApiError(err, 'Gagal mencatat restock')
     }

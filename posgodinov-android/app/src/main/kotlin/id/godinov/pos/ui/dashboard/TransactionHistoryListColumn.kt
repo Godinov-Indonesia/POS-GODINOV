@@ -132,11 +132,11 @@ private fun ServerLookupCard(tx: LookupTransactionDetail, isSelected: Boolean, o
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                HistoryStatusBadge(label = tx.status, isError = isVoided, isHighlight = !isVoided)
+                HistoryStatusBadge(label = humanizePosCode(tx.status), isError = isVoided, isHighlight = !isVoided)
             }
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "${tx.paymentMethod} - ${tx.items.size} item",
+                    text = "${humanizePosCode(tx.paymentMethod)} - ${tx.items.size} item",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isSelected) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -161,8 +161,8 @@ private fun LocalHistoryCard(tx: LocalTransactionEntity, isSelected: Boolean, on
     val printed = tx.receiptPrintedAtMs != null
     val voided = tx.status == "VOIDED"
     val statusLabel = when {
-        voided -> "VOID"
-        tx.returnState != "NONE" -> "RETUR (${tx.returnState})"
+        voided -> "Dibatalkan"
+        tx.returnState != "NONE" -> "Retur (${humanizePosCode(tx.returnState)})"
         printed && tx.reprintCount > 0 -> "Cetak Ulang ${tx.reprintCount}x"
         printed -> "Tercetak"
         else -> "Belum Cetak"
@@ -190,7 +190,7 @@ private fun LocalHistoryCard(tx: LocalTransactionEntity, isSelected: Boolean, on
             }
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "${tx.paymentMethod} - ${tx.customerName}",
+                    text = "${humanizePosCode(tx.paymentMethod)} - ${tx.customerName}",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isSelected) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -244,11 +244,11 @@ internal fun LocalTransactionEntity.toReceiptPreviewModel(
         if (remainderDiscount > 0L) promoItems + ReceiptPreviewDiscountItem("Diskon Tambahan", remainderDiscount, isPromo = false) else promoItems
     val tendered = if (paymentMethod == "CASH" && cashReceivedRupiah > 0L) cashReceivedRupiah else totalRupiah
     val badge = when {
-        status == "VOIDED" -> "VOID"
-        returnState != "NONE" -> "RETUR ($returnState)"
-        receiptPrintedAtMs != null && reprintCount > 0 -> "CETAK ULANG (${reprintCount}x)"
-        receiptPrintedAtMs != null -> "TERCETAK"
-        else -> "BELUM CETAK"
+        status == "VOIDED" -> "Dibatalkan"
+        returnState != "NONE" -> "Retur (${humanizePosCode(returnState)})"
+        receiptPrintedAtMs != null && reprintCount > 0 -> "Cetak Ulang (${reprintCount}x)"
+        receiptPrintedAtMs != null -> "Tercetak"
+        else -> "Belum Cetak"
     }
     return ReceiptPreviewModel(
         shortCode = shortCode,
@@ -259,7 +259,7 @@ internal fun LocalTransactionEntity.toReceiptPreviewModel(
             ReceiptPreviewLine(it.productName, it.quantity, it.unitPriceRupiah, (it.unitPriceRupiah * it.quantity - it.discountRupiah).coerceAtLeast(0L), it.discountRupiah)
         },
         subtotalRupiah = subtotalRupiah, discounts = allDiscounts, totalDiscountRupiah = discountRupiah,
-        grandTotalRupiah = totalRupiah, paymentMethodLabel = paymentMethod, tenderedRupiah = tendered,
+        grandTotalRupiah = totalRupiah, paymentMethodLabel = humanizePosCode(paymentMethod), tenderedRupiah = tendered,
         changeOrDeficitRupiah = (tendered - totalRupiah).coerceAtLeast(0L), statusBadge = badge,
         statusIsError = status == "VOIDED", emptyLinesHint = "Rincian item lokal belum dimuat.",
     )
@@ -279,9 +279,44 @@ internal fun LookupTransactionDetail.toReceiptPreviewModel(
             ReceiptPreviewLine(it.productName, it.quantity, it.unitPriceRupiah, (it.unitPriceRupiah * it.quantity - it.discountRupiah).coerceAtLeast(0L), it.discountRupiah)
         },
         subtotalRupiah = subtotalRupiah, totalDiscountRupiah = discountRupiah, grandTotalRupiah = totalRupiah,
-        paymentMethodLabel = paymentMethod, tenderedRupiah = totalRupiah, changeOrDeficitRupiah = 0L,
-        statusBadge = status, statusIsError = status == "VOIDED",
+        paymentMethodLabel = humanizePosCode(paymentMethod), tenderedRupiah = totalRupiah, changeOrDeficitRupiah = 0L,
+        statusBadge = humanizePosCode(status), statusIsError = status == "VOIDED",
     )
+
+internal fun humanizePosCode(raw: String): String {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return "-"
+    return when (clean.uppercase(Locale.US)) {
+        "COMPLETED" -> "Selesai"
+        "VOIDED", "CANCELLED" -> "Dibatalkan"
+        "PARTIAL", "PARTIALLY_RETURNED" -> "Sebagian"
+        "FULL", "FULLY_RETURNED" -> "Penuh"
+        "CASH" -> "Tunai"
+        "DEBIT", "CARD", "EDC" -> "Debit / EDC"
+        "QRIS" -> "QRIS"
+        "TRANSFER", "BANK_TRANSFER" -> "Transfer Bank"
+        "SPLIT" -> "Split Pembayaran"
+        "CASHIER_MISTAKE" -> "Kesalahan Input Kasir"
+        "CUSTOMER_CANCEL", "CUSTOMER_REQUEST", "CUSTOMER_CHANGED_MIND" -> "Permintaan Pelanggan"
+        "WRONG_ORDER", "WRONG_ITEM" -> "Salah Input Pesanan"
+        "HELD_ORDER" -> "Pesanan Tertunda"
+        "VOID_ITEM" -> "Pembatalan Item"
+        "VOID_TRANSACTION" -> "Pembatalan Transaksi"
+        "SHIFT_AUTO_CLOSED" -> "Shift Ditutup Otomatis Sistem"
+        "SHIFT_EMERGENCY_CLOSED" -> "Shift Ditutup Darurat oleh Admin"
+        "SELF_OVERRIDE_REVIEW_QUEUED" -> "Menunggu Tinjauan Manajer"
+        "MANAGER_APPROVED", "APPROVED" -> "Disetujui Manajer"
+        "APPROVED_LOCAL" -> "PIN Supervisor"
+        else ->
+            if (clean.contains('_') && clean == clean.uppercase(Locale.US)) {
+                clean.lowercase(Locale.US).split('_').filter { it.isNotEmpty() }.joinToString(" ") { w ->
+                    w.replaceFirstChar { it.uppercaseChar() }
+                }
+            } else {
+                clean
+            }
+    }
+}
 
 private fun parsePromosFromJson(raw: String): List<ReceiptPreviewDiscountItem> {
     if (raw.isBlank()) return emptyList()

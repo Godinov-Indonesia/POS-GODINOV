@@ -42,20 +42,12 @@ export const ADMIN_SHELL_TOUR_STEPS: TourStep[] = [
       'Daftarkan kasir/supervisor beserta PIN 4–6 digit, atur hak otorisasi, arsipkan, atau pindahkan antar-outlet.',
   },
   {
-    id: 'nav-categories',
-    target: 'nav-categories',
-    area: 'sidebar',
-    title: 'Kategori Menu',
-    description:
-      'Kelompokkan produk per tab di layar kasir Android & menu self-order (mendukung tambah satuan maupun massal).',
-  },
-  {
     id: 'nav-products',
     target: 'nav-products',
     area: 'sidebar',
-    title: 'Katalog Produk & Resep (BOM)',
+    title: 'Katalog Produk, Kategori & Resep (BOM)',
     description:
-      'Kelola harga jual, foto menu, dan penyusun resep bahan baku agar stok gudang otomatis terpotong setiap transaksi.',
+      'Kelola daftar menu, kategori tab kasir, harga jual, foto menu, dan resep bahan baku agar stok gudang otomatis terpotong setiap transaksi.',
   },
   {
     id: 'nav-products-import',
@@ -128,14 +120,6 @@ export const ADMIN_SHELL_TOUR_STEPS: TourStep[] = [
     title: 'Pembukuan & Laba Rugi',
     description:
       'Rekap penjualan kotor, diskon, estimasi HPP, belanja restock, waste, dan ekspor jurnal harian ke Excel.',
-  },
-  {
-    id: 'nav-reports-restock',
-    target: 'nav-reports-restock',
-    area: 'sidebar',
-    title: 'Laporan Riwayat Restock',
-    description:
-      'Audit riwayat pembelian stok bahan baku beserta pemasok dan total nilai belanjanya.',
   },
   {
     id: 'nav-settings-receipt',
@@ -486,35 +470,6 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
           area: 'main',
           title: 'Ubah Role & Izin Otorisasi',
           description: 'Sesuaikan peran, izin operasional kasir, serta status keaktifan akun.',
-        },
-      ],
-    },
-  },
-  {
-    match: (p) => p === '/admin/categories',
-    entry: {
-      tourKey: 'page:categories',
-      steps: [
-        {
-          id: 'categories-list-area',
-          target: 'categories-list-area',
-          area: 'main',
-          title: 'Daftar Kategori Outlet',
-          description: 'Menampilkan seluruh kategori produk yang akan tampil sebagai tab di layar kasir & menu QR.',
-        },
-        {
-          id: 'categories-single-form',
-          target: 'categories-single-form',
-          area: 'main',
-          title: 'Tambah Kategori Satuan',
-          description: 'Masukkan satu kategori baru beserta deskripsi singkatnya.',
-        },
-        {
-          id: 'categories-bulk-form',
-          target: 'categories-bulk-form',
-          area: 'main',
-          title: 'Tambah Banyak Kategori Sekaligus',
-          description: 'Ketik satu nama kategori per baris untuk menambahkan banyak kategori dalam satu kali simpan.',
         },
       ],
     },
@@ -1036,21 +991,6 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
           area: 'main',
           title: 'Jurnal Harian Pembukuan',
           description: 'Rincian pergerakan transaksi dan biaya operasional per hari pada rentang terpilih.',
-        },
-      ],
-    },
-  },
-  {
-    match: (p) => p === '/admin/reports/restock',
-    entry: {
-      tourKey: 'page:report-restock',
-      steps: [
-        {
-          id: 'report-restock-table',
-          target: 'report-restock-table',
-          area: 'main',
-          title: 'Riwayat Pembelian Stok',
-          description: 'Menampilkan waktu pembelian, nama bahan, kuantitas, harga per unit, total, dan pemasok.',
         },
       ],
     },

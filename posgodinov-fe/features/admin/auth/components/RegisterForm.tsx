@@ -67,6 +67,7 @@ export function RegisterForm() {
       <Field
         label="Nama bisnis"
         htmlFor="name"
+        required
         error={errors.name?.message}
         labelClassName={LABEL_CLASS}
       >
@@ -91,6 +92,7 @@ export function RegisterForm() {
       <Field
         label="Nama pemilik"
         htmlFor="owner_name"
+        required
         error={errors.owner_name?.message}
         labelClassName={LABEL_CLASS}
       >
@@ -114,6 +116,7 @@ export function RegisterForm() {
       <Field
         label="Email"
         htmlFor="email"
+        required
         error={errors.email?.message}
         labelClassName={LABEL_CLASS}
       >
@@ -136,8 +139,9 @@ export function RegisterForm() {
       </Field>
 
       <Field
-        label="Password"
+        label="Kata sandi"
         htmlFor="password"
+        required
         error={errors.password?.message}
         labelClassName={LABEL_CLASS}
       >

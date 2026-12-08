@@ -84,7 +84,7 @@ object EscPosReceiptBuilder {
                 w.line("")
             }
             if (receiptConfig.headerAlignment == ReceiptHeaderAlignment.LEFT) w.alignLeft() else w.alignCenter()
-            val titleText = receiptConfig.headerTitle.ifBlank { data.outletName.ifBlank { data.businessName }.ifBlank { "GODINOV POS" } }
+            val titleText = receiptConfig.headerTitle.ifBlank { data.outletName.ifBlank { data.businessName }.ifBlank { "Outlet" } }
             val subtitleText = receiptConfig.headerSubtitle.ifBlank {
                 if (receiptConfig.headerTitle.isBlank() && data.businessName.isNotBlank() && data.businessName != data.outletName) data.businessName else ""
             }
@@ -128,18 +128,18 @@ object EscPosReceiptBuilder {
             w.size(doubleHeight = false, doubleWidth = false); w.bold(false)
 
             if (receiptConfig.showPaymentDetail) {
-                if (data.paymentSummary == "CASH") {
+                if (data.paymentSummary.equals("CASH", ignoreCase = true)) {
                     w.kv("TUNAI", formatMoney(data.cashReceivedRupiah)); w.kv("KEMBALI", formatMoney(data.changeRupiah))
                 } else {
-                    w.kv("METODE", data.paymentSummary)
+                    w.kv("METODE", humanizeReceiptCode(data.paymentSummary))
                 }
             }
 
             w.alignCenter()
+            w.line(""); w.wrapped(receiptConfig.footerText.ifBlank { ReceiptConfigState.DEFAULT_FOOTER_TEXT })
             if (receiptConfig.showQrCode) {
                 w.line(""); writeQrCode(out, data.transactionId); w.line(data.shortCode.ifBlank { data.transactionId })
             }
-            w.line(""); w.wrapped(receiptConfig.footerText.ifBlank { ReceiptConfigState.DEFAULT_FOOTER_TEXT })
 
             if (showWatermark) {
                 w.line("")
@@ -159,19 +159,35 @@ object EscPosReceiptBuilder {
         paperWidthMm: Int = 58,
         printerLabel: String = "",
         watermarkBitmap: Bitmap? = null,
+        receiptConfig: ReceiptConfigState = ReceiptConfigState(),
+        outletAddress: String = "",
+        proLogoBitmap: Bitmap? = null,
     ): ByteArray {
         val cols = if (paperWidthMm >= 80) 48 else 32
         val out = ByteArrayOutputStream()
         val w = EscPosWriter(out, cols)
-        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.line(outletName.ifBlank { "GODINOV POS" }); w.bold(false)
-        w.line("UJI CETAK PRINTER THERMAL"); w.hr(ReceiptSeparatorStyle.DASHED); w.alignLeft()
+        val showWatermark = receiptConfig.showWatermark || !receiptConfig.isCustomEnabled
+        w.raw(0x1B, 0x40)
+        if (receiptConfig.isCustomEnabled && receiptConfig.showLogo && proLogoBitmap != null) {
+            w.alignCenter(); writeRasterBitmap(out, proLogoBitmap, if (paperWidthMm >= 80) 576 else 384); w.line("")
+        }
+        if (receiptConfig.headerAlignment == ReceiptHeaderAlignment.LEFT) w.alignLeft() else w.alignCenter()
+        val titleText = receiptConfig.headerTitle.ifBlank { outletName.ifBlank { "Outlet" } }
+        w.bold(true); w.wrapped(titleText); w.bold(false)
+        if (receiptConfig.headerSubtitle.isNotBlank()) w.wrapped(receiptConfig.headerSubtitle)
+        if (receiptConfig.showAddress && outletAddress.isNotBlank()) w.wrapped(outletAddress)
+        if (receiptConfig.phoneOverride.isNotBlank()) w.wrapped("Telp: ${receiptConfig.phoneOverride}")
+        w.line("UJI CETAK PRINTER THERMAL"); w.hr(receiptConfig.separatorStyle); w.alignLeft()
         if (printerLabel.isNotBlank()) w.line("Printer      : $printerLabel")
         w.line("Lebar kertas : ${paperWidthMm}mm ($cols kolom)")
         w.line("Device ID    : ${deviceId.take(16)}")
         w.line("Waktu        : ${formatDateTime(System.currentTimeMillis())}")
-        w.hr(ReceiptSeparatorStyle.DASHED); w.alignCenter(); w.line("Printer siap digunakan.")
-        if (watermarkBitmap != null) {
-            w.line(""); writeRasterBitmap(out, watermarkBitmap, if (paperWidthMm >= 80) 220 else 180); w.line("Powered by Godinov POS")
+        w.hr(receiptConfig.separatorStyle); w.alignCenter()
+        w.wrapped(receiptConfig.footerText.ifBlank { ReceiptConfigState.DEFAULT_FOOTER_TEXT })
+        if (showWatermark) {
+            w.line("")
+            if (watermarkBitmap != null) writeRasterBitmap(out, watermarkBitmap, if (paperWidthMm >= 80) 220 else 180)
+            w.line("Powered by Godinov POS")
         }
         w.line(""); w.line(""); w.raw(0x1D, 0x56, 0x42, 0x00)
         return out.toByteArray()
@@ -226,15 +242,15 @@ object EscPosReceiptBuilder {
         val cols = if (paperWidthMm >= 80) 48 else 32
         val out = ByteArrayOutputStream()
         val w = EscPosWriter(out, cols)
-        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.line(outletName.ifBlank { "GODINOV POS" }); w.line("*** STRUK RETUR BARANG ***")
+        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.line(outletName.ifBlank { "Outlet" }); w.line("*** STRUK RETUR BARANG ***")
         w.bold(false); w.alignLeft(); w.hr(ReceiptSeparatorStyle.DASHED)
         w.kv("No Retur", shortCode); w.kv("Ref Struk", originalShortCode); w.kv("Waktu", formatDateTime(System.currentTimeMillis()))
-        w.kv("Kasir", cashierName); w.kv("Alasan", reasonCode); w.hr(ReceiptSeparatorStyle.DASHED)
+        w.kv("Kasir", cashierName); w.kv("Alasan", humanizeReceiptCode(reasonCode)); w.hr(ReceiptSeparatorStyle.DASHED)
         for (item in lines) {
             w.line(item.productName); w.kv("  -${item.quantity} x ${formatMoney(item.unitPriceRupiah)}", "-${formatMoney(item.lineTotalRupiah)}")
         }
         w.hr(ReceiptSeparatorStyle.DASHED); w.bold(true); w.kv("TOTAL REFUND", "-${formatMoney(totalRefundRupiah)}"); w.bold(false)
-        w.kv("METODE", refundMethod); w.alignCenter(); w.line(""); writeQrCode(out, returnId); w.line(returnId); w.line(""); w.line("")
+        w.kv("METODE", humanizeReceiptCode(refundMethod)); w.alignCenter(); w.line(""); writeQrCode(out, returnId); w.line(returnId); w.line(""); w.line("")
         w.raw(0x1D, 0x56, 0x42, 0x00)
         if (refundMethod == "CASH") w.raw(0x1B, 0x70, 0x00, 0x19, 0xFA)
         return out.toByteArray()
@@ -250,9 +266,9 @@ object EscPosReceiptBuilder {
         val cols = if (paperWidthMm >= 80) 48 else 32
         val out = ByteArrayOutputStream()
         val w = EscPosWriter(out, cols)
-        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.line(outletName.ifBlank { "GODINOV POS" }); w.line("*** SLIP WASTE / BUANG ***")
+        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.line(outletName.ifBlank { "Outlet" }); w.line("*** SLIP WASTE / BUANG ***")
         w.bold(false); w.alignLeft(); w.hr(ReceiptSeparatorStyle.DASHED)
-        w.line("Kasir  : $cashierName"); w.line("Alasan : $reasonCode"); w.line("Waktu  : ${formatDateTime(System.currentTimeMillis())}")
+        w.line("Kasir  : $cashierName"); w.line("Alasan : ${humanizeReceiptCode(reasonCode)}"); w.line("Waktu  : ${formatDateTime(System.currentTimeMillis())}")
         w.hr(ReceiptSeparatorStyle.DASHED)
         for ((name, qty) in items) w.line("${qty}x $name")
         w.hr(ReceiptSeparatorStyle.DASHED); w.line("TOTAL NILAI TAGIHAN : Rp 0"); w.line(""); w.line(""); w.raw(0x1D, 0x56, 0x42, 0x00)
@@ -384,6 +400,27 @@ object EscPosReceiptBuilder {
 
     private fun formatMoney(amount: Long): String =
         "Rp " + NumberFormat.getIntegerInstance(ID_LOCALE).format(amount.coerceAtLeast(0L))
+
+    private fun humanizeReceiptCode(raw: String): String =
+        when (raw.trim().uppercase(Locale.US)) {
+            "CASH" -> "Tunai"
+            "DEBIT", "CARD", "EDC" -> "Debit / EDC"
+            "QRIS" -> "QRIS"
+            "TRANSFER", "BANK_TRANSFER" -> "Transfer Bank"
+            "QRIS_REVERSAL" -> "QRIS Reversal"
+            "CARD_REVERSAL" -> "Kartu Reversal"
+            "EXCHANGE" -> "Tukar Barang"
+            "CASHIER_MISTAKE" -> "Kesalahan Input Kasir"
+            "CUSTOMER_CANCEL", "CUSTOMER_REQUEST", "CUSTOMER_CHANGED_MIND" -> "Permintaan Pelanggan"
+            "WRONG_ORDER", "WRONG_ITEM" -> "Salah Input Pesanan"
+            "DEFECTIVE", "DAMAGED" -> "Produk Rusak"
+            "EXPIRED" -> "Kedaluwarsa"
+            "SPILL", "SPILLAGE" -> "Tumpah / Gagal Buat"
+            "CUSTOMER_DISSATISFIED" -> "Keluhan Pelanggan"
+            "ITEM_UNAVAILABLE", "OUT_OF_STOCK" -> "Stok Kosong"
+            "OTHER" -> "Lainnya"
+            else -> raw.trim().replace('_', ' ')
+        }
 
     private fun formatDateTime(epochMs: Long): String =
         SimpleDateFormat("dd/MM/yy HH:mm", Locale.getDefault()).format(Date(epochMs))

@@ -29,6 +29,36 @@ import type { PromoPackageView } from '@/lib/types/domain'
 
 const PAGE_SIZE = 20
 
+function PackageThumbnail({ src, alt }: { src: string | null | undefined; alt: string }) {
+  const [failed, setFailed] = React.useState(false)
+  const cleanSrc = src?.trim() || ''
+
+  React.useEffect(() => {
+    setFailed(false)
+  }, [cleanSrc])
+
+  if (!cleanSrc || failed) {
+    return (
+      <div
+        aria-hidden="true"
+        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-[#F1F5F9] text-slate-400"
+      >
+        <Layers className="size-4.5" />
+      </div>
+    )
+  }
+
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={cleanSrc}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className="size-10 shrink-0 rounded-lg border border-border bg-[#F1F5F9] object-cover"
+    />
+  )
+}
+
 export function PackageList() {
   const { hasAccess, planName } = usePromoEngineAccess()
   const { data: outlets = [] } = useOutlets()
@@ -171,7 +201,12 @@ export function PackageList() {
               <TBody>
                 {packages.map((pkg) => (
                   <TR key={pkg.id}>
-                    <TD className="font-semibold text-fg">{pkg.name}</TD>
+                    <TD className="font-semibold text-fg">
+                      <div className="flex items-center gap-3">
+                        <PackageThumbnail src={pkg.image_url} alt={pkg.name} />
+                        <span className="min-w-0 truncate">{pkg.name}</span>
+                      </div>
+                    </TD>
                     <TD numeric>
                       <Money minor={pkg.price_minor} size="sm" />
                     </TD>

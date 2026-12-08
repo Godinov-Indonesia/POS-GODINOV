@@ -1,10 +1,6 @@
-import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 
-import { RestockReport } from '@/features/admin/reports/components/InventoryReports'
-
-export const metadata: Metadata = { title: 'Laporan Restock' }
-
-/** D-16 — docs/04 §B.1. */
+/** Halaman Laporan Restock telah dinonaktifkan; arahkan ke Pembukuan. */
 export default function RestockReportPage() {
-  return <RestockReport />
+  redirect('/admin/reports/bookkeeping')
 }

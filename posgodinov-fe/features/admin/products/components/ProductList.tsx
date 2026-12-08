@@ -1,7 +1,8 @@
 'use client'
 
-import { Package, Plus } from 'lucide-react'
+import { Package, Plus, Tags, Upload } from 'lucide-react'
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import * as React from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +12,7 @@ import { EmptyState, SkeletonTable } from '@/components/ui/feedback'
 import { Money, Num } from '@/components/ui/money'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table'
 import { toast, toastApiError } from '@/components/ui/toaster'
+import { CategoryContent } from '@/features/admin/categories/components/CategoryScreen'
 import { CachedImage } from '@/features/admin/products/components/CachedImage'
 import { useDeleteProduct, useProducts } from '@/features/admin/products/hooks/useProducts'
 import { calculateHpp } from '@/features/admin/products/lib/hpp'
@@ -19,34 +21,116 @@ import { PageHeader } from '@/features/admin/shell/PageHeader'
 import { evictCachedImage, syncOutletImages } from '@/lib/cache/image-cache'
 import type { ProductView } from '@/lib/types/domain'
 
-/** D-10 Daftar Produk — docs/04 §B.1. */
+/** D-10 Daftar Produk & Kategori — docs/04 §B.1. */
 export function ProductList() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const activeTab: 'products' | 'categories' =
+    searchParams.get('tab') === 'categories' ? 'categories' : 'products'
+
+  const switchTab = (nextTab: 'products' | 'categories') => {
+    if (nextTab === activeTab) return
+    const params = new URLSearchParams(searchParams.toString())
+    if (nextTab === 'categories') {
+      params.set('tab', 'categories')
+    } else {
+      params.delete('tab')
+    }
+    const qs = params.toString()
+    router.replace(qs ? `/admin/products?${qs}` : '/admin/products', { scroll: false })
+  }
+
+  const importHref =
+    activeTab === 'categories'
+      ? '/admin/products/import?kind=categories'
+      : '/admin/products/import?kind=products'
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="Produk"
-        description="Kelola daftar menu dan produk beserta resep bahan bakunya."
+        title="Produk & Kategori"
+        description={
+          activeTab === 'categories'
+            ? 'Pengelompokan produk pada tab kasir dan menu QR. Bersifat per-outlet.'
+            : 'Kelola daftar menu dan produk beserta resep bahan bakunya.'
+        }
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
-              href="/admin/products/import"
+              href={importHref}
               data-tour="products-import-btn"
               className={buttonVariants({ variant: 'neutral' })}
             >
+              <Upload className="size-4" aria-hidden="true" />
               Impor Massal
             </Link>
-            <Link
-              href="/admin/products/new"
-              data-tour="products-add-btn"
-              className={buttonVariants({ variant: 'primary' })}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              Tambah Produk
-            </Link>
+            {activeTab === 'products' ? (
+              <Link
+                href="/admin/products/new"
+                data-tour="products-add-btn"
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Tambah Produk
+              </Link>
+            ) : (
+              <Link
+                href="/admin/categories/new"
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Tambah Kategori
+              </Link>
+            )}
           </div>
         }
       />
-      <OutletGuard>{(outletId) => <ProductTable outletId={outletId} />}</OutletGuard>
+
+      {/* Tab Navigasi: Daftar Produk | Kategori */}
+      <div
+        role="tablist"
+        aria-label="Navigasi produk dan kategori"
+        className="flex items-center gap-1 border-b border-border"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'products'}
+          onClick={() => switchTab('products')}
+          className={
+            activeTab === 'products'
+              ? 'inline-flex items-center gap-2 border-b-2 border-[#004AC6] px-4 py-2.5 text-pos-sm font-semibold text-[#004AC6] transition-colors cursor-pointer'
+              : 'inline-flex items-center gap-2 border-b-2 border-transparent px-4 py-2.5 text-pos-sm font-medium text-fg-muted transition-colors hover:text-fg cursor-pointer'
+          }
+        >
+          <Package className="size-4" aria-hidden="true" />
+          <span>Daftar Produk</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'categories'}
+          onClick={() => switchTab('categories')}
+          className={
+            activeTab === 'categories'
+              ? 'inline-flex items-center gap-2 border-b-2 border-[#004AC6] px-4 py-2.5 text-pos-sm font-semibold text-[#004AC6] transition-colors cursor-pointer'
+              : 'inline-flex items-center gap-2 border-b-2 border-transparent px-4 py-2.5 text-pos-sm font-medium text-fg-muted transition-colors hover:text-fg cursor-pointer'
+          }
+        >
+          <Tags className="size-4" aria-hidden="true" />
+          <span>Kategori</span>
+        </button>
+      </div>
+
+      <OutletGuard>
+        {(outletId) =>
+          activeTab === 'categories' ? (
+            <CategoryContent outletId={outletId} />
+          ) : (
+            <ProductTable outletId={outletId} />
+          )
+        }
+      </OutletGuard>
     </div>
   )
 }

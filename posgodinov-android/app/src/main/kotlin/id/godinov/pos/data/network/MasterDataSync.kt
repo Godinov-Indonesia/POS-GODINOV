@@ -165,9 +165,11 @@ private fun parseMasterDataObject(dataObj: JSONObject, syncedAtEpochMs: Long): M
     val outletAddress = optNonNullString(dataObj, "outlet_address").ifBlank {
         outletObj?.let { optNonNullString(it, "address") }.orEmpty()
     }
+    val receiptObj = dataObj.optJSONObject("receipt_config") ?: dataObj.optJSONObject("receipt_settings")
     val receiptConfig =
-        dataObj.optJSONObject("receipt_config")?.let { ReceiptConfigState.fromJsonObject(it) }
+        receiptObj?.let { ReceiptConfigState.fromJsonObject(it) }
             ?: optNonNullString(dataObj, "receipt_config").takeIf { it.isNotBlank() }?.let { ReceiptConfigState.fromJson(it) }
+            ?: optNonNullString(dataObj, "receipt_settings").takeIf { it.isNotBlank() }?.let { ReceiptConfigState.fromJson(it) }
             ?: ReceiptConfigState()
     val paymentConfig =
         dataObj.optJSONObject("payment_config")?.let { PaymentConfigState.fromJsonObject(it) }

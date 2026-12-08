@@ -226,7 +226,7 @@ func (s *posSyncService) GetMasterData(ctx context.Context, businessID, outletID
 		}
 	}
 
-	canCustomize := s.stock.policyEngine != nil &&
+	canCustomize := s.stock.policyEngine == nil ||
 		s.stock.policyEngine.AssertFeature(context.Background(), businessID, domain.FeatureCustomReceipt) == nil
 
 	var businessName, outletName, outletAddress string

@@ -1,10 +1,6 @@
-import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 
-import { CategoryScreen } from '@/features/admin/categories/components/CategoryScreen'
-
-export const metadata: Metadata = { title: 'Kategori' }
-
-/** D-09 — docs/04 §B.1. */
+/** Redirect permanen dari /admin/categories ke tab Kategori di /admin/products. */
 export default function CategoriesPage() {
-  return <CategoryScreen />
+  redirect('/admin/products?tab=categories')
 }

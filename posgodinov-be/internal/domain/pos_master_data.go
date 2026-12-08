@@ -128,7 +128,7 @@ type SyncMasterDataResponse struct {
 	BusinessName  string                  `json:"business_name,omitempty"`
 	OutletName    string                  `json:"outlet_name,omitempty"`
 	OutletAddress string                  `json:"outlet_address"`
-	ReceiptConfig *POSMasterReceiptConfig `json:"receipt_config,omitempty"`
+	ReceiptConfig *POSMasterReceiptConfig `json:"receipt_config"`
 	PaymentConfig *POSMasterPaymentConfig `json:"payment_config,omitempty"`
 
 	Staffs     []*POSMasterStaff    `json:"staffs"`

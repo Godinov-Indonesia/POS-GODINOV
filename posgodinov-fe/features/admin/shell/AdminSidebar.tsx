@@ -5,7 +5,6 @@ import {
   Boxes,
   ClipboardCheck,
   CreditCard,
-  FileBarChart,
   Layers,
   LayoutDashboard,
   Minus,
@@ -18,7 +17,6 @@ import {
   Smartphone,
   Store,
   Tag,
-  Tags,
   Upload,
   Users,
   Wallet,
@@ -58,7 +56,6 @@ const NAV: NavGroup[] = [
   {
     title: 'Produk',
     items: [
-      { href: '/admin/categories', label: 'Kategori', icon: Tags, tourId: 'nav-categories' },
       { href: '/admin/products', label: 'Produk', icon: Package, tourId: 'nav-products' },
       { href: '/admin/products/import', label: 'Impor Massal', icon: Upload, tourId: 'nav-products-import' },
     ],
@@ -94,7 +91,6 @@ const NAV: NavGroup[] = [
         icon: BookOpen,
         tourId: 'nav-reports-bookkeeping',
       },
-      { href: '/admin/reports/restock', label: 'Restock', icon: FileBarChart, tourId: 'nav-reports-restock' },
     ],
   },
   {

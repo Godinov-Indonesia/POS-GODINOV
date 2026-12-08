@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import id.godinov.pos.data.local.PrinterConnectionType
 import id.godinov.pos.data.local.PrinterFontDensity
 import id.godinov.pos.data.local.PrinterRole
+import id.godinov.pos.data.local.ReceiptConfigState
 import id.godinov.pos.data.local.SavedPrinterProfile
 import id.godinov.pos.ui.components.PosPrimaryButton
 import id.godinov.pos.ui.icons.Bluetooth
@@ -54,16 +56,11 @@ import id.godinov.pos.ui.theme.LocalGodinovColors
 
 @Composable
 internal fun SettingsRightColumn(
-    selectedProfile: SavedPrinterProfile?,
-    isWide: Boolean,
-    deviceId: String,
-    masterDataVersion: Long,
-    unsyncedOutboxCount: Int,
-    isSyncingManual: Boolean,
-    onUpdateProfile: (SavedPrinterProfile) -> Unit,
-    onManualSync: () -> Unit,
-    onAttemptKioskExit: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    selectedProfile: SavedPrinterProfile?, isWide: Boolean, deviceId: String, masterDataVersion: Long,
+    unsyncedOutboxCount: Int, isSyncingManual: Boolean, onUpdateProfile: (SavedPrinterProfile) -> Unit,
+    onManualSync: () -> Unit, onAttemptKioskExit: (String) -> Unit, modifier: Modifier = Modifier,
+    businessName: String = "", outletName: String = "", outletAddress: String = "",
+    receiptConfig: ReceiptConfigState = ReceiptConfigState(), receiptLogoBitmap: ImageBitmap? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = modifier.fillMaxWidth()) {
         if (selectedProfile != null) {
@@ -71,15 +68,11 @@ internal fun SettingsRightColumn(
             PaperFormatSection(selectedProfile, isWide, onUpdateProfile)
         } else {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Pilih atau tambahkan printer di panel kiri untuk mengatur koneksi dan format kertas.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(20.dp),
-                )
+                Text("Pilih atau tambahkan printer di panel kiri untuk mengatur koneksi dan format kertas.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
             }
         }
         TerminalSyncAndSecuritySection(deviceId, masterDataVersion, unsyncedOutboxCount, isSyncingManual, onManualSync, onAttemptKioskExit)
+        SettingsReceiptPreviewSection(businessName, outletName, outletAddress, receiptConfig, receiptLogoBitmap)
     }
 }
 
