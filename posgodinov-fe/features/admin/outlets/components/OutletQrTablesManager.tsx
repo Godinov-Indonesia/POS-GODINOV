@@ -247,9 +247,13 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
                     <Badge tone="neutral" icon={XCircle}>
                       Nonaktif
                     </Badge>
+                  ) : paymentStatus && !paymentStatus.xendit_sub_account_id ? (
+                    <Badge tone="warning" icon={Clock}>
+                      Belum Terhubung
+                    </Badge>
                   ) : paymentStatus ? (
                     <Badge tone="warning" icon={Clock}>
-                      Menunggu Aktivasi Sub-Akun
+                      Menunggu Verifikasi Xendit
                     </Badge>
                   ) : (
                     <Badge tone="neutral">Belum Tersedia</Badge>
@@ -259,7 +263,13 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
                   href="/admin/settings/payment"
                   className="inline-flex items-center gap-1 text-pos-xs font-semibold text-accent hover:underline"
                 >
-                  <span>Status Pembayaran</span>
+                  <span>
+                    {paymentStatus &&
+                    !paymentStatus.xendit_sub_account_id &&
+                    paymentStatus.merchant_payment_mode !== 'DISABLED'
+                      ? 'Hubungkan Xendit'
+                      : 'Status Pembayaran'}
+                  </span>
                   <ArrowRight className="size-3.5" aria-hidden="true" />
                 </Link>
               </div>

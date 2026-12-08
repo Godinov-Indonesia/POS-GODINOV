@@ -867,14 +867,35 @@ export type SubscriptionInvoiceDto = {
   created_at: string
 }
 
+export type XenditAccountStatus =
+  | 'INVITED'
+  | 'REGISTERED'
+  | 'AWAITING_DOCS'
+  | 'PENDING_VERIFICATION'
+  | 'LIVE'
+  | 'SUSPENDED'
+  | string
+
 export type BusinessPaymentStatus = {
   business_id: string
   merchant_payment_mode: 'PLATFORM_MANAGED' | 'DISABLED'
   xendit_sub_account_id?: string | null
+  xendit_account_type?: string | null
+  xendit_account_status?: XenditAccountStatus | null
+  xendit_account_email?: string | null
+  xendit_invited_at?: string | null
+  xendit_synced_at?: string | null
+  xendit_dashboard_url?: string | null
   active_merchant_provider?: string
   active_merchant_environment?: string
   dynamic_qris_enabled: boolean
+  can_self_onboard?: boolean
   missing_sub_account_reason?: string
+}
+
+export type OnboardXenditManagedAccountRequest = {
+  email?: string
+  business_name?: string
 }
 
 /* ═══════════════════════ Promo Engine & Paket Bundling ═══════════════════════ */

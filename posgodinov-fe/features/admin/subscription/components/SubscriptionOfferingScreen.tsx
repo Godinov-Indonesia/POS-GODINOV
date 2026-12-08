@@ -35,9 +35,11 @@ import {
   getSubscriptionInvoice,
 } from '@/lib/api/endpoints/subscription'
 import { PosApiError } from '@/lib/api/errors'
+import { createIdempotencyKey } from '@/lib/api/http'
 import { formatIdr } from '@/lib/money'
 import { queryKeys } from '@/lib/query/keys'
 import type {
+  CheckoutSubscriptionRequest,
   CheckoutSubscriptionResponse,
   SaaSPlan,
   SaaSPlanFeature,
@@ -531,12 +533,22 @@ export function SubscriptionOfferingScreen() {
     invalidateSubscriptionCaches()
   }, [invoiceNumber, liveStatus, invalidateSubscriptionCaches])
 
+  const checkoutKeyRef = React.useRef<string | null>(null)
+  const submittingRef = React.useRef(false)
+
   const checkoutMut = useMutation({
-    mutationFn: checkoutSubscription,
+    mutationFn: ({
+      body,
+      idempotencyKey,
+    }: {
+      body: CheckoutSubscriptionRequest
+      idempotencyKey: string
+    }) => checkoutSubscription(body, idempotencyKey),
     onMutate: () => {
       setCheckoutErrorBanner(null)
     },
     onSuccess: (res) => {
+      checkoutKeyRef.current = null
       if (res.status === 'PAID') {
         toast.success('Pembayaran berhasil! Paket langganan Anda telah aktif.')
         invalidateSubscriptionCaches()
@@ -565,9 +577,13 @@ export function SubscriptionOfferingScreen() {
       }
       toastApiError(err, 'Gagal memproses checkout langganan')
     },
+    onSettled: () => {
+      submittingRef.current = false
+    },
   })
 
   const openCheckout = (plan: SaaSPlan) => {
+    checkoutKeyRef.current = null
     setSelectedPlan(plan)
     setCheckoutResult(null)
     setCheckoutErrorBanner(null)
@@ -575,12 +591,35 @@ export function SubscriptionOfferingScreen() {
   }
 
   const closeModal = () => {
+    if (checkoutMut.isPending) return
+    checkoutKeyRef.current = null
     if (checkoutResult) {
       invalidateSubscriptionCaches()
     }
     setSelectedPlan(null)
     setCheckoutResult(null)
     setCheckoutErrorBanner(null)
+  }
+
+  const selectPaymentMethod = (method: 'QRIS' | 'VA' | 'WALLET') => {
+    checkoutKeyRef.current = null
+    setPaymentMethod(method)
+    setCheckoutErrorBanner(null)
+  }
+
+  const handleCheckoutSubmit = () => {
+    if (!selectedPlan || submittingRef.current || checkoutMut.isPending) return
+    submittingRef.current = true
+    if (!checkoutKeyRef.current) {
+      checkoutKeyRef.current = createIdempotencyKey('sub-checkout')
+    }
+    checkoutMut.mutate({
+      body: {
+        plan_id: selectedPlan.id,
+        payment_method: paymentMethod,
+      },
+      idempotencyKey: checkoutKeyRef.current,
+    })
   }
 
   if (isLoading) {
@@ -1007,8 +1046,9 @@ export function SubscriptionOfferingScreen() {
               <button
                 type="button"
                 onClick={closeModal}
+                disabled={checkoutMut.isPending}
                 aria-label="Tutup modal"
-                className="rounded-lg p-1 text-fg-muted hover:bg-bg-muted hover:text-fg"
+                className="rounded-lg p-1 text-fg-muted hover:bg-bg-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <X className="size-5" />
               </button>
@@ -1072,6 +1112,7 @@ export function SubscriptionOfferingScreen() {
                           variant="primary"
                           className="w-full bg-[#004AC6] text-white hover:bg-[#003EA8]"
                           onClick={() => {
+                            checkoutKeyRef.current = null
                             setCheckoutResult(null)
                             setCheckoutErrorBanner(null)
                           }}
@@ -1214,10 +1255,7 @@ export function SubscriptionOfferingScreen() {
                               type="radio"
                               name="payment_method"
                               checked={paymentMethod === 'QRIS'}
-                              onChange={() => {
-                                setPaymentMethod('QRIS')
-                                setCheckoutErrorBanner(null)
-                              }}
+                              onChange={() => selectPaymentMethod('QRIS')}
                             />
                             <QrCode className="size-4 text-accent" />
                             <div>
@@ -1235,10 +1273,7 @@ export function SubscriptionOfferingScreen() {
                               type="radio"
                               name="payment_method"
                               checked={paymentMethod === 'VA'}
-                              onChange={() => {
-                                setPaymentMethod('VA')
-                                setCheckoutErrorBanner(null)
-                              }}
+                              onChange={() => selectPaymentMethod('VA')}
                             />
                             <Building2 className="size-4 text-accent" />
                             <div>
@@ -1258,10 +1293,7 @@ export function SubscriptionOfferingScreen() {
                               type="radio"
                               name="payment_method"
                               checked={paymentMethod === 'WALLET'}
-                              onChange={() => {
-                                setPaymentMethod('WALLET')
-                                setCheckoutErrorBanner(null)
-                              }}
+                              onChange={() => selectPaymentMethod('WALLET')}
                             />
                             <CreditCard className="size-4 text-accent" />
                             <div>
@@ -1278,7 +1310,7 @@ export function SubscriptionOfferingScreen() {
                       </div>
 
                       <div className="flex items-center justify-end gap-2 pt-2">
-                        <Button variant="ghost" onClick={closeModal}>
+                        <Button variant="ghost" disabled={checkoutMut.isPending} onClick={closeModal}>
                           Batal
                         </Button>
                         <Button
@@ -1287,12 +1319,7 @@ export function SubscriptionOfferingScreen() {
                           disabled={
                             checkoutMut.isPending || (paymentMethod === 'WALLET' && !walletEnough)
                           }
-                          onClick={() =>
-                            checkoutMut.mutate({
-                              plan_id: selectedPlan.id,
-                              payment_method: paymentMethod,
-                            })
-                          }
+                          onClick={handleCheckoutSubmit}
                         >
                           {checkoutMut.isPending ? 'Memproses…' : 'Bayar & Upgrade Sekarang'}
                         </Button>

@@ -113,6 +113,10 @@ export async function adminRequestPaginated<T>(
 }
 
 /** Endpoint `/bulk` mengirim ARRAY TELANJANG, bukan objek berpembungkus ([03 §5.2]). */
-export function adminBulk<T>(path: string, items: unknown[]): Promise<T[]> {
-  return adminRequestList<T>(path, { method: 'POST', bareArrayBody: items })
+export function adminBulk<T>(
+  path: string,
+  items: unknown[],
+  opts: RequestOptions = {},
+): Promise<T[]> {
+  return adminRequestList<T>(path, { ...opts, method: 'POST', bareArrayBody: items })
 }

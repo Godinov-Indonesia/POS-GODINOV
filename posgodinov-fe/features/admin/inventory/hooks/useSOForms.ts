@@ -82,11 +82,17 @@ export function useCloseSOForm(outletId: string | null) {
   })
 }
 
+export type SOFormActionInput = string | { formId: string; idempotencyKey?: string }
+
 export function useApproveSOForm(outletId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (formId: string) => approveSOForm(outletId!, formId),
-    onSuccess: (_, formId) => {
+    mutationFn: (input: SOFormActionInput) =>
+      typeof input === 'string'
+        ? approveSOForm(outletId!, input)
+        : approveSOForm(outletId!, input.formId, input.idempotencyKey),
+    onSuccess: (_, input) => {
+      const formId = typeof input === 'string' ? input : input.formId
       if (outletId) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.soForms(outletId) })
         void queryClient.invalidateQueries({ queryKey: queryKeys.soFormDetail(outletId, formId) })
@@ -113,7 +119,10 @@ export function useRejectSOForm(outletId: string | null) {
 export function useRecountSOForm(outletId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (formId: string) => recountSOForm(outletId!, formId),
+    mutationFn: (input: SOFormActionInput) =>
+      typeof input === 'string'
+        ? recountSOForm(outletId!, input)
+        : recountSOForm(outletId!, input.formId, input.idempotencyKey),
     onSuccess: () => {
       if (outletId) void queryClient.invalidateQueries({ queryKey: queryKeys.soForms(outletId) })
     },

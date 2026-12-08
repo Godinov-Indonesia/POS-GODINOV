@@ -26,11 +26,22 @@ function useInvalidateStockDependents(outletId: string | null) {
   }
 }
 
+export type RestockBulkMutationInput =
+  | RestockInput[]
+  | { items: RestockInput[]; idempotencyKey?: string }
+
+export type WasteBulkMutationInput =
+  | WasteInput[]
+  | { items: WasteInput[]; idempotencyKey?: string }
+
 export function useCreateRestockBulk(outletId: string | null) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidateStockDependents(outletId)
   return useMutation({
-    mutationFn: (items: RestockInput[]) => createRestockBulk(outletId!, items),
+    mutationFn: (input: RestockBulkMutationInput) =>
+      Array.isArray(input)
+        ? createRestockBulk(outletId!, input)
+        : createRestockBulk(outletId!, input.items, input.idempotencyKey),
     onSuccess: () => {
       invalidate()
       if (outletId) void queryClient.invalidateQueries({ queryKey: queryKeys.reportRestock(outletId) })
@@ -42,7 +53,10 @@ export function useCreateWasteBulk(outletId: string | null) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidateStockDependents(outletId)
   return useMutation({
-    mutationFn: (items: WasteInput[]) => createWasteBulk(outletId!, items),
+    mutationFn: (input: WasteBulkMutationInput) =>
+      Array.isArray(input)
+        ? createWasteBulk(outletId!, input)
+        : createWasteBulk(outletId!, input.items, input.idempotencyKey),
     onSuccess: () => {
       invalidate()
       if (outletId) void queryClient.invalidateQueries({ queryKey: queryKeys.reportWaste(outletId) })
