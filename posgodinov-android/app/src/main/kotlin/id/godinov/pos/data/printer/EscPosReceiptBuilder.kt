@@ -136,10 +136,10 @@ object EscPosReceiptBuilder {
             }
 
             w.alignCenter()
+            w.line(""); w.wrapped(receiptConfig.footerText.ifBlank { ReceiptConfigState.DEFAULT_FOOTER_TEXT })
             if (receiptConfig.showQrCode) {
                 w.line(""); writeQrCode(out, data.transactionId); w.line(data.shortCode.ifBlank { data.transactionId })
             }
-            w.line(""); w.wrapped(receiptConfig.footerText.ifBlank { ReceiptConfigState.DEFAULT_FOOTER_TEXT })
 
             if (showWatermark) {
                 w.line("")
