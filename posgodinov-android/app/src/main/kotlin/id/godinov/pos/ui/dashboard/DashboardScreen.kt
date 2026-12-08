@@ -104,6 +104,11 @@ fun DashboardScreen(
     onOpenCheckout: () -> Unit,
     onConfirmCheckout: (List<CheckoutTenderLine>) -> Unit,
     onDismissCheckout: () -> Unit,
+    onStartDynamicQris: () -> Unit = {},
+    onCheckDynamicQrisStatus: () -> Unit = {},
+    onPrintDynamicQrisSlip: () -> Unit = {},
+    onCancelDynamicQris: () -> Unit = {},
+    onDismissDynamicQris: () -> Unit = {},
     onCloseShift: () -> Unit,
     onDismissCloseShiftPreCheck: () -> Unit = {},
     onProceedFromPreCheckToCloseShift: () -> Unit = {},
@@ -202,6 +207,7 @@ fun DashboardScreen(
                         onConfirmPayment = onConfirmCheckout,
                         onDismiss = onDismissCheckout,
                         receiptLogoBitmap = receiptLogoBitmap,
+                        onStartDynamicQris = onStartDynamicQris,
                     )
                 }
 
@@ -539,6 +545,18 @@ fun DashboardScreen(
             },
             onProceedToCloseShift = onProceedFromPreCheckToCloseShift,
             onDismiss = onDismissCloseShiftPreCheck,
+        )
+    }
+
+    if (uiState.dynamicQris.isOpen) {
+        DynamicQrisSheet(
+            state = uiState.dynamicQris,
+            grandTotalRupiah = uiState.grandTotalRupiah,
+            onCheckStatus = onCheckDynamicQrisStatus,
+            onPrintQrSlip = onPrintDynamicQrisSlip,
+            onRetryCreate = onStartDynamicQris,
+            onCancel = onCancelDynamicQris,
+            onDismiss = onDismissDynamicQris,
         )
     }
 }

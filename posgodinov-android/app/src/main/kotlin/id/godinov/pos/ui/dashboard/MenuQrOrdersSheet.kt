@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import id.godinov.pos.data.network.MenuOrderDto
 import id.godinov.pos.ui.components.PosBottomSheet
 import id.godinov.pos.ui.icons.PosIcons
+import id.godinov.pos.ui.theme.LocalGodinovColors
 
 @Composable
 internal fun MenuQrOrdersSheet(
@@ -137,7 +138,28 @@ private fun MenuQrOrderCard(
     onCancelOrder: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = LocalGodinovColors.current
     val isPayAtCounter = order.paymentMethod == "PAY_AT_COUNTER"
+    val isQrisPaid = order.paymentMethod == "QRIS" && order.paymentStatus.equals("PAID", ignoreCase = true)
+    val isQrisUnpaid = order.paymentMethod == "QRIS" && !isQrisPaid
+    val badgeBg =
+        when {
+            isPayAtCounter -> colorScheme.errorContainer
+            isQrisPaid -> colorScheme.primaryContainer
+            else -> extendedColors.warningContainer
+        }
+    val badgeFg =
+        when {
+            isPayAtCounter -> colorScheme.onErrorContainer
+            isQrisPaid -> colorScheme.onPrimaryContainer
+            else -> extendedColors.onWarningContainer
+        }
+    val badgeLabel =
+        when {
+            isPayAtCounter -> "BAYAR DI KASIR"
+            isQrisPaid -> "QRIS LUNAS"
+            else -> "MENUNGGU BAYAR QRIS"
+        }
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -181,12 +203,12 @@ private fun MenuQrOrderCard(
 
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = if (isPayAtCounter) colorScheme.errorContainer else colorScheme.primaryContainer,
+                    color = badgeBg,
                 ) {
                     Text(
-                        text = if (isPayAtCounter) "BAYAR DI KASIR" else "QRIS LUNAS",
+                        text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                        color = if (isPayAtCounter) colorScheme.onErrorContainer else colorScheme.onPrimaryContainer,
+                        color = badgeFg,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
@@ -238,6 +260,21 @@ private fun MenuQrOrderCard(
                 }
             }
 
+            if (isQrisUnpaid) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = extendedColors.warningContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Menunggu konfirmasi pembayaran QRIS sebelum pesanan dapat diproses.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = extendedColors.onWarningContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -259,9 +296,11 @@ private fun MenuQrOrderCard(
                         Text("Muat ke Kasir (Bayar)", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
                     }
                 } else {
+                    val canProcessQris = !(order.paymentMethod == "QRIS" && !isQrisPaid)
                     if (order.orderStatus == "NEW") {
                         OutlinedButton(
                             onClick = onAcceptQrisOrder,
+                            enabled = canProcessQris,
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         ) {
@@ -270,6 +309,7 @@ private fun MenuQrOrderCard(
                     }
                     Button(
                         onClick = onCompleteQrisOrder,
+                        enabled = canProcessQris,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {

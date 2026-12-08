@@ -8,6 +8,7 @@ import id.godinov.pos.data.local.CartLineItem
 import id.godinov.pos.data.local.CategoryEntity
 import id.godinov.pos.data.local.LocalTransactionEntity
 import id.godinov.pos.data.local.LocalTransactionItemEntity
+import id.godinov.pos.data.local.PaymentConfigState
 import id.godinov.pos.data.local.ProductEntity
 import id.godinov.pos.data.local.PromoPackageEntity
 import id.godinov.pos.data.local.ReceiptConfigState
@@ -16,6 +17,7 @@ import id.godinov.pos.data.local.SavedPrinterProfile
 import id.godinov.pos.data.local.StaffEntity
 import id.godinov.pos.data.network.LookupTransactionDetail
 import id.godinov.pos.data.network.MenuOrderDto
+import id.godinov.pos.data.network.PosQrisIntentDto
 import id.godinov.pos.data.promo.PromoEvaluationResult
 
 data class AttachedMember(
@@ -26,11 +28,20 @@ data class AttachedMember(
 )
 
 data class CheckoutTenderLine(
-    val method: String, // CASH | QRIS | DEBIT | CREDIT
+    val method: String, // CASH | QRIS | DEBIT | CREDIT | TRANSFER
     val amountRupiah: Long,
     val cashGivenRupiah: Long = amountRupiah,
     val traceNumber: String = "",
     val cardLast4: String = "",
+)
+
+data class DynamicQrisUiState(
+    val isOpen: Boolean = false,
+    val isCreating: Boolean = false,
+    val intent: PosQrisIntentDto? = null,
+    val errorMessage: String? = null,
+    val remainingSeconds: Long = 0L,
+    val isPrintingQr: Boolean = false,
 )
 
 enum class RegisterMode {
@@ -144,6 +155,7 @@ data class DashboardUiState(
     val outletName: String = "",
     val outletAddress: String = "",
     val receiptConfig: ReceiptConfigState = ReceiptConfigState(),
+    val paymentConfig: PaymentConfigState = PaymentConfigState(),
     val receiptLogoPath: String? = null,
     val receiptLogoVersion: Long = 0L,
     val activeShift: ActiveShiftSession? = null,
@@ -213,6 +225,7 @@ data class DashboardUiState(
     val isHeldListSheetOpen: Boolean = false,
     val isPaymentSheetOpen: Boolean = false,
     val isProcessingPayment: Boolean = false,
+    val dynamicQris: DynamicQrisUiState = DynamicQrisUiState(),
     val isCloseShiftPreCheckOpen: Boolean = false,
     val closeShiftPreCheck: CloseShiftPreCheckState? = null,
     val isCloseShiftPageOpen: Boolean = false,

@@ -41,6 +41,7 @@ internal fun CheckoutScreen(
     modifier: Modifier = Modifier,
     initialCashDigits: String? = null,
     receiptLogoBitmap: ImageBitmap? = null,
+    onStartDynamicQris: () -> Unit = {},
 ) {
     val colorScheme = MaterialTheme.colorScheme
     // Preserve last non-empty order snapshot during the slide-out animation after checkout clears the cart.
@@ -92,6 +93,12 @@ internal fun CheckoutScreen(
             }
 
     val canSubmit = !uiState.isProcessingPayment && (if (isSplitMode) isSplitValid else isSingleValid)
+    val isDynamicQrisMode =
+        !isSplitMode &&
+            selectedMethod == "QRIS" &&
+            uiState.paymentConfig.dynamicQrisEnabled &&
+            uiState.isOnline &&
+            grandTotal > 0L
 
     val receiptMethodLabel = if (isSplitMode) "Split (${splitDrafts.size} Metode)" else paymentMethodDisplayName(selectedMethod)
     val receiptTendered =
@@ -218,18 +225,26 @@ internal fun CheckoutScreen(
                             onSelectCardType = { selectedMethod = it },
                             onTraceChange = { traceNumber = it },
                             onLast4Change = { cardLast4 = it },
+                            paymentConfig = uiState.paymentConfig,
+                            isOnline = uiState.isOnline,
+                            isCreatingDynamicQris = uiState.dynamicQris.isCreating,
+                            isProcessingPayment = uiState.isProcessingPayment,
+                            onCreateDynamicQris = onStartDynamicQris,
+                            onManualQrisCheckout = handleSubmit,
                         )
                     }
                 } else {
                     SplitTenderPanel(grandTotalRupiah = grandTotal, drafts = splitDrafts, onUpdateDrafts = { splitDrafts = it })
                 }
 
-                CheckoutCompleteButton(
-                    enabled = canSubmit,
-                    isProcessing = uiState.isProcessingPayment,
-                    isTablet = isTwoPane,
-                    onClick = handleSubmit,
-                )
+                if (!isDynamicQrisMode) {
+                    CheckoutCompleteButton(
+                        enabled = canSubmit,
+                        isProcessing = uiState.isProcessingPayment,
+                        isTablet = isTwoPane,
+                        onClick = handleSubmit,
+                    )
+                }
             }
         }
 

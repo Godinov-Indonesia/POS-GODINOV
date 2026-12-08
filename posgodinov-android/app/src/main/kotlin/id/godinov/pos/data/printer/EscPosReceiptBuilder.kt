@@ -259,6 +259,35 @@ object EscPosReceiptBuilder {
         return out.toByteArray()
     }
 
+    fun buildQrisPaymentSlipBytes(
+        outletName: String,
+        amountRupiah: Long,
+        provider: String,
+        qrPayload: String,
+        qrBitmap: Bitmap? = null,
+        paperWidthChars: Int = 32,
+    ): ByteArray {
+        val cols = paperWidthChars.coerceIn(24, 64)
+        val out = ByteArrayOutputStream()
+        val w = EscPosWriter(out, cols)
+        w.raw(0x1B, 0x40); w.alignCenter(); w.bold(true); w.size(doubleHeight = true, doubleWidth = false)
+        w.wrapped(outletName.ifBlank { "GODINOV POS" })
+        w.size(doubleHeight = false, doubleWidth = false); w.line("PEMBAYARAN QRIS"); w.bold(false)
+        if (provider.isNotBlank()) w.line("Provider: ${provider.uppercase(Locale.US)}")
+        w.hr(ReceiptSeparatorStyle.DASHED)
+        w.bold(true); w.size(doubleHeight = true, doubleWidth = false); w.line(formatMoney(amountRupiah))
+        w.size(doubleHeight = false, doubleWidth = false); w.bold(false); w.line("")
+        if (qrBitmap != null) {
+            writeRasterBitmap(out, qrBitmap, if (cols >= 42) 384 else 288)
+        } else if (qrPayload.isNotBlank()) {
+            writeQrCode(out, qrPayload)
+        }
+        w.line(""); w.wrapped("Scan QRIS dengan e-Wallet atau Mobile Banking Anda.")
+        w.line("Waktu: ${formatDateTime(System.currentTimeMillis())}")
+        w.hr(ReceiptSeparatorStyle.DASHED); w.line(""); w.line(""); w.raw(0x1D, 0x56, 0x42, 0x00)
+        return out.toByteArray()
+    }
+
     /** Scales bitmap cleanly onto white paper, thresholds luminance, and writes ESC/POS GS v 0. */
     fun writeRasterBitmap(out: ByteArrayOutputStream, bitmap: Bitmap, maxWidthPx: Int) {
         val cappedWidth = (maxWidthPx / 8) * 8
@@ -299,10 +328,11 @@ object EscPosReceiptBuilder {
 
     private fun writeQrCode(out: ByteArrayOutputStream, data: String) {
         val dataBytes = sanitizeAscii(data).toByteArray(Charsets.US_ASCII)
-        if (dataBytes.isEmpty() || dataBytes.size > 200) return
+        if (dataBytes.isEmpty() || dataBytes.size > 512) return
+        val moduleSize: Byte = if (dataBytes.size > 120) 0x03 else 0x04
         val len = dataBytes.size + 3
         out.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00))
-        out.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x04))
+        out.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, moduleSize))
         out.write(byteArrayOf(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30))
         out.write(byteArrayOf(0x1D, 0x28, 0x6B, (len and 0xFF).toByte(), ((len shr 8) and 0xFF).toByte(), 0x31, 0x50, 0x30))
         out.write(dataBytes)
