@@ -13,13 +13,12 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Receipt,
+  QrCode,
   ReceiptText,
   Smartphone,
   Store,
   Tag,
   Tags,
-  Trash2,
   Upload,
   Users,
   Wallet,
@@ -84,12 +83,6 @@ const NAV: NavGroup[] = [
     title: 'Laporan',
     items: [
       {
-        href: '/admin/reports/transactions',
-        label: 'Transaksi',
-        icon: Receipt,
-        tourId: 'nav-reports',
-      },
-      {
         href: '/admin/reports/shift-reconciliation',
         label: 'Rekonsiliasi Shift',
         icon: Wallet,
@@ -102,7 +95,6 @@ const NAV: NavGroup[] = [
         tourId: 'nav-reports-bookkeeping',
       },
       { href: '/admin/reports/restock', label: 'Restock', icon: FileBarChart, tourId: 'nav-reports-restock' },
-      { href: '/admin/reports/waste', label: 'Waste', icon: Trash2, tourId: 'nav-reports-waste' },
     ],
   },
   {
@@ -113,6 +105,12 @@ const NAV: NavGroup[] = [
         label: 'Desain Struk',
         icon: ReceiptText,
         tourId: 'nav-settings-receipt',
+      },
+      {
+        href: '/admin/settings/payment',
+        label: 'Pembayaran',
+        icon: QrCode,
+        tourId: 'nav-settings-payment',
       },
       {
         href: '/admin/subscription',

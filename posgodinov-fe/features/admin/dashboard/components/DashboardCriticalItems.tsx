@@ -311,10 +311,10 @@ export function DashboardCriticalItems({
 
               <div className="mt-2 flex justify-end">
                 <Link
-                  href="/admin/reports/waste"
+                  href="/admin/reports/shift-reconciliation"
                   className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                 >
-                  Buka Laporan Waste Lengkap
+                  Buka Rekonsiliasi Shift
                   <ArrowRight className="size-3.5" aria-hidden="true" />
                 </Link>
               </div>

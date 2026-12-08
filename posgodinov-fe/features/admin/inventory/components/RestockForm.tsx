@@ -110,13 +110,14 @@ function RestockInner({ outletId }: { outletId: string }) {
           const costStr = formatPackageCostInput(pkgCostMinor)
 
           const existingIdx = nextRows.findIndex((r) => r.raw_material_id === item.rawMaterialId)
+          const existingSupplier = existingIdx >= 0 ? nextRows[existingIdx]!.supplier_name : ''
           const populated: Row = {
             key: existingIdx >= 0 ? nextRows[existingIdx]!.key : newRow().key,
             raw_material_id: item.rawMaterialId,
             unit_type: hasPkg ? 'package' : 'unit',
             quantity: String(item.recommendedPackages),
             cost_per_unit: costStr,
-            supplier_name: existingIdx >= 0 ? nextRows[existingIdx]!.supplier_name : '',
+            supplier_name: existingSupplier || item.lastSupplierName || '',
           }
 
           if (existingIdx >= 0) {

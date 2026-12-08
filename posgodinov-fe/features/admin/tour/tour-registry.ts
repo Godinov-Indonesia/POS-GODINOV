@@ -114,14 +114,6 @@ export const ADMIN_SHELL_TOUR_STEPS: TourStep[] = [
       'Terbitkan form audit fisik ke staf outlet, tinjau perbandingan hitungan per staf, dan setujui penyesuaian stok.',
   },
   {
-    id: 'nav-reports',
-    target: 'nav-reports',
-    area: 'sidebar',
-    title: 'Laporan Transaksi Penjualan',
-    description:
-      'Telusuri riwayat struk, rincian item, promo terpakai, serta catatan pembatalan per rentang tanggal.',
-  },
-  {
     id: 'nav-reports-shift',
     target: 'nav-reports-shift',
     area: 'sidebar',
@@ -144,14 +136,6 @@ export const ADMIN_SHELL_TOUR_STEPS: TourStep[] = [
     title: 'Laporan Riwayat Restock',
     description:
       'Audit riwayat pembelian stok bahan baku beserta pemasok dan total nilai belanjanya.',
-  },
-  {
-    id: 'nav-reports-waste',
-    target: 'nav-reports-waste',
-    area: 'sidebar',
-    title: 'Laporan Riwayat Waste',
-    description:
-      'Tinjau histori pencatatan bahan baku terbuang beserta alasan kerusakannya.',
   },
   {
     id: 'nav-settings-receipt',
@@ -971,30 +955,6 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
     },
   },
   {
-    match: (p) => p === '/admin/reports/transactions',
-    entry: {
-      tourKey: 'page:report-tx',
-      steps: [
-        {
-          id: 'report-tx-date-picker',
-          target: 'report-tx-date-picker',
-          area: 'main',
-          title: 'Pilih Rentang Tanggal Laporan',
-          description:
-            'Pilih periode transaksi (hingga 30 hari untuk Gratis, tanpa batas untuk Pro) menggunakan preset cepat atau kalender.',
-        },
-        {
-          id: 'report-tx-table',
-          target: 'report-tx-table',
-          area: 'main',
-          title: 'Klik Baris untuk Rincian Struk',
-          description:
-            'Klik baris transaksi mana pun untuk membuka detail item terjual, paket bundling, promo, dan catatan batal.',
-        },
-      ],
-    },
-  },
-  {
     match: (p) => p === '/admin/reports/shift-reconciliation',
     entry: {
       tourKey: 'page:report-shift',
@@ -1091,21 +1051,6 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
           area: 'main',
           title: 'Riwayat Pembelian Stok',
           description: 'Menampilkan waktu pembelian, nama bahan, kuantitas, harga per unit, total, dan pemasok.',
-        },
-      ],
-    },
-  },
-  {
-    match: (p) => p === '/admin/reports/waste',
-    entry: {
-      tourKey: 'page:report-waste',
-      steps: [
-        {
-          id: 'report-waste-table',
-          target: 'report-waste-table',
-          area: 'main',
-          title: 'Riwayat Waste Bahan Baku',
-          description: 'Menampilkan log pembuangan bahan baku sisi admin beserta jumlah dan alasannya.',
         },
       ],
     },

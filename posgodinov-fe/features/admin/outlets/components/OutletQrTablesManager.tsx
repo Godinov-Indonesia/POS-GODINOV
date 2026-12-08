@@ -1,7 +1,11 @@
 'use client'
 
+import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
   Copy,
   Download,
   Plus,
@@ -9,6 +13,7 @@ import {
   QrCode,
   Sparkles,
   Trash2,
+  XCircle,
 } from 'lucide-react'
 import Link from 'next/link'
 import QRCode from 'qrcode'
@@ -31,6 +36,8 @@ import {
   useUpdateOutletTable,
 } from '@/features/admin/outlets/hooks/useOutletTables'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
+import { getBusinessPaymentStatus } from '@/lib/api/endpoints/subscription'
+import { queryKeys } from '@/lib/query/keys'
 import type { OutletTable } from '@/lib/types/api'
 
 function QrPreviewImage({ value, label }: { value: string; label: string }) {
@@ -90,6 +97,10 @@ function copyUrl(url: string) {
 
 export function OutletQrTablesManager({ outletId }: { outletId: string }) {
   const { data, isPending, error } = useOutletTables(outletId)
+  const { data: paymentStatus, isPending: isPaymentStatusPending } = useQuery({
+    queryKey: queryKeys.paymentStatus(),
+    queryFn: getBusinessPaymentStatus,
+  })
   const settingsMut = useUpdateOutletMenuSettings(outletId)
   const createMut = useCreateOutletTables(outletId)
   const updateMut = useUpdateOutletTable(outletId)
@@ -218,32 +229,64 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
             <CardHeader>
               <CardTitle className="text-base">Pengaturan Pembayaran Customer</CardTitle>
               <CardDescription>
-                QRIS Instan selalu aktif saat memesan via QR. Anda dapat mengizinkan opsi Bayar di
-                Kasir untuk outlet ini.
+                Status QRIS Dinamis mengikuti pengaturan pembayaran bisnis. Anda dapat mengizinkan
+                opsi Bayar di Kasir untuk outlet ini.
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex items-center justify-between gap-4">
-              <div>
-                <p className="font-medium text-fg">Izinkan Bayar di Kasir</p>
-                <p className="text-pos-xs text-fg-muted">
-                  Order tetap masuk ke antrean kasir Android dengan badge antrean belum dibayar.
-                </p>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg px-3 py-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-pos-xs font-medium text-fg-muted">QRIS Dinamis:</span>
+                  {isPaymentStatusPending ? (
+                    <Badge tone="neutral">Memeriksa...</Badge>
+                  ) : paymentStatus?.dynamic_qris_enabled ? (
+                    <Badge tone="success" icon={CheckCircle2}>
+                      Aktif
+                    </Badge>
+                  ) : paymentStatus?.merchant_payment_mode === 'DISABLED' ? (
+                    <Badge tone="neutral" icon={XCircle}>
+                      Nonaktif
+                    </Badge>
+                  ) : paymentStatus ? (
+                    <Badge tone="warning" icon={Clock}>
+                      Menunggu Aktivasi Sub-Akun
+                    </Badge>
+                  ) : (
+                    <Badge tone="neutral">Belum Tersedia</Badge>
+                  )}
+                </div>
+                <Link
+                  href="/admin/settings/payment"
+                  className="inline-flex items-center gap-1 text-pos-xs font-semibold text-accent hover:underline"
+                >
+                  <span>Status Pembayaran</span>
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                </Link>
               </div>
-              <div data-tour="tables-pay-cashier-switch">
-                <Switch
-                  checked={outlet.menu_pay_at_counter_enabled ?? true}
-                disabled={settingsMut.isPending}
-                aria-label="Izinkan Bayar di Kasir"
-                onCheckedChange={(checked) => {
-                  settingsMut.mutate(checked, {
-                    onSuccess: () =>
-                      toast.success(
-                        checked ? 'Bayar di Kasir diaktifkan' : 'Bayar di Kasir dinonaktifkan',
-                      ),
-                  onError: (err) => toastApiError(err, 'Gagal mengubah pengaturan'),
-                  })
-                }}
-                />
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="font-medium text-fg">Izinkan Bayar di Kasir</p>
+                  <p className="text-pos-xs text-fg-muted">
+                    Order tetap masuk ke antrean kasir Android dengan badge antrean belum dibayar.
+                  </p>
+                </div>
+                <div data-tour="tables-pay-cashier-switch">
+                  <Switch
+                    checked={outlet.menu_pay_at_counter_enabled ?? true}
+                    disabled={settingsMut.isPending}
+                    aria-label="Izinkan Bayar di Kasir"
+                    onCheckedChange={(checked) => {
+                      settingsMut.mutate(checked, {
+                        onSuccess: () =>
+                          toast.success(
+                            checked ? 'Bayar di Kasir diaktifkan' : 'Bayar di Kasir dinonaktifkan',
+                          ),
+                        onError: (err) => toastApiError(err, 'Gagal mengubah pengaturan'),
+                      })
+                    }}
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
