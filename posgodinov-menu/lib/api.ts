@@ -63,14 +63,6 @@ export function getPublicOrderStatus(tenant: string, orderId: string): Promise<M
   return apiFetch<MenuOrder>(`/public/menu/orders/${encodeURIComponent(orderId)}?${q.toString()}`)
 }
 
-export function simulateMockPayment(tenant: string, orderId: string): Promise<MenuOrder> {
-  const q = new URLSearchParams({ tenant })
-  return apiFetch<MenuOrder>(
-    `/public/menu/orders/${encodeURIComponent(orderId)}/simulate-pay?${q.toString()}`,
-    { method: 'POST' },
-  )
-}
-
 export function formatIDR(amount: number): string {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
