@@ -139,6 +139,8 @@ type SubscriptionInvoice struct {
 	TotalMinor       int64      `json:"total_minor" gorm:"column:total_minor"`
 	Status           string     `json:"status" gorm:"column:status"` // PENDING, PAID, EXPIRED, FAILED
 	PaymentGateway   string     `json:"payment_gateway" gorm:"column:payment_gateway"`
+	GatewayConfigID  *string    `json:"gateway_config_id,omitempty" gorm:"column:gateway_config_id"`
+	Provider         *string    `json:"provider,omitempty" gorm:"column:provider"`
 	GatewayReference string     `json:"gateway_reference" gorm:"column:gateway_reference"`
 	PaymentMethod    string     `json:"payment_method" gorm:"column:payment_method"`
 	PaymentURL       string     `json:"payment_url" gorm:"column:payment_url"`
@@ -155,13 +157,15 @@ type CheckoutSubscriptionRequest struct {
 }
 
 type CheckoutSubscriptionResponse struct {
-	PaymentMethod    string `json:"payment_method"`
-	Status           string `json:"status"` // PAID, PENDING
-	InvoiceNumber    string `json:"invoice_number,omitempty"`
-	GatewayReference string `json:"gateway_reference,omitempty"`
-	PaymentURL       string `json:"payment_url,omitempty"`
-	QRPayload        string `json:"qr_payload,omitempty"`
-	VANumber         string `json:"va_number,omitempty"`
+	PaymentMethod    string     `json:"payment_method"`
+	Status           string     `json:"status"` // PAID, PENDING
+	InvoiceNumber    string     `json:"invoice_number,omitempty"`
+	GatewayReference string     `json:"gateway_reference,omitempty"`
+	PaymentURL       string     `json:"payment_url,omitempty"`
+	QRPayload        string     `json:"qr_payload,omitempty"`
+	QRImageURL       string     `json:"qr_image_url,omitempty"`
+	VANumber         string     `json:"va_number,omitempty"`
+	ExpiredAt        *time.Time `json:"expired_at,omitempty"`
 }
 
 // EffectivePolicy memetakan hasil evaluasi gabungan base plan + tenant overrides
@@ -205,7 +209,11 @@ type SaaSRepository interface {
 	// Invoices
 	CreateInvoice(ctx context.Context, inv *SubscriptionInvoice) error
 	GetInvoiceByReference(ctx context.Context, gatewayRef string) (*SubscriptionInvoice, error)
+	GetInvoiceByReferenceForUpdate(ctx context.Context, gatewayRef string) (*SubscriptionInvoice, error)
+	ListInvoicesByBusinessID(ctx context.Context, businessID string) ([]SubscriptionInvoice, error)
+	GetInvoiceByNumber(ctx context.Context, businessID, invoiceNumber string) (*SubscriptionInvoice, error)
 	UpdateInvoiceStatus(ctx context.Context, id string, status string, paidAt *time.Time) error
+	ExpirePendingInvoicesBefore(ctx context.Context, cutoff time.Time) (int64, error)
 
 	// Kampanye Iklan
 	ListActiveCampaigns(ctx context.Context, targetTier, placement string) ([]SaaSCampaign, error)

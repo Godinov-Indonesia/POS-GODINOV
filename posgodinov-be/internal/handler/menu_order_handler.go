@@ -155,25 +155,6 @@ func (h *MenuOrderHandler) GetPublicOrderStatus(w http.ResponseWriter, r *http.R
 	response.Success(w, http.StatusOK, "Status pesanan ditemukan", order)
 }
 
-func (h *MenuOrderHandler) SimulateMockPayment(w http.ResponseWriter, r *http.Request) {
-	tenant := r.URL.Query().Get("tenant")
-	orderID := r.PathValue("order_id")
-	order, err := h.svc.SimulateMockPayment(r.Context(), tenant, orderID)
-	if err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	response.Success(w, http.StatusOK, "Simulasi pembayaran QRIS berhasil", order)
-}
-
-func (h *MenuOrderHandler) HandleMenuPaymentWebhook(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.HandleMenuPaymentWebhook(r.Context(), r); err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	response.Success(w, http.StatusOK, "Webhook pembayaran diproses", nil)
-}
-
 // ── POS Cashier Endpoints ────────────────────────────────────────────────────
 
 func (h *MenuOrderHandler) ListPOSQueue(w http.ResponseWriter, r *http.Request) {

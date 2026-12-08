@@ -36,6 +36,9 @@ func SetupRouter(
 	bookkeepingHandler *BookkeepingHandler,
 	restockRecHandler *RestockRecommendationHandler,
 	posShiftHandler *POSShiftHandler,
+	paymentGatewayHandler *PaymentGatewayHandler,
+	paymentWebhookHandler *PaymentWebhookHandler,
+	posPaymentHandler *PosPaymentHandler,
 	policyEngines ...domain.PolicyEngine,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -135,23 +138,40 @@ func SetupRouter(
 	mux.HandleFunc("GET /v1/landlord/backups/files/{id}/download", landlordChain(landlordHandler.DownloadBackupFile))
 	mux.HandleFunc("DELETE /v1/landlord/backups/files/{id}", landlordChain(landlordHandler.DeleteBackupFile))
 
+	// Landlord Dynamic Payment Gateway Management Routes
+	if paymentGatewayHandler != nil {
+		mux.HandleFunc("GET /v1/landlord/payment-gateways", landlordChain(paymentGatewayHandler.ListPlatformConfigs))
+		mux.HandleFunc("POST /v1/landlord/payment-gateways", landlordChain(paymentGatewayHandler.CreatePlatformConfig))
+		mux.HandleFunc("PUT /v1/landlord/payment-gateways/{id}", landlordChain(paymentGatewayHandler.UpdatePlatformConfig))
+		mux.HandleFunc("DELETE /v1/landlord/payment-gateways/{id}", landlordChain(paymentGatewayHandler.DeletePlatformConfig))
+		mux.HandleFunc("POST /v1/landlord/payment-gateways/{id}/test", landlordChain(paymentGatewayHandler.TestPlatformConfig))
+		mux.HandleFunc("POST /v1/landlord/payment-gateways/{id}/activate", landlordChain(paymentGatewayHandler.ActivatePlatformConfig))
+		mux.HandleFunc("POST /v1/landlord/payment-gateways/{id}/deactivate", landlordChain(paymentGatewayHandler.DeactivatePlatformConfig))
+		mux.HandleFunc("PUT /v1/landlord/businesses/{id}/payment-config", landlordChain(paymentGatewayHandler.UpdateBusinessPaymentConfig))
+	}
+
 	// Merchant SaaS & In-App Ads Routes
 	mux.HandleFunc("GET /v1/business/subscription", authMiddleware(landlordHandler.GetTenantSubscription))
 	mux.HandleFunc("POST /v1/business/subscription/checkout", authMiddleware(landlordHandler.CheckoutSubscription))
+	if paymentGatewayHandler != nil {
+		mux.HandleFunc("GET /v1/business/payment-status", authMiddleware(paymentGatewayHandler.GetBusinessPaymentStatus))
+		mux.HandleFunc("GET /v1/business/subscription/invoices", authMiddleware(paymentGatewayHandler.ListBusinessInvoices))
+		mux.HandleFunc("GET /v1/business/subscription/invoices/{invoice_number}", authMiddleware(paymentGatewayHandler.GetBusinessInvoice))
+	}
 	mux.HandleFunc("GET /v1/business/campaigns", authMiddleware(landlordHandler.GetTenantCampaigns))
 	mux.HandleFunc("POST /v1/business/campaigns/{id}/click", authMiddleware(landlordHandler.RecordCampaignClick))
 	if posMobileCredHandler != nil {
 		mux.HandleFunc("GET /v1/business/pos-credentials", authMiddleware(posMobileCredHandler.GetBusinessCredentials))
 	}
 
-	// Webhooks
-	mux.HandleFunc("POST /v1/webhooks/payment-hub", landlordHandler.HandlePaymentWebhook)
+	// Unified Payment Gateway Webhook (Public, verified per gateway config ID)
+	if paymentWebhookHandler != nil {
+		mux.HandleFunc("POST /v1/webhooks/payment/{config_id}", paymentWebhookHandler.HandleWebhook)
+	}
 	if menuOrderHandler != nil {
-		mux.HandleFunc("POST /v1/webhooks/menu-payment", menuOrderHandler.HandleMenuPaymentWebhook)
 		mux.HandleFunc("GET /v1/public/menu/resolve", menuOrderHandler.ResolvePublicMenu)
 		mux.HandleFunc("POST /v1/public/menu/checkout", menuOrderHandler.CheckoutPublicOrder)
 		mux.HandleFunc("GET /v1/public/menu/orders/{order_id}", menuOrderHandler.GetPublicOrderStatus)
-		mux.HandleFunc("POST /v1/public/menu/orders/{order_id}/simulate-pay", menuOrderHandler.SimulateMockPayment)
 	}
 	
 	// POS Device Routes
@@ -194,6 +214,11 @@ func SetupRouter(
 	if posShiftHandler != nil {
 		mux.HandleFunc("POST /v1/pos/shifts/open", posDevice(posShiftHandler.OpenShift))
 		mux.HandleFunc("GET /v1/pos/shifts/{shift_id}/reconcile-summary", posDevice(posShiftHandler.GetReconcileSummary))
+	}
+	if posPaymentHandler != nil {
+		mux.HandleFunc("POST /v1/pos/payments/qris", posDevice(posPaymentHandler.CreateQRISIntent))
+		mux.HandleFunc("GET /v1/pos/payments/qris/{intent_id}", posDevice(posPaymentHandler.GetQRISIntentStatus))
+		mux.HandleFunc("POST /v1/pos/payments/qris/{intent_id}/cancel", posDevice(posPaymentHandler.CancelQRISIntent))
 	}
 
 	// ── Modul SO — perangkat SO App (device token scope OPNAME) ─────────────

@@ -131,8 +131,24 @@ func (m *mockSaaSRepository) GetInvoiceByReference(ctx context.Context, gatewayR
 	return nil, nil
 }
 
+func (m *mockSaaSRepository) GetInvoiceByReferenceForUpdate(ctx context.Context, gatewayRef string) (*domain.SubscriptionInvoice, error) {
+	return nil, nil
+}
+
+func (m *mockSaaSRepository) ListInvoicesByBusinessID(ctx context.Context, businessID string) ([]domain.SubscriptionInvoice, error) {
+	return nil, nil
+}
+
+func (m *mockSaaSRepository) GetInvoiceByNumber(ctx context.Context, businessID, invoiceNumber string) (*domain.SubscriptionInvoice, error) {
+	return nil, nil
+}
+
 func (m *mockSaaSRepository) UpdateInvoiceStatus(ctx context.Context, id string, status string, paidAt *time.Time) error {
 	return nil
+}
+
+func (m *mockSaaSRepository) ExpirePendingInvoicesBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	return 0, nil
 }
 
 func (m *mockSaaSRepository) ListActiveCampaigns(ctx context.Context, targetTier, placement string) ([]domain.SaaSCampaign, error) {

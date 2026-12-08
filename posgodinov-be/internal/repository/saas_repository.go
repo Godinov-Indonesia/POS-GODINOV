@@ -214,6 +214,46 @@ func (r *postgresSaaSRepository) GetInvoiceByReference(ctx context.Context, gate
 	return &inv, nil
 }
 
+func (r *postgresSaaSRepository) GetInvoiceByReferenceForUpdate(ctx context.Context, gatewayRef string) (*domain.SubscriptionInvoice, error) {
+	db := database.GetDB(ctx, r.db)
+	var inv domain.SubscriptionInvoice
+	if err := db.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("gateway_reference = ? OR invoice_number = ?", gatewayRef, gatewayRef).
+		First(&inv).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("invoice tidak ditemukan")
+		}
+		return nil, err
+	}
+	return &inv, nil
+}
+
+func (r *postgresSaaSRepository) ListInvoicesByBusinessID(ctx context.Context, businessID string) ([]domain.SubscriptionInvoice, error) {
+	db := database.GetDB(ctx, r.db)
+	var invoices []domain.SubscriptionInvoice
+	err := db.WithContext(ctx).
+		Where("business_id = ?", businessID).
+		Order("created_at DESC").
+		Limit(50).
+		Find(&invoices).Error
+	return invoices, err
+}
+
+func (r *postgresSaaSRepository) GetInvoiceByNumber(ctx context.Context, businessID, invoiceNumber string) (*domain.SubscriptionInvoice, error) {
+	db := database.GetDB(ctx, r.db)
+	var inv domain.SubscriptionInvoice
+	if err := db.WithContext(ctx).
+		Where("business_id = ? AND invoice_number = ?", businessID, invoiceNumber).
+		First(&inv).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("invoice tidak ditemukan")
+		}
+		return nil, err
+	}
+	return &inv, nil
+}
+
 func (r *postgresSaaSRepository) UpdateInvoiceStatus(ctx context.Context, id string, status string, paidAt *time.Time) error {
 	db := database.GetDB(ctx, r.db)
 	updates := map[string]interface{}{
@@ -223,6 +263,15 @@ func (r *postgresSaaSRepository) UpdateInvoiceStatus(ctx context.Context, id str
 		updates["paid_at"] = paidAt
 	}
 	return db.WithContext(ctx).Model(&domain.SubscriptionInvoice{}).Where("id = ?", id).Updates(updates).Error
+}
+
+func (r *postgresSaaSRepository) ExpirePendingInvoicesBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	db := database.GetDB(ctx, r.db)
+	res := db.WithContext(ctx).
+		Model(&domain.SubscriptionInvoice{}).
+		Where("status = ? AND expired_at <= ?", "PENDING", cutoff).
+		Update("status", "EXPIRED")
+	return res.RowsAffected, res.Error
 }
 
 func (r *postgresSaaSRepository) ListActiveCampaigns(ctx context.Context, targetTier, placement string) ([]domain.SaaSCampaign, error) {

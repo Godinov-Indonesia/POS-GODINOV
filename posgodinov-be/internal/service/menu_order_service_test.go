@@ -7,9 +7,45 @@ import (
 	"testing"
 	"time"
 
-	"posgodinov-backend/internal/adapter"
 	"posgodinov-backend/internal/domain"
 )
+
+type stubMenuPaymentHub struct {
+	lastQRISReq *domain.QRISRequest
+}
+
+func (s *stubMenuPaymentHub) GenerateDynamicQRIS(_ context.Context, req *domain.QRISRequest) (*domain.QRISResponse, error) {
+	cp := *req
+	s.lastQRISReq = &cp
+	return &domain.QRISResponse{
+		TransactionID:    req.TransactionID,
+		GatewayReference: "gw-qris-" + req.TransactionID,
+		GatewayConfigID:  "cfg-merchant-1",
+		Provider:         domain.PaymentProviderXendit,
+		QRPayload:        "00020101021226TESTQRIS",
+		QRImageURL:       "https://api.qrserver.com/v1/create-qr-code/?data=test",
+		ExpiredAt:        time.Now().Add(15 * time.Minute),
+	}, nil
+}
+func (s *stubMenuPaymentHub) CreateVirtualAccount(context.Context, *domain.VARequest) (*domain.VAResponse, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubMenuPaymentHub) CheckPaymentStatus(_ context.Context, ref string) (*domain.PaymentStatusResult, error) {
+	return &domain.PaymentStatusResult{ReferenceID: ref, Status: "PENDING"}, nil
+}
+func (s *stubMenuPaymentHub) CancelPayment(context.Context, string) error { return nil }
+func (s *stubMenuPaymentHub) CreateSubscriptionInvoice(context.Context, *domain.SubscriptionInvoiceRequest) (*domain.CheckoutResponse, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubMenuPaymentHub) CreateDisbursement(context.Context, *domain.DisbursementRequest) (*domain.DisbursementResponse, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubMenuPaymentHub) CheckDisbursementStatus(context.Context, string) (*domain.DisbursementResult, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubMenuPaymentHub) VerifyWebhookSignature(*http.Request) (*domain.PaymentHubWebhookPayload, error) {
+	return nil, errors.New("unsupported")
+}
 
 type stubMenuBizRepo struct {
 	biz     *domain.Business
@@ -246,9 +282,10 @@ func TestMenuOrderFlow_QRISAndPayAtCounterAndSubdomain(t *testing.T) {
 		t.Fatalf("unexpected subdomain error: %v", err)
 	}
 
+	paymentStub := &stubMenuPaymentHub{}
 	svc := NewMenuOrderService(
 		bizRepo, outletRepo, catRepo, prodRepo, nil, nil,
-		menuRepo, adapter.NewMockPaymentHubAdapter(), nil,
+		menuRepo, paymentStub, nil,
 		"domainpossaya.id", "secret-key-for-hmac-table-qr-signing",
 	)
 
@@ -278,7 +315,7 @@ func TestMenuOrderFlow_QRISAndPayAtCounterAndSubdomain(t *testing.T) {
 		t.Fatalf("unexpected resolved payload: %+v", resolved)
 	}
 
-	// 4. Checkout QRIS + simulate payment -> enters POS queue
+	// 4. Checkout QRIS + verified webhook -> enters POS queue
 	qrisOrder, err := svc.CheckoutPublicOrder(context.Background(), &domain.CreatePublicMenuOrderRequest{
 		Tenant:        "kopiniku",
 		SerialOutlet:  outlet.SerialOutlet,
@@ -294,11 +331,34 @@ func TestMenuOrderFlow_QRISAndPayAtCounterAndSubdomain(t *testing.T) {
 	if qrisOrder.TotalAmount != 44000 || qrisOrder.QRPayload == "" {
 		t.Fatalf("unexpected QRIS order: %+v", qrisOrder)
 	}
+	if paymentStub.lastQRISReq == nil || paymentStub.lastQRISReq.AmountMinor != 4400000 {
+		t.Fatalf("expected QRIS AmountMinor 4400000 sen, got %+v", paymentStub.lastQRISReq)
+	}
+	if qrisOrder.GatewayConfigID == nil || *qrisOrder.GatewayConfigID != "cfg-merchant-1" ||
+		qrisOrder.GatewayProvider == nil || *qrisOrder.GatewayProvider != domain.PaymentProviderXendit ||
+		qrisOrder.GatewayReference == nil || *qrisOrder.GatewayReference == "" {
+		t.Fatalf("expected gateway metadata persisted on order, got %+v", qrisOrder)
+	}
 	if q, _ := svc.ListPOSQueue(context.Background(), biz.ID, outlet.ID, "", ""); len(q) != 0 {
 		t.Fatalf("unpaid QRIS should not appear in POS queue yet")
 	}
-	if _, err := svc.SimulateMockPayment(context.Background(), "kopiniku", qrisOrder.ID); err != nil {
-		t.Fatalf("simulate payment failed: %v", err)
+	// Amount mismatch rejected
+	if err := svc.HandleVerifiedMenuPaymentWebhook(context.Background(), biz.ID, &domain.PaymentHubWebhookPayload{
+		Event:       "payment.settled",
+		ReferenceID: *qrisOrder.GatewayReference,
+		AmountMinor: 100000,
+		BusinessID:  biz.ID,
+	}); err == nil {
+		t.Fatal("expected webhook amount mismatch error")
+	}
+	// Exact amount settles order
+	if err := svc.HandleVerifiedMenuPaymentWebhook(context.Background(), biz.ID, &domain.PaymentHubWebhookPayload{
+		Event:       "payment.settled",
+		ReferenceID: *qrisOrder.GatewayReference,
+		AmountMinor: 4400000,
+		BusinessID:  biz.ID,
+	}); err != nil {
+		t.Fatalf("verified menu payment webhook failed: %v", err)
 	}
 
 	// 5. Checkout PAY_AT_COUNTER -> immediately in POS queue

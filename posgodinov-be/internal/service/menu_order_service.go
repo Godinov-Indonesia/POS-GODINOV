@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -16,7 +15,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"posgodinov-backend/internal/adapter"
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/domain"
 	"posgodinov-backend/pkg/utils"
@@ -33,9 +31,18 @@ type menuOrderService struct {
 	promoPkgRepo    domain.PromoPackageRepository
 	menuRepo        domain.MenuOrderRepository
 	paymentHub      domain.PaymentHubClient
+	pgRepo          domain.PaymentGatewayRepository
 	businessManager *database.BusinessDBManager
 	menuRootDomain  string
 	qrSigningKey    string
+}
+
+type MenuOrderOption func(*menuOrderService)
+
+func WithMenuOrderPaymentGatewayRepo(pgRepo domain.PaymentGatewayRepository) MenuOrderOption {
+	return func(s *menuOrderService) {
+		s.pgRepo = pgRepo
+	}
 }
 
 func NewMenuOrderService(
@@ -50,12 +57,13 @@ func NewMenuOrderService(
 	businessManager *database.BusinessDBManager,
 	menuRootDomain string,
 	qrSigningKey string,
+	opts ...MenuOrderOption,
 ) domain.MenuOrderService {
 	root := strings.TrimSpace(menuRootDomain)
 	if root == "" {
 		root = "domainpossaya.id"
 	}
-	return &menuOrderService{
+	svc := &menuOrderService{
 		businessRepo:    businessRepo,
 		outletRepo:      outletRepo,
 		categoryRepo:    categoryRepo,
@@ -68,6 +76,10 @@ func NewMenuOrderService(
 		menuRootDomain:  root,
 		qrSigningKey:    qrSigningKey,
 	}
+	for _, opt := range opts {
+		opt(svc)
+	}
+	return svc
 }
 
 func (s *menuOrderService) SignTable(serialOutlet, tableCode string) string {
@@ -590,8 +602,10 @@ func (s *menuOrderService) CheckoutPublicOrder(ctx context.Context, req *domain.
 			TransactionID: order.ID,
 			BusinessID:    biz.ID,
 			OutletID:      outlet.ID,
-			AmountMinor:   int64(math.Round(total)),
+			AmountMinor:   int64(math.Round(total * 100)),
 			ExpiryMinutes: 15,
+			EntityType:    domain.WebhookEntityMenuOrder,
+			EntityID:      order.ID,
 			Metadata: map[string]string{
 				"type":        "menu_order",
 				"business_id": biz.ID,
@@ -603,12 +617,21 @@ func (s *menuOrderService) CheckoutPublicOrder(ctx context.Context, req *domain.
 		if qErr != nil {
 			return nil, fmt.Errorf("gagal membuat QRIS pembayaran: %w", qErr)
 		}
-		ref := qrisResp.TransactionID
+		ref := strings.TrimSpace(qrisResp.GatewayReference)
+		if ref == "" {
+			ref = strings.TrimSpace(qrisResp.TransactionID)
+		}
 		if ref == "" {
 			ref = order.ID
 		}
 		exp := qrisResp.ExpiredAt
 		order.GatewayReference = &ref
+		if cfgID := strings.TrimSpace(qrisResp.GatewayConfigID); cfgID != "" {
+			order.GatewayConfigID = &cfgID
+		}
+		if provider := strings.TrimSpace(qrisResp.Provider); provider != "" {
+			order.GatewayProvider = &provider
+		}
 		order.QRPayload = qrisResp.QRPayload
 		order.QRImageURL = qrisResp.QRImageURL
 		order.PaymentExpiresAt = &exp
@@ -620,11 +643,6 @@ func (s *menuOrderService) CheckoutPublicOrder(ctx context.Context, req *domain.
 	return order, nil
 }
 
-func (s *menuOrderService) isMockHub() bool {
-	_, ok := s.paymentHub.(*adapter.MockPaymentHubAdapter)
-	return ok
-}
-
 func (s *menuOrderService) GetPublicOrderStatus(ctx context.Context, subdomain, orderID string) (*domain.MenuOrder, error) {
 	tenantCtx, _, err := s.resolveTenantCtx(ctx, subdomain)
 	if err != nil {
@@ -634,11 +652,20 @@ func (s *menuOrderService) GetPublicOrderStatus(ctx context.Context, subdomain, 
 	if err != nil {
 		return nil, err
 	}
-	// Sinkronkan ke payment gateway nyata jika QRIS masih pending dan bukan mock adapter
+	// Sinkronkan status QRIS ke payment gateway aktif/historis jika masih PENDING.
 	if order.PaymentMethod == domain.MenuPaymentQRIS &&
 		order.PaymentStatus == domain.MenuPayStatusPending &&
-		!s.isMockHub() && s.paymentHub != nil && order.GatewayReference != nil {
-		if st, sErr := s.paymentHub.CheckPaymentStatus(tenantCtx, *order.GatewayReference); sErr == nil && st != nil {
+		s.paymentHub != nil && order.GatewayReference != nil {
+		var (
+			st   *domain.PaymentStatusResult
+			sErr error
+		)
+		if router, ok := s.paymentHub.(domain.PaymentHubRouter); ok && order.GatewayConfigID != nil && strings.TrimSpace(*order.GatewayConfigID) != "" {
+			st, sErr = router.CheckPaymentStatusWithConfig(tenantCtx, *order.GatewayConfigID, *order.GatewayReference)
+		} else {
+			st, sErr = s.paymentHub.CheckPaymentStatus(tenantCtx, *order.GatewayReference)
+		}
+		if sErr == nil && st != nil {
 			switch st.Status {
 			case "PAID":
 				now := time.Now()
@@ -650,74 +677,69 @@ func (s *menuOrderService) GetPublicOrderStatus(ctx context.Context, subdomain, 
 				order.UpdatedAt = now
 				s.assignOrderToLeastLoadedShift(tenantCtx, order.OutletID, order)
 				_ = s.menuRepo.UpdateOrderStatus(tenantCtx, order)
+				if s.pgRepo != nil {
+					_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, *order.GatewayReference, domain.MenuPayStatusPaid)
+				}
 			case "EXPIRED", "CANCELLED":
 				order.PaymentStatus = st.Status
 				order.UpdatedAt = time.Now()
 				_ = s.menuRepo.UpdateOrderStatus(tenantCtx, order)
+				if s.pgRepo != nil {
+					_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, *order.GatewayReference, st.Status)
+				}
 			}
 		}
 	}
 	return order, nil
 }
 
-func (s *menuOrderService) SimulateMockPayment(ctx context.Context, subdomain, orderID string) (*domain.MenuOrder, error) {
-	if !s.isMockHub() {
-		return nil, errors.New("simulasi pembayaran hanya tersedia di mode development/sandbox")
+func (s *menuOrderService) HandleVerifiedMenuPaymentWebhook(ctx context.Context, businessID string, payload *domain.PaymentHubWebhookPayload) error {
+	if payload == nil {
+		return errors.New("payload webhook tidak boleh nil")
 	}
-	tenantCtx, _, err := s.resolveTenantCtx(ctx, subdomain)
-	if err != nil {
-		return nil, err
+	bizID := strings.TrimSpace(businessID)
+	if bizID == "" {
+		bizID = strings.TrimSpace(payload.BusinessID)
 	}
-	order, err := s.menuRepo.GetOrderByID(tenantCtx, orderID)
-	if err != nil {
-		return nil, err
-	}
-	if order.PaymentStatus == domain.MenuPayStatusPaid {
-		return order, nil
-	}
-	now := time.Now()
-	order.PaymentStatus = domain.MenuPayStatusPaid
-	if order.OrderStatus == domain.MenuOrderStatusPendingPayment {
-		order.OrderStatus = domain.MenuOrderStatusNew
-	}
-	order.PaidAt = &now
-	order.UpdatedAt = now
-	s.assignOrderToLeastLoadedShift(tenantCtx, order.OutletID, order)
-	if err := s.menuRepo.UpdateOrderStatus(tenantCtx, order); err != nil {
-		return nil, err
-	}
-	return order, nil
-}
-
-func (s *menuOrderService) HandleMenuPaymentWebhook(ctx context.Context, r *http.Request) error {
-	if s.paymentHub == nil {
-		return errors.New("payment hub belum terkonfigurasi")
-	}
-	payload, err := s.paymentHub.VerifyWebhookSignature(r)
-	if err != nil {
-		return fmt.Errorf("verifikasi webhook gagal: %w", err)
-	}
-	if payload.BusinessID == "" {
+	if bizID == "" {
 		return errors.New("business_id webhook tidak tersedia")
 	}
 	tenantCtx := ctx
 	if s.businessManager != nil {
-		tenantDB, dbErr := s.businessManager.GetBusinessDB(ctx, payload.BusinessID)
+		tenantDB, dbErr := s.businessManager.GetBusinessDB(ctx, bizID)
 		if dbErr != nil {
 			return dbErr
 		}
 		tenantCtx = context.WithValue(ctx, database.BusinessDBKey, tenantDB)
 	}
+
 	order, err := s.menuRepo.GetOrderByGatewayRef(tenantCtx, payload.ReferenceID)
+	if err != nil && payload.ExternalID != "" && payload.ExternalID != payload.ReferenceID {
+		order, err = s.menuRepo.GetOrderByGatewayRef(tenantCtx, payload.ExternalID)
+	}
 	if err != nil {
 		return err
 	}
+
+	routeRef := payload.ReferenceID
+	if order.GatewayReference != nil && strings.TrimSpace(*order.GatewayReference) != "" {
+		routeRef = *order.GatewayReference
+	}
+
 	if order.PaymentStatus == domain.MenuPayStatusPaid {
+		if s.pgRepo != nil && routeRef != "" {
+			_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, routeRef, domain.MenuPayStatusPaid)
+		}
 		return nil
 	}
+
 	now := time.Now()
 	switch payload.Event {
 	case "payment.settled":
+		expectedMinor := int64(math.Round(order.TotalAmount * 100))
+		if payload.AmountMinor > 0 && payload.AmountMinor != expectedMinor {
+			return fmt.Errorf("nominal pembayaran webhook (%d sen) tidak cocok dengan total pesanan (%d sen)", payload.AmountMinor, expectedMinor)
+		}
 		order.PaymentStatus = domain.MenuPayStatusPaid
 		if order.OrderStatus == domain.MenuOrderStatusPendingPayment {
 			order.OrderStatus = domain.MenuOrderStatusNew
@@ -730,7 +752,13 @@ func (s *menuOrderService) HandleMenuPaymentWebhook(ctx context.Context, r *http
 		return nil
 	}
 	order.UpdatedAt = now
-	return s.menuRepo.UpdateOrderStatus(tenantCtx, order)
+	if err := s.menuRepo.UpdateOrderStatus(tenantCtx, order); err != nil {
+		return err
+	}
+	if s.pgRepo != nil && routeRef != "" {
+		_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, routeRef, order.PaymentStatus)
+	}
+	return nil
 }
 
 func (s *menuOrderService) assignOrderToLeastLoadedShift(ctx context.Context, outletID string, order *domain.MenuOrder) {

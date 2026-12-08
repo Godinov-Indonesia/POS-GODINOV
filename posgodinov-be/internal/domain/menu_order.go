@@ -3,7 +3,6 @@ package domain
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 )
 
@@ -68,6 +67,9 @@ type MenuOrder struct {
 	TotalAmount      float64          `json:"total_amount" gorm:"column:total_amount"`
 	PromoCode        *string          `json:"promo_code,omitempty" gorm:"column:promo_code"`
 	GatewayReference *string          `json:"gateway_reference,omitempty" gorm:"column:gateway_reference"`
+	GatewayConfigID  *string          `json:"gateway_config_id,omitempty" gorm:"column:gateway_config_id"`
+	GatewayProvider  *string          `json:"gateway_provider,omitempty" gorm:"column:gateway_provider"`
+	PaymentURL       string           `json:"payment_url,omitempty" gorm:"column:payment_url"`
 	QRPayload        string           `json:"qr_payload,omitempty" gorm:"column:qr_payload"`
 	QRImageURL       string           `json:"qr_image_url,omitempty" gorm:"column:qr_image_url"`
 	PaymentExpiresAt *time.Time       `json:"payment_expires_at,omitempty" gorm:"column:payment_expires_at"`
@@ -259,8 +261,7 @@ type MenuOrderService interface {
 	ResolveMenu(ctx context.Context, subdomain, serialOutlet, tableCode, sig string) (*PublicMenuResolveResponse, error)
 	CheckoutPublicOrder(ctx context.Context, req *CreatePublicMenuOrderRequest) (*MenuOrder, error)
 	GetPublicOrderStatus(ctx context.Context, subdomain, orderID string) (*MenuOrder, error)
-	SimulateMockPayment(ctx context.Context, subdomain, orderID string) (*MenuOrder, error)
-	HandleMenuPaymentWebhook(ctx context.Context, r *http.Request) error
+	HandleVerifiedMenuPaymentWebhook(ctx context.Context, businessID string, payload *PaymentHubWebhookPayload) error
 
 	// POS Cashier
 	ListPOSQueue(ctx context.Context, businessID, outletID, shiftID, deviceID string) ([]*MenuOrder, error)
