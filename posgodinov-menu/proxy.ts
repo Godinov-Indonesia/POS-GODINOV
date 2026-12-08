@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
-const ROOT_DOMAIN = (process.env.NEXT_PUBLIC_MENU_ROOT_DOMAIN || 'domainpossaya.id').toLowerCase()
+function readRuntimeEnv(key: string): string {
+  return process.env[key] ?? ''
+}
+
 const RESERVED_SUBDOMAINS = new Set(['www', 'api', 'admin', 'app', 'pos', 'menu', 'mail'])
 
 function extractSubdomain(hostHeader: string | null): string {
@@ -8,8 +11,9 @@ function extractSubdomain(hostHeader: string | null): string {
   const host = hostHeader.split(':')[0].trim().toLowerCase()
   if (!host || host === 'localhost' || host === '127.0.0.1') return ''
 
-  if (host.endsWith(`.${ROOT_DOMAIN}`)) {
-    const slug = host.slice(0, -(ROOT_DOMAIN.length + 1))
+  const rootDomain = (readRuntimeEnv('NEXT_PUBLIC_MENU_ROOT_DOMAIN') || 'domainpossaya.id').toLowerCase()
+  if (host.endsWith(`.${rootDomain}`)) {
+    const slug = host.slice(0, -(rootDomain.length + 1))
     if (slug && !slug.includes('.') && !RESERVED_SUBDOMAINS.has(slug)) {
       return slug
     }

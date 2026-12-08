@@ -1,0 +1,119 @@
+name: Menu CI/CD
+
+on:
+  push:
+    # Memicu build snapshot/dev saat ada update di folder menu pada branch dev
+    branches:
+      - dev
+    paths:
+      - 'posgodinov-menu/**'
+    # Memicu build SemVer resmi saat membuat tag rilis
+    tags:
+      - 'posgodinov-menu-v*'
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: 1. Run Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: posgodinov-menu
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+          cache-dependency-path: posgodinov-menu/pnpm-lock.yaml
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Typecheck & Lint
+        run: |
+          pnpm run typecheck
+          pnpm run lint
+
+  build-and-push:
+    name: 2 & 3. Build & Push Docker Image
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Ekstrak tipe event dan nama versi SemVer untuk tag Docker
+      - name: Docker Meta (Extract Version)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/posgodinov-menu
+          tags: |
+            # Jika dipicu oleh Git Tag posgodinov-menu-vX.X.X -> menghasilkan tag Docker :X.X.X
+            type=match,pattern=posgodinov-menu-v(.*),group=1
+            # Jika dipicu oleh Git Tag -> buat juga tag :latest untuk produksi
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/') }}
+            # Jika dipicu oleh branch dev -> menghasilkan tag :dev-sha
+            type=raw,value=dev-${{ github.sha }},enable=${{ github.ref == 'refs/heads/dev' && github.event_name == 'push' }}
+            # Jika dipicu manual via workflow_dispatch -> menghasilkan tag :manual-sha
+            type=raw,value=manual-${{ github.sha }},enable=${{ github.event_name == 'workflow_dispatch' }}
+
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./posgodinov-menu
+          file: ./posgodinov-menu/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  deploy:
+    name: 4. Deploy via SSH
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    # Hanya lakukan deploy otomatis ke server jika dipicu oleh Rilis Tag Resmi
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Deploy to Remote Server via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -e
+            echo "==> Deploying menu container..."
+            cd ~/www/pos-godinov/menu
+            docker compose pull
+            docker compose up -d
+
+            echo "==> Cleaning up unused images..."
+            docker image prune -f
+
+            echo "==> Restarting Nginx..."
+            cd ~/www
+            docker compose restart nginx
+
+            echo "==> Menu deployment finished successfully."

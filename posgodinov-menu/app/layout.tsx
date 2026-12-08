@@ -30,13 +30,30 @@ export const viewport: Viewport = {
   userScalable: false,
 };
 
+export const dynamic = "force-dynamic";
+
+function readRuntimeEnv(key: string): string {
+  return process.env[key] ?? "";
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const runtimeEnv = {
+    apiUrl: readRuntimeEnv("NEXT_PUBLIC_API_URL"),
+  };
+
   return (
     <html lang="id" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__MENU_ENV__=${JSON.stringify(runtimeEnv).replace(/</g, "\\u003c")};`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col font-sans">
         <Providers>{children}</Providers>
       </body>
