@@ -21,7 +21,14 @@ import { toast } from 'sonner'
 
 import { checkoutPublicOrder, formatIDR, resolvePublicMenu } from '@/lib/api'
 import { useCartStore } from '@/lib/cart-store'
-import type { MenuOrderPaymentMethod } from '@/lib/types'
+import type { CreatePublicMenuOrderRequest, MenuOrderPaymentMethod } from '@/lib/types'
+
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `menu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
 
 type Props = {
   tenant: string
@@ -46,6 +53,26 @@ export function CustomerMenuView({ tenant, outletCode, tableCode, sig }: Props) 
   const [promoCode, setPromoCode] = React.useState('')
   const [paymentMethod, setPaymentMethod] = React.useState<MenuOrderPaymentMethod>('QRIS')
 
+  const isSubmittingRef = React.useRef(false)
+  const checkoutIdempotencyKeyRef = React.useRef<string | null>(null)
+
+  const checkoutFingerprint = React.useMemo(
+    () =>
+      JSON.stringify({
+        scopeKey,
+        items: cartItems.map((it) => ({ key: it.key, qty: it.quantity, notes: it.notes })),
+        paymentMethod,
+        promoCode: promoCode.trim(),
+        customerName: customerName.trim(),
+        orderNotes: orderNotes.trim(),
+      }),
+    [scopeKey, cartItems, paymentMethod, promoCode, customerName, orderNotes],
+  )
+
+  React.useEffect(() => {
+    checkoutIdempotencyKeyRef.current = null
+  }, [checkoutFingerprint])
+
   const { data, isPending, error } = useQuery({
     queryKey: ['public-menu', tenant, outletCode, tableCode, sig],
     queryFn: () => resolvePublicMenu({ tenant, outlet: outletCode, table: tableCode, sig }),
@@ -53,13 +80,21 @@ export function CustomerMenuView({ tenant, outletCode, tableCode, sig }: Props) 
   })
 
   const checkoutMut = useMutation({
-    mutationFn: checkoutPublicOrder,
+    mutationFn: ({
+      payload,
+      idempotencyKey,
+    }: {
+      payload: CreatePublicMenuOrderRequest
+      idempotencyKey: string
+    }) => checkoutPublicOrder(payload, idempotencyKey),
     onSuccess: (order) => {
+      checkoutIdempotencyKeyRef.current = null
       clearCart(scopeKey)
       toast.success('Pesanan berhasil dikirim')
       router.push(`/order/${order.id}?tenant=${encodeURIComponent(tenant)}`)
     },
     onError: (err: Error) => {
+      isSubmittingRef.current = false
       toast.error(err.message || 'Gagal membuat pesanan')
     },
   })
@@ -125,11 +160,17 @@ export function CustomerMenuView({ tenant, outletCode, tableCode, sig }: Props) 
 
   const handleCheckoutSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmittingRef.current || checkoutMut.isPending) return
     if (!customerName.trim()) {
       toast.error('Masukkan nama Anda terlebih dahulu')
       return
     }
     if (!cartItems.length) return
+
+    isSubmittingRef.current = true
+    if (!checkoutIdempotencyKeyRef.current) {
+      checkoutIdempotencyKeyRef.current = generateIdempotencyKey()
+    }
 
     const effectiveMethod =
       paymentMethod === 'PAY_AT_COUNTER' && !data.outlet.menu_pay_at_counter_enabled
@@ -137,20 +178,23 @@ export function CustomerMenuView({ tenant, outletCode, tableCode, sig }: Props) 
         : paymentMethod
 
     checkoutMut.mutate({
-      tenant,
-      serial_outlet: data.outlet.serial_outlet,
-      table_code: data.table.table_code,
-      sig,
-      customer_name: customerName.trim(),
-      notes: orderNotes.trim(),
-      payment_method: effectiveMethod,
-      promo_code: promoCode.trim() || undefined,
-      items: cartItems.map((it) => ({
-        product_id: it.productId,
-        package_id: it.packageId,
-        quantity: it.quantity,
-        notes: it.notes,
-      })),
+      idempotencyKey: checkoutIdempotencyKeyRef.current,
+      payload: {
+        tenant,
+        serial_outlet: data.outlet.serial_outlet,
+        table_code: data.table.table_code,
+        sig,
+        customer_name: customerName.trim(),
+        notes: orderNotes.trim(),
+        payment_method: effectiveMethod,
+        promo_code: promoCode.trim() || undefined,
+        items: cartItems.map((it) => ({
+          product_id: it.productId,
+          package_id: it.packageId,
+          quantity: it.quantity,
+          notes: it.notes,
+        })),
+      },
     })
   }
 
@@ -634,10 +678,10 @@ export function CustomerMenuView({ tenant, outletCode, tableCode, sig }: Props) 
                 </div>
                 <button
                   type="submit"
-                  disabled={checkoutMut.isPending}
+                  disabled={checkoutMut.isPending || checkoutMut.isSuccess}
                   className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {checkoutMut.isPending
+                  {checkoutMut.isPending || checkoutMut.isSuccess
                     ? 'Memproses Pesanan...'
                     : paymentMethod === 'QRIS'
                       ? 'Bayar Sekarang via QRIS'
