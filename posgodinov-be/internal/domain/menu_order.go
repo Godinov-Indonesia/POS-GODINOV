@@ -6,7 +6,10 @@ import (
 	"time"
 )
 
-var ErrMenuOrderShiftConflict = errors.New("order QR sedang ditangani oleh shift kasir lain")
+var (
+	ErrMenuOrderShiftConflict     = errors.New("order QR sedang ditangani oleh shift kasir lain")
+	ErrMenuOrderInvalidTransition = errors.New("transisi status order QR tidak valid")
+)
 
 const (
 	MenuPaymentQRIS         = "QRIS"
@@ -242,6 +245,7 @@ type MenuOrderRepository interface {
 	GetOrderByGatewayRef(ctx context.Context, gatewayRef string) (*MenuOrder, error)
 	UpdateOrderStatus(ctx context.Context, order *MenuOrder) error
 	UpdateOrderStatusForShift(ctx context.Context, order *MenuOrder, shiftID string) error
+	UpdatePaymentStatusFromPending(ctx context.Context, order *MenuOrder) (bool, error)
 	ListPOSQueueByOutlet(ctx context.Context, outletID string) ([]*MenuOrder, error)
 	AssignLeastLoadedShift(ctx context.Context, outletID string) (*Shift, error)
 	TouchOpenShiftHeartbeat(ctx context.Context, outletID, shiftID string) error

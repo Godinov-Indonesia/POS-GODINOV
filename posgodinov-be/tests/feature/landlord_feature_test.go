@@ -121,6 +121,12 @@ func (s *stubFeaturePaymentRouter) CancelPaymentWithConfig(context.Context, stri
 func (s *stubFeaturePaymentRouter) TestGatewayConfig(context.Context, *domain.PaymentGatewayConfig) error {
 	return nil
 }
+func (s *stubFeaturePaymentRouter) CreateManagedSubAccount(_ context.Context, email, businessName string) (*domain.XenditSubAccountInfo, error) {
+	return &domain.XenditSubAccountInfo{ID: "sub_stub_1", Type: domain.XenditAccountTypeManaged, Email: email, BusinessName: businessName, Status: domain.XenditStatusInvited}, nil
+}
+func (s *stubFeaturePaymentRouter) GetManagedSubAccount(_ context.Context, accountID string) (*domain.XenditSubAccountInfo, error) {
+	return &domain.XenditSubAccountInfo{ID: accountID, Type: domain.XenditAccountTypeManaged, Status: domain.XenditStatusLive}, nil
+}
 func (s *stubFeaturePaymentRouter) InvalidateCache() {}
 
 type mockFeatureLandlordRepo struct {

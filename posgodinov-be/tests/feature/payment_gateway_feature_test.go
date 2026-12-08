@@ -170,6 +170,32 @@ func (m *featureMemPGRepo) GetBusinessPaymentConfig(_ context.Context, businessI
 	}, nil
 }
 
+func (m *featureMemPGRepo) SaveBusinessXenditManagedAccount(_ context.Context, businessID, accountID, accountType, status, email string, invitedAt, syncedAt time.Time) error {
+	id, st, em, inv, syn := accountID, status, email, invitedAt, syncedAt
+	m.bizCfgs[businessID] = &domain.BusinessPaymentConfig{
+		BusinessID:          businessID,
+		MerchantPaymentMode: domain.MerchantPaymentModePlatformManaged,
+		XenditSubAccountID:  &id,
+		XenditAccountType:   accountType,
+		XenditAccountStatus: &st,
+		XenditAccountEmail:  &em,
+		XenditInvitedAt:     &inv,
+		XenditSyncedAt:      &syn,
+	}
+	return nil
+}
+
+func (m *featureMemPGRepo) UpdateBusinessXenditStatusBySubAccountID(_ context.Context, subAccountID, status string, syncedAt time.Time) error {
+	for _, cfg := range m.bizCfgs {
+		if cfg.XenditSubAccountID != nil && *cfg.XenditSubAccountID == subAccountID {
+			st, syn := status, syncedAt
+			cfg.XenditAccountStatus = &st
+			cfg.XenditSyncedAt = &syn
+		}
+	}
+	return nil
+}
+
 type featureStubDriver struct {
 	provider string
 }

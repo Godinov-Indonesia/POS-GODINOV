@@ -676,16 +676,26 @@ func (s *menuOrderService) GetPublicOrderStatus(ctx context.Context, subdomain, 
 				order.PaidAt = &now
 				order.UpdatedAt = now
 				s.assignOrderToLeastLoadedShift(tenantCtx, order.OutletID, order)
-				_ = s.menuRepo.UpdateOrderStatus(tenantCtx, order)
-				if s.pgRepo != nil {
-					_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, *order.GatewayReference, domain.MenuPayStatusPaid)
+				if updated, uErr := s.menuRepo.UpdatePaymentStatusFromPending(tenantCtx, order); uErr == nil {
+					if updated {
+						if s.pgRepo != nil {
+							_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, *order.GatewayReference, domain.MenuPayStatusPaid)
+						}
+					} else if fresh, fErr := s.menuRepo.GetOrderByID(tenantCtx, orderID); fErr == nil && fresh != nil {
+						order = fresh
+					}
 				}
 			case "EXPIRED", "CANCELLED":
 				order.PaymentStatus = st.Status
 				order.UpdatedAt = time.Now()
-				_ = s.menuRepo.UpdateOrderStatus(tenantCtx, order)
-				if s.pgRepo != nil {
-					_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, *order.GatewayReference, st.Status)
+				if updated, uErr := s.menuRepo.UpdatePaymentStatusFromPending(tenantCtx, order); uErr == nil {
+					if updated {
+						if s.pgRepo != nil {
+							_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, *order.GatewayReference, st.Status)
+						}
+					} else if fresh, fErr := s.menuRepo.GetOrderByID(tenantCtx, orderID); fErr == nil && fresh != nil {
+						order = fresh
+					}
 				}
 			}
 		}
@@ -752,10 +762,11 @@ func (s *menuOrderService) HandleVerifiedMenuPaymentWebhook(ctx context.Context,
 		return nil
 	}
 	order.UpdatedAt = now
-	if err := s.menuRepo.UpdateOrderStatus(tenantCtx, order); err != nil {
+	updated, err := s.menuRepo.UpdatePaymentStatusFromPending(tenantCtx, order)
+	if err != nil {
 		return err
 	}
-	if s.pgRepo != nil && routeRef != "" {
+	if updated && s.pgRepo != nil && routeRef != "" {
 		_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, routeRef, order.PaymentStatus)
 	}
 	return nil
@@ -834,10 +845,19 @@ func (s *menuOrderService) AcknowledgePOSOrder(ctx context.Context, businessID, 
 
 	switch action {
 	case domain.MenuOrderActionAccept:
+		if order.OrderStatus == domain.MenuOrderStatusCancelled {
+			return nil, domain.ErrMenuOrderInvalidTransition
+		}
+		if order.OrderStatus == domain.MenuOrderStatusCompleted {
+			return order, nil
+		}
 		if order.OrderStatus == domain.MenuOrderStatusNew {
 			order.OrderStatus = domain.MenuOrderStatusPreparing
 		}
 	case domain.MenuOrderActionMarkPaid:
+		if order.OrderStatus == domain.MenuOrderStatusCancelled {
+			return nil, domain.ErrMenuOrderInvalidTransition
+		}
 		order.PaymentStatus = domain.MenuPayStatusPaid
 		if order.PaidAt == nil {
 			order.PaidAt = &now
@@ -847,12 +867,24 @@ func (s *menuOrderService) AcknowledgePOSOrder(ctx context.Context, businessID, 
 		}
 		s.assignOrderToLeastLoadedShift(ctx, outletID, order)
 	case domain.MenuOrderActionComplete:
+		if order.OrderStatus == domain.MenuOrderStatusCancelled {
+			return nil, domain.ErrMenuOrderInvalidTransition
+		}
+		if order.OrderStatus == domain.MenuOrderStatusCompleted {
+			return order, nil
+		}
 		if order.PaymentMethod == domain.MenuPaymentPayAtCounter && order.PaymentStatus != domain.MenuPayStatusPaid {
 			order.PaymentStatus = domain.MenuPayStatusPaid
 			order.PaidAt = &now
 		}
 		order.OrderStatus = domain.MenuOrderStatusCompleted
 	case domain.MenuOrderActionCancel:
+		if order.OrderStatus == domain.MenuOrderStatusCompleted {
+			return nil, domain.ErrMenuOrderInvalidTransition
+		}
+		if order.OrderStatus == domain.MenuOrderStatusCancelled {
+			return order, nil
+		}
 		order.OrderStatus = domain.MenuOrderStatusCancelled
 		if order.PaymentStatus == domain.MenuPayStatusPending {
 			order.PaymentStatus = domain.MenuPayStatusCancelled

@@ -31,6 +31,8 @@ type PaymentHubRouter interface {
 	CancelPaymentWithConfig(ctx context.Context, configID, referenceID string) error
 	VerifyWebhookForConfig(ctx context.Context, configID string, r *http.Request) (*PaymentHubWebhookPayload, error)
 	TestGatewayConfig(ctx context.Context, cfg *PaymentGatewayConfig) error
+	CreateManagedSubAccount(ctx context.Context, email, businessName string) (*XenditSubAccountInfo, error)
+	GetManagedSubAccount(ctx context.Context, accountID string) (*XenditSubAccountInfo, error)
 	InvalidateCache()
 }
 

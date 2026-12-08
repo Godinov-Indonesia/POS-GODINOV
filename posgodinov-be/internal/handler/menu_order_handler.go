@@ -203,6 +203,10 @@ func (h *MenuOrderHandler) AcknowledgePOSOrder(w http.ResponseWriter, r *http.Re
 			response.Error(w, http.StatusConflict, err.Error(), map[string]string{"code": "MENU_ORDER_SHIFT_CONFLICT"})
 			return
 		}
+		if errors.Is(err, domain.ErrMenuOrderInvalidTransition) {
+			response.Error(w, http.StatusConflict, err.Error(), map[string]string{"code": "MENU_ORDER_INVALID_TRANSITION"})
+			return
+		}
 		response.Error(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}

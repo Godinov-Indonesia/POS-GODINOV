@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"posgodinov-backend/internal/domain"
 	"posgodinov-backend/internal/service"
@@ -17,6 +18,7 @@ type PaymentWebhookHandler struct {
 	landlordSvc   service.LandlordService
 	menuOrderSvc  domain.MenuOrderService
 	posPaymentSvc service.PosPaymentService
+	pgSvc         service.PaymentGatewayService
 }
 
 func NewPaymentWebhookHandler(
@@ -25,13 +27,19 @@ func NewPaymentWebhookHandler(
 	landlordSvc service.LandlordService,
 	menuOrderSvc domain.MenuOrderService,
 	posPaymentSvc service.PosPaymentService,
+	pgSvcs ...service.PaymentGatewayService,
 ) *PaymentWebhookHandler {
+	var pgSvc service.PaymentGatewayService
+	if len(pgSvcs) > 0 {
+		pgSvc = pgSvcs[0]
+	}
 	return &PaymentWebhookHandler{
 		router:        router,
 		pgRepo:        pgRepo,
 		landlordSvc:   landlordSvc,
 		menuOrderSvc:  menuOrderSvc,
 		posPaymentSvc: posPaymentSvc,
+		pgSvc:         pgSvc,
 	}
 }
 
@@ -50,6 +58,22 @@ func (h *PaymentWebhookHandler) HandleWebhook(w http.ResponseWriter, r *http.Req
 		}
 		logger.Warn("payment webhook signature verification failed", "config_id", configID, "error", err)
 		response.Error(w, http.StatusUnauthorized, "Verifikasi signature webhook gagal", nil)
+		return
+	}
+
+	if payload.Event == "account.updated" {
+		var syncErr error
+		if h.pgSvc != nil {
+			syncErr = h.pgSvc.SyncXenditAccountWebhookStatus(r.Context(), payload.ReferenceID, payload.RawStatus)
+		} else if h.pgRepo != nil && payload.ReferenceID != "" && payload.RawStatus != "" {
+			syncErr = h.pgRepo.UpdateBusinessXenditStatusBySubAccountID(r.Context(), payload.ReferenceID, payload.RawStatus, time.Now())
+		}
+		if syncErr != nil {
+			logger.Error("xendit account webhook sync failed", "sub_account_id", payload.ReferenceID, "status", payload.RawStatus, "error", syncErr)
+			response.Error(w, http.StatusInternalServerError, "Gagal memperbarui status akun Xendit", nil)
+			return
+		}
+		response.Success(w, http.StatusOK, "Webhook status akun Xendit berhasil diproses", nil)
 		return
 	}
 

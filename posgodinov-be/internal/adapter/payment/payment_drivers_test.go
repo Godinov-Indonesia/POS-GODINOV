@@ -244,6 +244,35 @@ func (f *fakePGRepo) GetBusinessPaymentConfig(_ context.Context, businessID stri
 	}
 	return nil, errors.New("business not found")
 }
+func (f *fakePGRepo) SaveBusinessXenditManagedAccount(_ context.Context, businessID, accountID, accountType, status, email string, invitedAt, syncedAt time.Time) error {
+	id := accountID
+	st := status
+	em := email
+	inv := invitedAt
+	syn := syncedAt
+	f.bizCfg[businessID] = &domain.BusinessPaymentConfig{
+		BusinessID:          businessID,
+		MerchantPaymentMode: domain.MerchantPaymentModePlatformManaged,
+		XenditSubAccountID:  &id,
+		XenditAccountType:   accountType,
+		XenditAccountStatus: &st,
+		XenditAccountEmail:  &em,
+		XenditInvitedAt:     &inv,
+		XenditSyncedAt:      &syn,
+	}
+	return nil
+}
+func (f *fakePGRepo) UpdateBusinessXenditStatusBySubAccountID(_ context.Context, subAccountID, status string, syncedAt time.Time) error {
+	for _, b := range f.bizCfg {
+		if b.XenditSubAccountID != nil && *b.XenditSubAccountID == subAccountID {
+			st := status
+			syn := syncedAt
+			b.XenditAccountStatus = &st
+			b.XenditSyncedAt = &syn
+		}
+	}
+	return nil
+}
 
 func TestDynamicRouterSubAccountIsolation(t *testing.T) {
 	box, _, err := crypto.NewSecretBoxFromEnv("", "local")
@@ -288,5 +317,81 @@ func TestDynamicRouterSubAccountIsolation(t *testing.T) {
 		TransactionID: "t2", BusinessID: "biz_off", AmountMinor: 100000,
 	}); !errors.Is(err, domain.ErrMerchantPaymentDisabled) {
 		t.Fatalf("expected ErrMerchantPaymentDisabled, got %v", err)
+	}
+}
+
+func TestXenditDriverManagedSubAccountAndWebhook(t *testing.T) {
+	var createdBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, _, ok := r.BasicAuth()
+		if !ok || user != "xnd_development_xenplat" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v2/accounts":
+			_ = json.NewDecoder(r.Body).Decode(&createdBody)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"id":"64f100000000000000000001","type":"MANAGED","email":"owner@kopi.id","status":"INVITED","public_profile":{"business_name":"Kopi Nusantara"}}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/v2/accounts/64f100000000000000000001":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"id":"64f100000000000000000001","type":"MANAGED","email":"owner@kopi.id","status":"LIVE","public_profile":{"business_name":"Kopi Nusantara"}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	drv := NewXenditDriver(srv.Client(), srv.URL)
+	creds := &domain.PaymentGatewayCredentials{
+		SecretKey:    "xnd_development_xenplat",
+		WebhookToken: "cb_tok_managed",
+	}
+
+	info, err := drv.CreateManagedSubAccount(context.Background(), creds, "owner@kopi.id", "Kopi Nusantara")
+	if err != nil {
+		t.Fatalf("CreateManagedSubAccount failed: %v", err)
+	}
+	if info.ID != "64f100000000000000000001" || info.Type != "MANAGED" || info.Status != "INVITED" || info.BusinessName != "Kopi Nusantara" {
+		t.Fatalf("unexpected sub-account info: %+v", info)
+	}
+	if createdBody["type"] != "MANAGED" || createdBody["email"] != "owner@kopi.id" {
+		t.Fatalf("unexpected create payload sent to Xendit: %+v", createdBody)
+	}
+	pub, _ := createdBody["public_profile"].(map[string]any)
+	if pub["business_name"] != "Kopi Nusantara" {
+		t.Fatalf("unexpected public_profile: %+v", pub)
+	}
+
+	refreshed, err := drv.GetSubAccount(context.Background(), creds, info.ID)
+	if err != nil {
+		t.Fatalf("GetSubAccount failed: %v", err)
+	}
+	if refreshed.Status != "LIVE" || refreshed.ID != info.ID {
+		t.Fatalf("expected LIVE sub-account, got %+v", refreshed)
+	}
+
+	// Verify account.* event webhook
+	whEventReq := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment/cfg-1",
+		strings.NewReader(`{"event":"account.updated","data":{"id":"64f100000000000000000001","type":"MANAGED","status":"LIVE"}}`))
+	whEventReq.Header.Set("x-callback-token", "cb_tok_managed")
+	payload, err := drv.VerifyWebhookSignature(domain.PaymentEnvSandbox, creds, whEventReq)
+	if err != nil {
+		t.Fatalf("VerifyWebhookSignature account.updated failed: %v", err)
+	}
+	if payload.Event != "account.updated" || payload.ReferenceID != "64f100000000000000000001" || payload.RawStatus != "LIVE" {
+		t.Fatalf("unexpected account webhook payload: %+v", payload)
+	}
+
+	// Verify flat MANAGED account webhook shape
+	whFlatReq := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment/cfg-1",
+		strings.NewReader(`{"id":"64f100000000000000000001","type":"MANAGED","status":"PENDING_VERIFICATION"}`))
+	whFlatReq.Header.Set("x-callback-token", "cb_tok_managed")
+	flatPayload, err := drv.VerifyWebhookSignature(domain.PaymentEnvSandbox, creds, whFlatReq)
+	if err != nil {
+		t.Fatalf("VerifyWebhookSignature flat MANAGED failed: %v", err)
+	}
+	if flatPayload.Event != "account.updated" || flatPayload.ReferenceID != "64f100000000000000000001" || flatPayload.RawStatus != "PENDING_VERIFICATION" {
+		t.Fatalf("unexpected flat account webhook payload: %+v", flatPayload)
 	}
 }

@@ -233,7 +233,7 @@ func (r *postgresPaymentGatewayRepository) GetWebhookRouteByRef(ctx context.Cont
 
 func (r *postgresPaymentGatewayRepository) UpdateWebhookRouteStatus(ctx context.Context, gatewayRef, status string) error {
 	return r.db.WithContext(ctx).Model(&domain.PaymentWebhookRoute{}).
-		Where("gateway_reference = ? OR external_id = ?", gatewayRef, gatewayRef).
+		Where("(gateway_reference = ? OR external_id = ?) AND status = ?", gatewayRef, gatewayRef, "PENDING").
 		Updates(map[string]any{
 			"status":     status,
 			"updated_at": time.Now(),
@@ -264,12 +264,19 @@ func (r *postgresPaymentGatewayRepository) UpdateBusinessPaymentConfig(ctx conte
 
 func (r *postgresPaymentGatewayRepository) GetBusinessPaymentConfig(ctx context.Context, businessID string) (*domain.BusinessPaymentConfig, error) {
 	var row struct {
-		ID                  string  `gorm:"column:id"`
-		MerchantPaymentMode string  `gorm:"column:merchant_payment_mode"`
-		XenditSubAccountID  *string `gorm:"column:xendit_sub_account_id"`
+		ID                  string     `gorm:"column:id"`
+		Name                string     `gorm:"column:name"`
+		Email               string     `gorm:"column:email"`
+		MerchantPaymentMode string     `gorm:"column:merchant_payment_mode"`
+		XenditSubAccountID  *string    `gorm:"column:xendit_sub_account_id"`
+		XenditAccountType   string     `gorm:"column:xendit_account_type"`
+		XenditAccountStatus *string    `gorm:"column:xendit_account_status"`
+		XenditAccountEmail  *string    `gorm:"column:xendit_account_email"`
+		XenditInvitedAt     *time.Time `gorm:"column:xendit_invited_at"`
+		XenditSyncedAt      *time.Time `gorm:"column:xendit_synced_at"`
 	}
 	err := r.db.WithContext(ctx).Table("businesses").
-		Select("id, merchant_payment_mode, xendit_sub_account_id").
+		Select("id, name, email, merchant_payment_mode, xendit_sub_account_id, xendit_account_type, xendit_account_status, xendit_account_email, xendit_invited_at, xendit_synced_at").
 		Where("id = ? AND is_deleted = ?", businessID, false).
 		First(&row).Error
 	if err != nil {
@@ -282,11 +289,72 @@ func (r *postgresPaymentGatewayRepository) GetBusinessPaymentConfig(ctx context.
 	if mode == "" {
 		mode = domain.MerchantPaymentModePlatformManaged
 	}
+	acctType := row.XenditAccountType
+	if acctType == "" {
+		acctType = domain.XenditAccountTypeManaged
+	}
 	return &domain.BusinessPaymentConfig{
 		BusinessID:          row.ID,
+		BusinessName:        row.Name,
+		BusinessEmail:       row.Email,
 		MerchantPaymentMode: mode,
 		XenditSubAccountID:  row.XenditSubAccountID,
+		XenditAccountType:   acctType,
+		XenditAccountStatus: row.XenditAccountStatus,
+		XenditAccountEmail:  row.XenditAccountEmail,
+		XenditInvitedAt:     row.XenditInvitedAt,
+		XenditSyncedAt:      row.XenditSyncedAt,
 	}, nil
+}
+
+func (r *postgresPaymentGatewayRepository) SaveBusinessXenditManagedAccount(
+	ctx context.Context,
+	businessID, accountID, accountType, status, email string,
+	invitedAt, syncedAt time.Time,
+) error {
+	cleanID := strings.TrimSpace(accountID)
+	cleanType := strings.ToUpper(strings.TrimSpace(accountType))
+	if cleanType == "" {
+		cleanType = domain.XenditAccountTypeManaged
+	}
+	cleanStatus := strings.ToUpper(strings.TrimSpace(status))
+	cleanEmail := strings.TrimSpace(email)
+
+	res := r.db.WithContext(ctx).Table("businesses").
+		Where("id = ? AND is_deleted = ?", businessID, false).
+		Updates(map[string]any{
+			"xendit_sub_account_id": cleanID,
+			"xendit_account_type":   cleanType,
+			"xendit_account_status": cleanStatus,
+			"xendit_account_email":  cleanEmail,
+			"xendit_invited_at":     invitedAt,
+			"xendit_synced_at":      syncedAt,
+		})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errors.New("bisnis tidak ditemukan")
+	}
+	return nil
+}
+
+func (r *postgresPaymentGatewayRepository) UpdateBusinessXenditStatusBySubAccountID(
+	ctx context.Context,
+	subAccountID, status string,
+	syncedAt time.Time,
+) error {
+	cleanID := strings.TrimSpace(subAccountID)
+	cleanStatus := strings.ToUpper(strings.TrimSpace(status))
+	if cleanID == "" || cleanStatus == "" {
+		return nil
+	}
+	return r.db.WithContext(ctx).Table("businesses").
+		Where("xendit_sub_account_id = ? AND is_deleted = ?", cleanID, false).
+		Updates(map[string]any{
+			"xendit_account_status": cleanStatus,
+			"xendit_synced_at":      syncedAt,
+		}).Error
 }
 
 // ── Tenant DB Repository: POS Dynamic QRIS Intents ───────────────────────────
@@ -337,6 +405,24 @@ func (r *postgresPosPaymentIntentRepository) GetIntentByGatewayRef(ctx context.C
 	return &intent, nil
 }
 
+func (r *postgresPosPaymentIntentRepository) GetActiveIntentByTransactionID(ctx context.Context, outletID, transactionID string) (*domain.PosPaymentIntent, error) {
+	db := database.GetDB(ctx, r.db)
+	var intent domain.PosPaymentIntent
+	err := db.WithContext(ctx).
+		Where("outlet_id = ? AND transaction_id = ? AND status IN (?, ?)",
+			outletID, transactionID, domain.PosPaymentStatusPending, domain.PosPaymentStatusPaid).
+		Order("created_at DESC").
+		Limit(1).
+		First(&intent).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &intent, nil
+}
+
 func (r *postgresPosPaymentIntentRepository) UpdateIntentStatus(ctx context.Context, id, status string, paidAt *time.Time) error {
 	db := database.GetDB(ctx, r.db)
 	updates := map[string]any{
@@ -354,4 +440,19 @@ func (r *postgresPosPaymentIntentRepository) UpdateIntentStatus(ctx context.Cont
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+func (r *postgresPosPaymentIntentRepository) UpdateIntentStatusFrom(ctx context.Context, id, expectedStatus, newStatus string, paidAt *time.Time) (int64, error) {
+	db := database.GetDB(ctx, r.db)
+	updates := map[string]any{
+		"status":     newStatus,
+		"updated_at": time.Now(),
+	}
+	if paidAt != nil {
+		updates["paid_at"] = paidAt
+	}
+	res := db.WithContext(ctx).Model(&domain.PosPaymentIntent{}).
+		Where("id = ? AND status = ?", id, expectedStatus).
+		Updates(updates)
+	return res.RowsAffected, res.Error
 }

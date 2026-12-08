@@ -52,6 +52,8 @@ func writeServiceError(w http.ResponseWriter, err error, fallback string) {
 		response.Error(w, http.StatusConflict, "Form SO tidak berstatus COUNTING", map[string]string{"code": "SO_NOT_COUNTING"})
 	case errors.Is(err, service.ErrSOFormNotClosed):
 		response.Error(w, http.StatusConflict, "Form SO tidak berstatus CLOSED", map[string]string{"code": "SO_NOT_CLOSED"})
+	case errors.Is(err, service.ErrSOFormAlreadyOpen):
+		response.Error(w, http.StatusConflict, "Form recount aktif sudah ada untuk form SO ini", map[string]string{"code": "SO_RECOUNT_ALREADY_OPEN"})
 	case errors.Is(err, service.ErrSOFormForbidden):
 		response.Error(w, http.StatusForbidden, "Form SO bukan milik outlet ini", map[string]string{"code": "SO_FORBIDDEN"})
 	case errors.Is(err, service.ErrSOFormNoItems):

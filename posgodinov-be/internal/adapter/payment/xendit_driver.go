@@ -465,23 +465,157 @@ func (d *XenditDriver) CancelPayment(
 	return nil
 }
 
+type xenditAccountResp struct {
+	ID            string `json:"id"`
+	Type          string `json:"type"`
+	Email         string `json:"email"`
+	Status        string `json:"status"`
+	PublicProfile *struct {
+		BusinessName string `json:"business_name"`
+	} `json:"public_profile"`
+}
+
+func (d *XenditDriver) CreateManagedSubAccount(
+	ctx context.Context,
+	creds *domain.PaymentGatewayCredentials,
+	email, businessName string,
+) (*domain.XenditSubAccountInfo, error) {
+	if creds == nil || strings.TrimSpace(creds.SecretKey) == "" {
+		return nil, fmt.Errorf("%w: secret_key Xendit wajib diisi", domain.ErrPaymentGatewayInvalidInput)
+	}
+	cleanEmail := strings.TrimSpace(email)
+	cleanName := strings.TrimSpace(businessName)
+	if cleanEmail == "" || !strings.Contains(cleanEmail, "@") {
+		return nil, fmt.Errorf("%w: email bisnis untuk akun Xendit tidak valid", domain.ErrPaymentGatewayInvalidInput)
+	}
+	if cleanName == "" {
+		return nil, fmt.Errorf("%w: nama bisnis untuk akun Xendit wajib diisi", domain.ErrPaymentGatewayInvalidInput)
+	}
+
+	payload := map[string]any{
+		"email": cleanEmail,
+		"type":  domain.XenditAccountTypeManaged,
+		"public_profile": map[string]string{
+			"business_name": cleanName,
+		},
+	}
+
+	var resp xenditAccountResp
+	status, raw, err := doJSONRequest(
+		ctx,
+		d.httpClient,
+		http.MethodPost,
+		d.baseURL+"/v2/accounts",
+		strings.TrimSpace(creds.SecretKey),
+		nil,
+		payload,
+		&resp,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if status < 200 || status >= 300 {
+		return nil, formatXenditErr(status, raw)
+	}
+
+	bizName := cleanName
+	if resp.PublicProfile != nil && strings.TrimSpace(resp.PublicProfile.BusinessName) != "" {
+		bizName = strings.TrimSpace(resp.PublicProfile.BusinessName)
+	}
+	acctType := strings.ToUpper(strings.TrimSpace(resp.Type))
+	if acctType == "" {
+		acctType = domain.XenditAccountTypeManaged
+	}
+	acctStatus := strings.ToUpper(strings.TrimSpace(resp.Status))
+	if acctStatus == "" {
+		acctStatus = domain.XenditStatusInvited
+	}
+	return &domain.XenditSubAccountInfo{
+		ID:           strings.TrimSpace(resp.ID),
+		Type:         acctType,
+		Email:        strings.TrimSpace(resp.Email),
+		BusinessName: bizName,
+		Status:       acctStatus,
+	}, nil
+}
+
+func (d *XenditDriver) GetSubAccount(
+	ctx context.Context,
+	creds *domain.PaymentGatewayCredentials,
+	accountID string,
+) (*domain.XenditSubAccountInfo, error) {
+	if creds == nil || strings.TrimSpace(creds.SecretKey) == "" {
+		return nil, fmt.Errorf("%w: secret_key Xendit wajib diisi", domain.ErrPaymentGatewayInvalidInput)
+	}
+	cleanID := strings.TrimSpace(accountID)
+	if cleanID == "" {
+		return nil, fmt.Errorf("%w: account_id Xendit wajib diisi", domain.ErrPaymentGatewayInvalidInput)
+	}
+
+	var resp xenditAccountResp
+	status, raw, err := doJSONRequest(
+		ctx,
+		d.httpClient,
+		http.MethodGet,
+		d.baseURL+"/v2/accounts/"+url.PathEscape(cleanID),
+		strings.TrimSpace(creds.SecretKey),
+		nil,
+		nil,
+		&resp,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if status < 200 || status >= 300 {
+		return nil, formatXenditErr(status, raw)
+	}
+
+	bizName := ""
+	if resp.PublicProfile != nil {
+		bizName = strings.TrimSpace(resp.PublicProfile.BusinessName)
+	}
+	return &domain.XenditSubAccountInfo{
+		ID:           strings.TrimSpace(resp.ID),
+		Type:         strings.ToUpper(strings.TrimSpace(resp.Type)),
+		Email:        strings.TrimSpace(resp.Email),
+		BusinessName: bizName,
+		Status:       strings.ToUpper(strings.TrimSpace(resp.Status)),
+	}, nil
+}
+
 type xenditWebhookBody struct {
-	// QR Payment webhook shape
+	// QR Payment or Account webhook shape
 	Event string `json:"event"`
 	Data  *struct {
 		ID          string  `json:"id"`
 		QRID        string  `json:"qr_id"`
 		ReferenceID string  `json:"reference_id"`
+		Type        string  `json:"type"`
 		Amount      float64 `json:"amount"`
 		Status      string  `json:"status"`
 	} `json:"data"`
 
-	// Invoice webhook shape
+	// Invoice or flat Account webhook shape
 	ID         string  `json:"id"`
+	Type       string  `json:"type"`
 	ExternalID string  `json:"external_id"`
 	Status     string  `json:"status"`
 	Amount     float64 `json:"amount"`
 	PaidAmount float64 `json:"paid_amount"`
+}
+
+func isXenditAccountLifecycleStatus(st string) bool {
+	switch strings.ToUpper(strings.TrimSpace(st)) {
+	case domain.XenditStatusInvited,
+		domain.XenditStatusRegistered,
+		domain.XenditStatusAwaitingDocs,
+		domain.XenditStatusPendingVerification,
+		domain.XenditStatusLive,
+		domain.XenditStatusSuspended:
+		return true
+	default:
+		return false
+	}
 }
 
 func (d *XenditDriver) VerifyWebhookSignature(
@@ -507,7 +641,51 @@ func (d *XenditDriver) VerifyWebhookSignature(
 		return nil, fmt.Errorf("payload webhook Xendit tidak valid: %w", err)
 	}
 
-	// 1. Xendit QR Payment callback
+	// 1. Xendit xenPlatform sub-account lifecycle callback
+	lowerEvent := strings.ToLower(strings.TrimSpace(parsed.Event))
+	if strings.HasPrefix(lowerEvent, "account.") {
+		acctID := strings.TrimSpace(parsed.ID)
+		acctStatus := strings.ToUpper(strings.TrimSpace(parsed.Status))
+		if parsed.Data != nil {
+			if dID := strings.TrimSpace(parsed.Data.ID); dID != "" {
+				acctID = dID
+			}
+			if dSt := strings.ToUpper(strings.TrimSpace(parsed.Data.Status)); dSt != "" {
+				acctStatus = dSt
+			}
+		}
+		if acctID != "" {
+			return &domain.PaymentHubWebhookPayload{
+				Event:       "account.updated",
+				ReferenceID: acctID,
+				Provider:    domain.PaymentProviderXendit,
+				RawStatus:   acctStatus,
+			}, nil
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(parsed.Type), domain.XenditAccountTypeManaged) &&
+		strings.TrimSpace(parsed.ID) != "" &&
+		isXenditAccountLifecycleStatus(parsed.Status) {
+		return &domain.PaymentHubWebhookPayload{
+			Event:       "account.updated",
+			ReferenceID: strings.TrimSpace(parsed.ID),
+			Provider:    domain.PaymentProviderXendit,
+			RawStatus:   strings.ToUpper(strings.TrimSpace(parsed.Status)),
+		}, nil
+	}
+	if parsed.Data != nil &&
+		strings.EqualFold(strings.TrimSpace(parsed.Data.Type), domain.XenditAccountTypeManaged) &&
+		strings.TrimSpace(parsed.Data.ID) != "" &&
+		isXenditAccountLifecycleStatus(parsed.Data.Status) {
+		return &domain.PaymentHubWebhookPayload{
+			Event:       "account.updated",
+			ReferenceID: strings.TrimSpace(parsed.Data.ID),
+			Provider:    domain.PaymentProviderXendit,
+			RawStatus:   strings.ToUpper(strings.TrimSpace(parsed.Data.Status)),
+		}, nil
+	}
+
+	// 2. Xendit QR Payment callback
 	if parsed.Data != nil && (strings.EqualFold(parsed.Event, "qr.payment") || parsed.Data.QRID != "") {
 		ref := strings.TrimSpace(parsed.Data.QRID)
 		extID := strings.TrimSpace(parsed.Data.ReferenceID)

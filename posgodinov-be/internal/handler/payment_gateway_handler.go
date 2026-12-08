@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -199,6 +200,24 @@ func (h *PaymentGatewayHandler) UpdateBusinessPaymentConfig(w http.ResponseWrite
 	response.Success(w, http.StatusOK, "Konfigurasi pembayaran merchant berhasil diperbarui", cfg)
 }
 
+func (h *PaymentGatewayHandler) RefreshBusinessPaymentConfig(w http.ResponseWriter, r *http.Request) {
+	if _, ok := r.Context().Value(middleware.LandlordPayloadKey).(*token.Payload); !ok {
+		response.Error(w, http.StatusUnauthorized, "Token landlord tidak valid", nil)
+		return
+	}
+	businessID := strings.TrimSpace(r.PathValue("id"))
+	if businessID == "" {
+		response.Error(w, http.StatusBadRequest, "ID bisnis diperlukan", nil)
+		return
+	}
+	status, err := h.pgSvc.RefreshBusinessXenditStatus(r.Context(), businessID)
+	if err != nil {
+		writePaymentGatewayError(w, err)
+		return
+	}
+	response.Success(w, http.StatusOK, "Status akun Xendit bisnis berhasil disinkronkan", status)
+}
+
 // ── Merchant Business Payment Status & Subscription Invoices ─────────────────
 
 func (h *PaymentGatewayHandler) GetBusinessPaymentStatus(w http.ResponseWriter, r *http.Request) {
@@ -213,6 +232,41 @@ func (h *PaymentGatewayHandler) GetBusinessPaymentStatus(w http.ResponseWriter, 
 		return
 	}
 	response.Success(w, http.StatusOK, "Status pembayaran bisnis berhasil diambil", status)
+}
+
+func (h *PaymentGatewayHandler) OnboardBusinessXenditManaged(w http.ResponseWriter, r *http.Request) {
+	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "Token tidak valid", nil)
+		return
+	}
+	var req domain.OnboardXenditManagedRequest
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			response.Error(w, http.StatusBadRequest, "Format payload tidak valid", nil)
+			return
+		}
+	}
+	status, err := h.pgSvc.OnboardBusinessXenditManaged(r.Context(), payload.ID, &req)
+	if err != nil {
+		writePaymentGatewayError(w, err)
+		return
+	}
+	response.Success(w, http.StatusOK, "Akun Xendit Managed berhasil dihubungkan", status)
+}
+
+func (h *PaymentGatewayHandler) RefreshBusinessXenditStatus(w http.ResponseWriter, r *http.Request) {
+	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "Token tidak valid", nil)
+		return
+	}
+	status, err := h.pgSvc.RefreshBusinessXenditStatus(r.Context(), payload.ID)
+	if err != nil {
+		writePaymentGatewayError(w, err)
+		return
+	}
+	response.Success(w, http.StatusOK, "Status akun Xendit berhasil diperbarui", status)
 }
 
 func (h *PaymentGatewayHandler) ListBusinessInvoices(w http.ResponseWriter, r *http.Request) {

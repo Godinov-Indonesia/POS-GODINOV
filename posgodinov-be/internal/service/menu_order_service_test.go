@@ -228,6 +228,18 @@ func (m *memMenuOrderRepo) UpdateOrderStatusForShift(_ context.Context, o *domai
 	m.orders[o.ID] = &cp
 	return nil
 }
+func (m *memMenuOrderRepo) UpdatePaymentStatusFromPending(_ context.Context, o *domain.MenuOrder) (bool, error) {
+	existing, ok := m.orders[o.ID]
+	if !ok {
+		return false, errors.New("not found")
+	}
+	if existing.PaymentStatus != domain.MenuPayStatusPending {
+		return false, nil
+	}
+	cp := *o
+	m.orders[o.ID] = &cp
+	return true, nil
+}
 func (m *memMenuOrderRepo) ListPOSQueueByOutlet(_ context.Context, outletID string) ([]*domain.MenuOrder, error) {
 	var out []*domain.MenuOrder
 	for _, o := range m.orders {

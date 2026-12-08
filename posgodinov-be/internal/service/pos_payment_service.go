@@ -72,6 +72,24 @@ func (s *posPaymentService) CreateQRISIntent(
 		return nil, domain.ErrPaymentGatewayNotConfigured
 	}
 
+	var txID *string
+	if req.TransactionID != nil {
+		if trimmed := strings.TrimSpace(*req.TransactionID); trimmed != "" {
+			txID = &trimmed
+			if existing, gErr := s.intentRepo.GetActiveIntentByTransactionID(ctx, outletID, trimmed); gErr == nil && existing != nil {
+				if existing.Status == domain.PosPaymentStatusPaid {
+					return toPosQRISIntentDTO(existing), nil
+				}
+				if existing.Status == domain.PosPaymentStatusPending {
+					if existing.ExpiresAt.IsZero() || existing.ExpiresAt.After(time.Now()) {
+						return toPosQRISIntentDTO(existing), nil
+					}
+					_, _ = s.intentRepo.UpdateIntentStatusFrom(ctx, existing.ID, domain.PosPaymentStatusPending, domain.PosPaymentStatusExpired, nil)
+				}
+			}
+		}
+	}
+
 	expiryMinutes := req.ExpiryMinutes
 	if expiryMinutes <= 0 {
 		expiryMinutes = 15
@@ -117,7 +135,7 @@ func (s *posPaymentService) CreateQRISIntent(
 		ID:               intentID,
 		OutletID:         outletID,
 		ShiftID:          req.ShiftID,
-		TransactionID:    req.TransactionID,
+		TransactionID:    txID,
 		GatewayConfigID:  qrisResp.GatewayConfigID,
 		Provider:         qrisResp.Provider,
 		GatewayReference: gwRef,
@@ -129,6 +147,11 @@ func (s *posPaymentService) CreateQRISIntent(
 	}
 
 	if err := s.intentRepo.CreateIntent(ctx, intent); err != nil {
+		if txID != nil && strings.Contains(err.Error(), "uq_pos_payment_intents_active_tx") {
+			if existing, gErr := s.intentRepo.GetActiveIntentByTransactionID(ctx, outletID, *txID); gErr == nil && existing != nil {
+				return toPosQRISIntentDTO(existing), nil
+			}
+		}
 		return nil, fmt.Errorf("gagal menyimpan intent QRIS POS: %w", err)
 	}
 
@@ -155,26 +178,38 @@ func (s *posPaymentService) GetQRISIntentStatus(
 		switch liveStatus {
 		case domain.PosPaymentStatusPaid:
 			now := time.Now()
-			if err := s.intentRepo.UpdateIntentStatus(ctx, intent.ID, domain.PosPaymentStatusPaid, &now); err == nil {
-				intent.Status = domain.PosPaymentStatusPaid
-				intent.PaidAt = &now
-				if s.pgRepo != nil {
-					_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, domain.PosPaymentStatusPaid)
+			if rows, uErr := s.intentRepo.UpdateIntentStatusFrom(ctx, intent.ID, domain.PosPaymentStatusPending, domain.PosPaymentStatusPaid, &now); uErr == nil {
+				if rows > 0 {
+					intent.Status = domain.PosPaymentStatusPaid
+					intent.PaidAt = &now
+					if s.pgRepo != nil {
+						_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, domain.PosPaymentStatusPaid)
+					}
+				} else if fresh, rErr := s.intentRepo.GetIntentByID(ctx, outletID, intentID); rErr == nil && fresh != nil {
+					intent = fresh
 				}
 			}
 		case domain.PosPaymentStatusExpired, domain.PosPaymentStatusCancelled:
-			if err := s.intentRepo.UpdateIntentStatus(ctx, intent.ID, liveStatus, nil); err == nil {
-				intent.Status = liveStatus
-				if s.pgRepo != nil {
-					_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, liveStatus)
+			if rows, uErr := s.intentRepo.UpdateIntentStatusFrom(ctx, intent.ID, domain.PosPaymentStatusPending, liveStatus, nil); uErr == nil {
+				if rows > 0 {
+					intent.Status = liveStatus
+					if s.pgRepo != nil {
+						_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, liveStatus)
+					}
+				} else if fresh, rErr := s.intentRepo.GetIntentByID(ctx, outletID, intentID); rErr == nil && fresh != nil {
+					intent = fresh
 				}
 			}
 		default:
 			if !intent.ExpiresAt.IsZero() && time.Now().After(intent.ExpiresAt) {
-				if err := s.intentRepo.UpdateIntentStatus(ctx, intent.ID, domain.PosPaymentStatusExpired, nil); err == nil {
-					intent.Status = domain.PosPaymentStatusExpired
-					if s.pgRepo != nil {
-						_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, domain.PosPaymentStatusExpired)
+				if rows, uErr := s.intentRepo.UpdateIntentStatusFrom(ctx, intent.ID, domain.PosPaymentStatusPending, domain.PosPaymentStatusExpired, nil); uErr == nil {
+					if rows > 0 {
+						intent.Status = domain.PosPaymentStatusExpired
+						if s.pgRepo != nil {
+							_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, domain.PosPaymentStatusExpired)
+						}
+					} else if fresh, rErr := s.intentRepo.GetIntentByID(ctx, outletID, intentID); rErr == nil && fresh != nil {
+						intent = fresh
 					}
 				}
 			}
@@ -204,8 +239,7 @@ func (s *posPaymentService) CancelQRISIntent(
 			// Verify whether the payment was actually settled right before cancel.
 			if st, sErr := s.router.CheckPaymentStatusWithConfig(ctx, intent.GatewayConfigID, intent.GatewayReference); sErr == nil && st != nil && st.Status == domain.PosPaymentStatusPaid {
 				now := time.Now()
-				_ = s.intentRepo.UpdateIntentStatus(ctx, intent.ID, domain.PosPaymentStatusPaid, &now)
-				if s.pgRepo != nil {
+				if rows, uErr := s.intentRepo.UpdateIntentStatusFrom(ctx, intent.ID, domain.PosPaymentStatusPending, domain.PosPaymentStatusPaid, &now); uErr == nil && rows > 0 && s.pgRepo != nil {
 					_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, domain.PosPaymentStatusPaid)
 				}
 				return nil, errors.New("pembayaran QRIS sudah lunas dan tidak dapat dibatalkan")
@@ -213,8 +247,18 @@ func (s *posPaymentService) CancelQRISIntent(
 		}
 	}
 
-	if err := s.intentRepo.UpdateIntentStatus(ctx, intent.ID, domain.PosPaymentStatusCancelled, nil); err != nil {
+	rows, err := s.intentRepo.UpdateIntentStatusFrom(ctx, intent.ID, domain.PosPaymentStatusPending, domain.PosPaymentStatusCancelled, nil)
+	if err != nil {
 		return nil, err
+	}
+	if rows == 0 {
+		if fresh, rErr := s.intentRepo.GetIntentByID(ctx, outletID, intentID); rErr == nil && fresh != nil {
+			if fresh.Status == domain.PosPaymentStatusPaid {
+				return nil, errors.New("pembayaran QRIS sudah lunas dan tidak dapat dibatalkan")
+			}
+			return toPosQRISIntentDTO(fresh), nil
+		}
+		return toPosQRISIntentDTO(intent), nil
 	}
 	intent.Status = domain.PosPaymentStatusCancelled
 	if s.pgRepo != nil && intent.GatewayReference != "" {
@@ -268,19 +312,19 @@ func (s *posPaymentService) HandlePOSQRISWebhook(
 			return fmt.Errorf("nominal pembayaran webhook (%d sen) tidak cocok dengan intent QRIS (%d sen)", payload.AmountMinor, intent.AmountMinor)
 		}
 		now := time.Now()
-		if err := s.intentRepo.UpdateIntentStatus(tenantCtx, intent.ID, domain.PosPaymentStatusPaid, &now); err != nil {
-			return err
+		rows, uErr := s.intentRepo.UpdateIntentStatusFrom(tenantCtx, intent.ID, domain.PosPaymentStatusPending, domain.PosPaymentStatusPaid, &now)
+		if uErr != nil {
+			return uErr
 		}
-		if s.pgRepo != nil {
+		if rows > 0 && s.pgRepo != nil {
 			_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, domain.PosPaymentStatusPaid)
 		}
 	case "payment.expired":
-		if intent.Status == domain.PosPaymentStatusPending {
-			if err := s.intentRepo.UpdateIntentStatus(tenantCtx, intent.ID, domain.PosPaymentStatusExpired, nil); err != nil {
-				return err
-			}
+		rows, uErr := s.intentRepo.UpdateIntentStatusFrom(tenantCtx, intent.ID, domain.PosPaymentStatusPending, domain.PosPaymentStatusExpired, nil)
+		if uErr != nil {
+			return uErr
 		}
-		if s.pgRepo != nil {
+		if rows > 0 && s.pgRepo != nil {
 			_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, intent.GatewayReference, domain.PosPaymentStatusExpired)
 		}
 	}

@@ -43,6 +43,16 @@ const (
 	PosPaymentStatusPaid      = "PAID"
 	PosPaymentStatusExpired   = "EXPIRED"
 	PosPaymentStatusCancelled = "CANCELLED"
+
+	// Xendit xenPlatform Managed Sub-account constants
+	XenditAccountTypeManaged        = "MANAGED"
+	XenditDashboardURL              = "https://dashboard.xendit.co"
+	XenditStatusInvited             = "INVITED"
+	XenditStatusRegistered          = "REGISTERED"
+	XenditStatusAwaitingDocs        = "AWAITING_DOCS"
+	XenditStatusPendingVerification = "PENDING_VERIFICATION"
+	XenditStatusLive                = "LIVE"
+	XenditStatusSuspended           = "SUSPENDED"
 )
 
 var (
@@ -125,19 +135,46 @@ type UpdateBusinessPaymentConfigRequest struct {
 }
 
 type BusinessPaymentConfig struct {
-	BusinessID          string  `json:"business_id"`
-	MerchantPaymentMode string  `json:"merchant_payment_mode"`
-	XenditSubAccountID  *string `json:"xendit_sub_account_id"`
+	BusinessID          string     `json:"business_id"`
+	BusinessName        string     `json:"business_name,omitempty"`
+	BusinessEmail       string     `json:"business_email,omitempty"`
+	MerchantPaymentMode string     `json:"merchant_payment_mode"`
+	XenditSubAccountID  *string    `json:"xendit_sub_account_id"`
+	XenditAccountType   string     `json:"xendit_account_type,omitempty"`
+	XenditAccountStatus *string    `json:"xendit_account_status,omitempty"`
+	XenditAccountEmail  *string    `json:"xendit_account_email,omitempty"`
+	XenditInvitedAt     *time.Time `json:"xendit_invited_at,omitempty"`
+	XenditSyncedAt      *time.Time `json:"xendit_synced_at,omitempty"`
 }
 
 type BusinessPaymentStatusDTO struct {
-	BusinessID              string  `json:"business_id"`
-	MerchantPaymentMode     string  `json:"merchant_payment_mode"`
-	XenditSubAccountID      *string `json:"xendit_sub_account_id"`
-	ActiveMerchantProvider  string  `json:"active_merchant_provider,omitempty"`
-	ActiveMerchantEnv       string  `json:"active_merchant_environment,omitempty"`
-	DynamicQRISEnabled      bool    `json:"dynamic_qris_enabled"`
-	MissingSubAccountReason string  `json:"missing_sub_account_reason,omitempty"`
+	BusinessID              string     `json:"business_id"`
+	MerchantPaymentMode     string     `json:"merchant_payment_mode"`
+	XenditSubAccountID      *string    `json:"xendit_sub_account_id"`
+	XenditAccountType       string     `json:"xendit_account_type,omitempty"`
+	XenditAccountStatus     *string    `json:"xendit_account_status,omitempty"`
+	XenditAccountEmail      *string    `json:"xendit_account_email,omitempty"`
+	XenditInvitedAt         *time.Time `json:"xendit_invited_at,omitempty"`
+	XenditSyncedAt          *time.Time `json:"xendit_synced_at,omitempty"`
+	XenditDashboardURL      string     `json:"xendit_dashboard_url,omitempty"`
+	CanSelfOnboard          bool       `json:"can_self_onboard"`
+	ActiveMerchantProvider  string     `json:"active_merchant_provider,omitempty"`
+	ActiveMerchantEnv       string     `json:"active_merchant_environment,omitempty"`
+	DynamicQRISEnabled      bool       `json:"dynamic_qris_enabled"`
+	MissingSubAccountReason string     `json:"missing_sub_account_reason,omitempty"`
+}
+
+type OnboardXenditManagedRequest struct {
+	Email        string `json:"email"`
+	BusinessName string `json:"business_name"`
+}
+
+type XenditSubAccountInfo struct {
+	ID           string `json:"id"`
+	Type         string `json:"type"`
+	Email        string `json:"email"`
+	BusinessName string `json:"business_name"`
+	Status       string `json:"status"`
 }
 
 type PaymentWebhookRoute struct {
@@ -222,6 +259,8 @@ type PaymentGatewayRepository interface {
 
 	UpdateBusinessPaymentConfig(ctx context.Context, businessID, mode string, subAccountID *string) error
 	GetBusinessPaymentConfig(ctx context.Context, businessID string) (*BusinessPaymentConfig, error)
+	SaveBusinessXenditManagedAccount(ctx context.Context, businessID, accountID, accountType, status, email string, invitedAt, syncedAt time.Time) error
+	UpdateBusinessXenditStatusBySubAccountID(ctx context.Context, subAccountID, status string, syncedAt time.Time) error
 }
 
 // PosPaymentIntentRepository manages outlet-scoped POS dynamic QRIS intents on Tenant DB.
@@ -229,5 +268,7 @@ type PosPaymentIntentRepository interface {
 	CreateIntent(ctx context.Context, intent *PosPaymentIntent) error
 	GetIntentByID(ctx context.Context, outletID, id string) (*PosPaymentIntent, error)
 	GetIntentByGatewayRef(ctx context.Context, gatewayRef string) (*PosPaymentIntent, error)
+	GetActiveIntentByTransactionID(ctx context.Context, outletID, transactionID string) (*PosPaymentIntent, error)
 	UpdateIntentStatus(ctx context.Context, id, status string, paidAt *time.Time) error
+	UpdateIntentStatusFrom(ctx context.Context, id, expectedStatus, newStatus string, paidAt *time.Time) (int64, error)
 }

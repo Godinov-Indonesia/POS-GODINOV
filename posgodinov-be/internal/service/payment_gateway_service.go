@@ -25,6 +25,9 @@ type PaymentGatewayService interface {
 	UpdateBusinessPaymentConfig(ctx context.Context, actorID, businessID string, req *domain.UpdateBusinessPaymentConfigRequest) (*domain.BusinessPaymentConfig, error)
 	GetBusinessPaymentStatus(ctx context.Context, businessID string) (*domain.BusinessPaymentStatusDTO, error)
 	ResolvePOSPaymentConfig(ctx context.Context, businessID string) *domain.POSMasterPaymentConfig
+	OnboardBusinessXenditManaged(ctx context.Context, businessID string, req *domain.OnboardXenditManagedRequest) (*domain.BusinessPaymentStatusDTO, error)
+	RefreshBusinessXenditStatus(ctx context.Context, businessID string) (*domain.BusinessPaymentStatusDTO, error)
+	SyncXenditAccountWebhookStatus(ctx context.Context, subAccountID, status string) error
 }
 
 type paymentGatewayService struct {
@@ -490,12 +493,20 @@ func (s *paymentGatewayService) GetBusinessPaymentStatus(ctx context.Context, bu
 		BusinessID:          bizCfg.BusinessID,
 		MerchantPaymentMode: bizCfg.MerchantPaymentMode,
 		XenditSubAccountID:  bizCfg.XenditSubAccountID,
+		XenditAccountType:   bizCfg.XenditAccountType,
+		XenditAccountStatus: bizCfg.XenditAccountStatus,
+		XenditAccountEmail:  bizCfg.XenditAccountEmail,
+		XenditInvitedAt:     bizCfg.XenditInvitedAt,
+		XenditSyncedAt:      bizCfg.XenditSyncedAt,
+		XenditDashboardURL:  domain.XenditDashboardURL,
 	}
 
 	activeCfg, activeErr := s.pgRepo.GetActivePlatformConfig(ctx, domain.PaymentScopeMerchantPayment)
 	if activeErr == nil && activeCfg != nil {
 		dto.ActiveMerchantProvider = activeCfg.Provider
 		dto.ActiveMerchantEnv = activeCfg.Environment
+		dto.CanSelfOnboard = activeCfg.Provider == domain.PaymentProviderXendit &&
+			bizCfg.MerchantPaymentMode != domain.MerchantPaymentModeDisabled
 	}
 
 	switch {
@@ -505,14 +516,144 @@ func (s *paymentGatewayService) GetBusinessPaymentStatus(ctx context.Context, bu
 	case activeErr != nil || activeCfg == nil:
 		dto.DynamicQRISEnabled = false
 		dto.MissingSubAccountReason = domain.ErrPaymentGatewayNotConfigured.Error()
-	case activeCfg.Provider == domain.PaymentProviderXendit && (bizCfg.XenditSubAccountID == nil || strings.TrimSpace(*bizCfg.XenditSubAccountID) == ""):
-		dto.DynamicQRISEnabled = false
-		dto.MissingSubAccountReason = domain.ErrMerchantSubAccountMissing.Error()
+	case activeCfg.Provider == domain.PaymentProviderXendit:
+		subEmpty := bizCfg.XenditSubAccountID == nil || strings.TrimSpace(*bizCfg.XenditSubAccountID) == ""
+		acctStatus := ""
+		if bizCfg.XenditAccountStatus != nil {
+			acctStatus = strings.ToUpper(strings.TrimSpace(*bizCfg.XenditAccountStatus))
+		}
+		switch {
+		case subEmpty:
+			dto.DynamicQRISEnabled = false
+			dto.MissingSubAccountReason = "Akun Xendit bisnis belum dihubungkan. Daftar & verifikasi akun Xendit di Pengaturan > Pembayaran."
+		case acctStatus == domain.XenditStatusSuspended:
+			dto.DynamicQRISEnabled = false
+			dto.MissingSubAccountReason = "Akun Xendit bisnis sedang ditangguhkan (SUSPENDED)."
+		case strings.EqualFold(activeCfg.Environment, domain.PaymentEnvProduction) && acctStatus != "" && acctStatus != domain.XenditStatusLive:
+			dto.DynamicQRISEnabled = false
+			dto.MissingSubAccountReason = "Akun Xendit Managed berstatus " + acctStatus + ". Selesaikan pendaftaran & verifikasi KYB di Dashboard Xendit agar status menjadi LIVE."
+		default:
+			dto.DynamicQRISEnabled = true
+		}
 	default:
 		dto.DynamicQRISEnabled = true
 	}
 
 	return dto, nil
+}
+
+func (s *paymentGatewayService) OnboardBusinessXenditManaged(
+	ctx context.Context,
+	businessID string,
+	req *domain.OnboardXenditManagedRequest,
+) (*domain.BusinessPaymentStatusDTO, error) {
+	if s.router == nil {
+		return nil, domain.ErrPaymentGatewayNotConfigured
+	}
+	bizCfg, err := s.pgRepo.GetBusinessPaymentConfig(ctx, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if bizCfg.MerchantPaymentMode == domain.MerchantPaymentModeDisabled {
+		return nil, domain.ErrMerchantPaymentDisabled
+	}
+	activeCfg, err := s.pgRepo.GetActivePlatformConfig(ctx, domain.PaymentScopeMerchantPayment)
+	if err != nil || activeCfg == nil {
+		return nil, domain.ErrPaymentGatewayNotConfigured
+	}
+	if activeCfg.Provider != domain.PaymentProviderXendit {
+		return nil, fmt.Errorf("%w: gateway pembayaran merchant aktif bukan XENDIT", domain.ErrPaymentGatewayInvalidInput)
+	}
+
+	// Reuse & refresh if sub-account already exists
+	if bizCfg.XenditSubAccountID != nil && strings.TrimSpace(*bizCfg.XenditSubAccountID) != "" {
+		return s.RefreshBusinessXenditStatus(ctx, businessID)
+	}
+
+	email := strings.TrimSpace(bizCfg.BusinessEmail)
+	businessName := strings.TrimSpace(bizCfg.BusinessName)
+	if req != nil {
+		if e := strings.TrimSpace(req.Email); e != "" {
+			email = e
+		}
+		if n := strings.TrimSpace(req.BusinessName); n != "" {
+			businessName = n
+		}
+	}
+	if email == "" || !strings.Contains(email, "@") {
+		return nil, fmt.Errorf("%w: email untuk akun Xendit Managed wajib valid", domain.ErrPaymentGatewayInvalidInput)
+	}
+	if businessName == "" {
+		return nil, fmt.Errorf("%w: nama bisnis untuk akun Xendit Managed wajib diisi", domain.ErrPaymentGatewayInvalidInput)
+	}
+
+	info, err := s.router.CreateManagedSubAccount(ctx, email, businessName)
+	if err != nil {
+		return nil, err
+	}
+	if info == nil || strings.TrimSpace(info.ID) == "" {
+		return nil, errors.New("respons Xendit tidak menyertakan ID sub-akun")
+	}
+
+	acctType := strings.ToUpper(strings.TrimSpace(info.Type))
+	if acctType == "" {
+		acctType = domain.XenditAccountTypeManaged
+	}
+	acctStatus := strings.ToUpper(strings.TrimSpace(info.Status))
+	if acctStatus == "" {
+		acctStatus = domain.XenditStatusInvited
+	}
+	acctEmail := strings.TrimSpace(info.Email)
+	if acctEmail == "" {
+		acctEmail = email
+	}
+	now := time.Now()
+	if err := s.pgRepo.SaveBusinessXenditManagedAccount(ctx, businessID, info.ID, acctType, acctStatus, acctEmail, now, now); err != nil {
+		return nil, err
+	}
+	s.router.InvalidateCache()
+	return s.GetBusinessPaymentStatus(ctx, businessID)
+}
+
+func (s *paymentGatewayService) RefreshBusinessXenditStatus(ctx context.Context, businessID string) (*domain.BusinessPaymentStatusDTO, error) {
+	if s.router == nil {
+		return nil, domain.ErrPaymentGatewayNotConfigured
+	}
+	bizCfg, err := s.pgRepo.GetBusinessPaymentConfig(ctx, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if bizCfg.XenditSubAccountID == nil || strings.TrimSpace(*bizCfg.XenditSubAccountID) == "" {
+		return nil, domain.ErrMerchantSubAccountMissing
+	}
+
+	subID := strings.TrimSpace(*bizCfg.XenditSubAccountID)
+	info, err := s.router.GetManagedSubAccount(ctx, subID)
+	if err != nil {
+		return nil, err
+	}
+	if info != nil && strings.TrimSpace(info.Status) != "" {
+		if err := s.pgRepo.UpdateBusinessXenditStatusBySubAccountID(ctx, subID, info.Status, time.Now()); err != nil {
+			return nil, err
+		}
+		s.router.InvalidateCache()
+	}
+	return s.GetBusinessPaymentStatus(ctx, businessID)
+}
+
+func (s *paymentGatewayService) SyncXenditAccountWebhookStatus(ctx context.Context, subAccountID, status string) error {
+	cleanID := strings.TrimSpace(subAccountID)
+	cleanStatus := strings.ToUpper(strings.TrimSpace(status))
+	if cleanID == "" || cleanStatus == "" {
+		return nil
+	}
+	if err := s.pgRepo.UpdateBusinessXenditStatusBySubAccountID(ctx, cleanID, cleanStatus, time.Now()); err != nil {
+		return err
+	}
+	if s.router != nil {
+		s.router.InvalidateCache()
+	}
+	return nil
 }
 
 func (s *paymentGatewayService) ResolvePOSPaymentConfig(ctx context.Context, businessID string) *domain.POSMasterPaymentConfig {

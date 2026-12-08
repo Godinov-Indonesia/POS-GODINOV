@@ -166,6 +166,16 @@ func (r *DynamicPaymentRouter) GenerateDynamicQRIS(ctx context.Context, req *dom
 		if bizCfg.XenditSubAccountID == nil || strings.TrimSpace(*bizCfg.XenditSubAccountID) == "" {
 			return nil, domain.ErrMerchantSubAccountMissing
 		}
+		acctStatus := ""
+		if bizCfg.XenditAccountStatus != nil {
+			acctStatus = strings.ToUpper(strings.TrimSpace(*bizCfg.XenditAccountStatus))
+		}
+		if acctStatus == domain.XenditStatusSuspended {
+			return nil, errors.New("Akun Xendit bisnis sedang ditangguhkan (SUSPENDED).")
+		}
+		if strings.EqualFold(cfg.Environment, domain.PaymentEnvProduction) && acctStatus != "" && acctStatus != domain.XenditStatusLive {
+			return nil, fmt.Errorf("Akun Xendit Managed berstatus %s. Selesaikan pendaftaran & verifikasi KYB di Dashboard Xendit agar status menjadi LIVE.", acctStatus)
+		}
 		reqCopy.SubAccountID = strings.TrimSpace(*bizCfg.XenditSubAccountID)
 	}
 
@@ -341,6 +351,41 @@ func (r *DynamicPaymentRouter) TestGatewayConfig(ctx context.Context, cfg *domai
 		return err
 	}
 	return drv.TestConnection(ctx, cfg.Environment, creds)
+}
+
+func (r *DynamicPaymentRouter) resolveActiveXenditMerchantDriver(ctx context.Context) (*XenditDriver, *domain.PaymentGatewayCredentials, error) {
+	cfg, creds, err := r.ResolveActiveConfig(ctx, domain.PaymentScopeMerchantPayment)
+	if err != nil {
+		return nil, nil, err
+	}
+	if cfg.Provider != domain.PaymentProviderXendit {
+		return nil, nil, fmt.Errorf("%w: gateway pembayaran merchant aktif bukan XENDIT (%s)", domain.ErrPaymentGatewayInvalidInput, cfg.Provider)
+	}
+	drv, err := r.driverFor(domain.PaymentProviderXendit)
+	if err != nil {
+		return nil, nil, err
+	}
+	xDrv, ok := drv.(*XenditDriver)
+	if !ok {
+		return nil, nil, errors.New("driver Xendit tidak mendukung manajemen sub-akun xenPlatform")
+	}
+	return xDrv, creds, nil
+}
+
+func (r *DynamicPaymentRouter) CreateManagedSubAccount(ctx context.Context, email, businessName string) (*domain.XenditSubAccountInfo, error) {
+	xDrv, creds, err := r.resolveActiveXenditMerchantDriver(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return xDrv.CreateManagedSubAccount(ctx, creds, email, businessName)
+}
+
+func (r *DynamicPaymentRouter) GetManagedSubAccount(ctx context.Context, accountID string) (*domain.XenditSubAccountInfo, error) {
+	xDrv, creds, err := r.resolveActiveXenditMerchantDriver(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return xDrv.GetSubAccount(ctx, creds, accountID)
 }
 
 func (r *DynamicPaymentRouter) VerifyWebhookSignature(_ *http.Request) (*domain.PaymentHubWebhookPayload, error) {

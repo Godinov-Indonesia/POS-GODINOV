@@ -37,6 +37,14 @@ func NewBusinessDBManager(cfg *config.Config, landlordDB *gorm.DB) *BusinessDBMa
 	}
 }
 
+// LandlordDB returns the root Landlord GORM connection.
+func (tm *BusinessDBManager) LandlordDB() *gorm.DB {
+	if tm == nil {
+		return nil
+	}
+	return tm.landlordDB
+}
+
 // GetBusinessDB retrieves a database connection for a specific business.
 // It uses lazy-loading: if the connection doesn't exist in the pool, it creates one.
 func (tm *BusinessDBManager) GetBusinessDB(ctx context.Context, businessID string) (*gorm.DB, error) {

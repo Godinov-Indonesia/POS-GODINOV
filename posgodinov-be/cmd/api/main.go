@@ -273,7 +273,7 @@ func main() {
 	)
 	menuOrderHandler := handler.NewMenuOrderHandler(menuOrderSvc)
 	paymentGatewayHandler := handler.NewPaymentGatewayHandler(paymentGatewaySvc, landlordSvc)
-	paymentWebhookHandler := handler.NewPaymentWebhookHandler(dynamicPaymentRouter, pgRepo, landlordSvc, menuOrderSvc, posPaymentSvc)
+	paymentWebhookHandler := handler.NewPaymentWebhookHandler(dynamicPaymentRouter, pgRepo, landlordSvc, menuOrderSvc, posPaymentSvc, paymentGatewaySvc)
 	posPaymentHandler := handler.NewPosPaymentHandler(posPaymentSvc)
 	dunningSvc := service.NewDunningService(
 		saasRepo,
@@ -360,6 +360,9 @@ func main() {
 				}
 				if err := shiftAutoCloseSvc.RunSweep(cronCtx); err != nil {
 					logger.Error("Shift auto-close sweep error", "error", err)
+				}
+				if err := middleware.CleanupExpiredIdempotencyKeys(cronCtx, db); err != nil {
+					logger.Error("Idempotency key cleanup error", "error", err)
 				}
 			}
 		}
