@@ -12,6 +12,7 @@ import type {
   Outlet,
   OutletTable,
   OutletTablesResponse,
+  UpdateOutletMenuSettingsRequest,
   UpdateOutletTableRequest,
 } from '@/lib/types/api'
 
@@ -46,11 +47,11 @@ export const getOutletTables = async (outletId: string): Promise<OutletTablesRes
 
 export const updateOutletMenuSettings = (
   outletId: string,
-  allowPayAtCounter: boolean,
+  body: UpdateOutletMenuSettingsRequest,
 ): Promise<Outlet> =>
   adminRequest<Outlet>(`/v1/business/outlets/${outletId}/menu-settings`, {
     method: 'PATCH',
-    body: JSON.stringify({ menu_pay_at_counter_enabled: allowPayAtCounter }),
+    body: JSON.stringify(body),
   })
 
 export const createOutletTables = (

@@ -127,7 +127,7 @@ func (s *stubPromoOutletRepo) GetBySerialOutlet(_ context.Context, _, _ string) 
 func (s *stubPromoOutletRepo) GetByID(_ context.Context, _ string) (*domain.Outlet, error) {
 	return nil, gorm.ErrRecordNotFound
 }
-func (s *stubPromoOutletRepo) UpdateMenuSettings(_ context.Context, _ string, _ bool) error { return nil }
+func (s *stubPromoOutletRepo) UpdateMenuSettings(_ context.Context, _ string, _ *bool, _ *string, _ bool) error { return nil }
 func (s *stubPromoOutletRepo) UpdateReceiptSettings(_ context.Context, _, _ string, _ domain.JSONB) error {
 	return nil
 }

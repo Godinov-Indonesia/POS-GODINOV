@@ -12,7 +12,11 @@ import {
 } from '@/lib/api/endpoints/outlets'
 import { useSessionStore } from '@/lib/auth/session-store'
 import { queryKeys } from '@/lib/query/keys'
-import type { CreateOutletTableRequest, UpdateOutletTableRequest } from '@/lib/types/api'
+import type {
+  CreateOutletTableRequest,
+  UpdateOutletMenuSettingsRequest,
+  UpdateOutletTableRequest,
+} from '@/lib/types/api'
 
 export function useBusinessProfile() {
   return useQuery({
@@ -50,8 +54,8 @@ export function useOutletTables(outletId: string) {
 export function useUpdateOutletMenuSettings(outletId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (allowPayAtCounter: boolean) =>
-      updateOutletMenuSettings(outletId, allowPayAtCounter),
+    mutationFn: (body: UpdateOutletMenuSettingsRequest) =>
+      updateOutletMenuSettings(outletId, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.outletTables(outletId) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.outlets() })

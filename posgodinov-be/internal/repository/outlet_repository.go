@@ -67,12 +67,22 @@ func (r *postgresOutletRepository) GetByID(ctx context.Context, id string) (*dom
 	return &o, nil
 }
 
-func (r *postgresOutletRepository) UpdateMenuSettings(ctx context.Context, outletID string, allowPayAtCounter bool) error {
+func (r *postgresOutletRepository) UpdateMenuSettings(ctx context.Context, outletID string, allowPayAtCounter *bool, coverImageURL *string, updateCoverImage bool) error {
+	updates := map[string]any{}
+	if allowPayAtCounter != nil {
+		updates["menu_pay_at_counter_enabled"] = *allowPayAtCounter
+	}
+	if updateCoverImage {
+		updates["cover_image_url"] = coverImageURL
+	}
+	if len(updates) == 0 {
+		return nil
+	}
 	db := database.GetDB(ctx, r.db)
 	return db.WithContext(ctx).
 		Model(&domain.Outlet{}).
 		Where("id = ?", outletID).
-		Update("menu_pay_at_counter_enabled", allowPayAtCounter).Error
+		Updates(updates).Error
 }
 
 func (r *postgresOutletRepository) UpdateReceiptSettings(ctx context.Context, outletID, prefix string, template domain.JSONB) error {

@@ -54,7 +54,7 @@ func (m *MockFeatureOutletRepository) GetBySerialOutlet(ctx context.Context, bus
 	return nil, nil
 }
 
-func (m *MockFeatureOutletRepository) UpdateMenuSettings(_ context.Context, _ string, _ bool) error {
+func (m *MockFeatureOutletRepository) UpdateMenuSettings(_ context.Context, _ string, _ *bool, _ *string, _ bool) error {
 	return nil
 }
 

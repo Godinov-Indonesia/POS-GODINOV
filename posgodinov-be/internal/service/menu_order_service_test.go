@@ -111,8 +111,13 @@ func (s *stubMenuOutletRepo) GetByID(_ context.Context, id string) (*domain.Outl
 	}
 	return nil, errors.New("not found")
 }
-func (s *stubMenuOutletRepo) UpdateMenuSettings(_ context.Context, _ string, allow bool) error {
-	s.outlet.MenuPayAtCounterEnabled = allow
+func (s *stubMenuOutletRepo) UpdateMenuSettings(_ context.Context, _ string, allow *bool, coverImageURL *string, updateCoverImage bool) error {
+	if allow != nil {
+		s.outlet.MenuPayAtCounterEnabled = *allow
+	}
+	if updateCoverImage {
+		s.outlet.CoverImageURL = coverImageURL
+	}
 	return nil
 }
 func (s *stubMenuOutletRepo) UpdateReceiptSettings(_ context.Context, _, prefix string, template domain.JSONB) error {
@@ -391,11 +396,28 @@ func TestMenuOrderFlow_QRISAndPayAtCounterAndSubdomain(t *testing.T) {
 		t.Fatalf("expected 2 orders in POS queue, got %d err=%v", len(queue), err)
 	}
 
-	// 6. Disable Pay at Counter -> rejects new PAY_AT_COUNTER checkouts
-	if _, err := svc.UpdateOutletMenuSettings(context.Background(), biz.ID, outlet.ID, &domain.UpdateOutletMenuSettingsRequest{
-		MenuPayAtCounterEnabled: false,
-	}); err != nil {
+	// 6. Update cover_image_url & disable Pay at Counter -> exposes outlet_cover_url and rejects new PAY_AT_COUNTER checkouts
+	allowFalse := false
+	coverImg := "https://cdn.godinov.id/outlets/kopi-senja-cover.jpg"
+	updatedOutlet, err := svc.UpdateOutletMenuSettings(context.Background(), biz.ID, outlet.ID, &domain.UpdateOutletMenuSettingsRequest{
+		MenuPayAtCounterEnabled: &allowFalse,
+		CoverImageURL:           &coverImg,
+	})
+	if err != nil {
 		t.Fatalf("update settings failed: %v", err)
+	}
+	if updatedOutlet.CoverImageURL == nil || *updatedOutlet.CoverImageURL != coverImg {
+		t.Fatalf("expected updated outlet cover_image_url=%q, got %v", coverImg, updatedOutlet.CoverImageURL)
+	}
+	resolvedWithCover, err := svc.ResolveMenu(context.Background(), "kopiniku", outlet.SerialOutlet, "M01", m01.Signature)
+	if err != nil {
+		t.Fatalf("resolve menu after cover update failed: %v", err)
+	}
+	if resolvedWithCover.OutletCoverURL == nil || *resolvedWithCover.OutletCoverURL != coverImg {
+		t.Fatalf("expected outlet_cover_url=%q, got %v", coverImg, resolvedWithCover.OutletCoverURL)
+	}
+	if resolvedWithCover.Outlet.CoverImageURL == nil || *resolvedWithCover.Outlet.CoverImageURL != coverImg {
+		t.Fatalf("expected outlet.cover_image_url=%q, got %v", coverImg, resolvedWithCover.Outlet.CoverImageURL)
 	}
 	if _, err := svc.CheckoutPublicOrder(context.Background(), &domain.CreatePublicMenuOrderRequest{
 		Tenant: "kopiniku", SerialOutlet: outlet.SerialOutlet, TableCode: "M01", Sig: m01.Signature,

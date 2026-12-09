@@ -120,7 +120,8 @@ type OutletTablesResponse struct {
 }
 
 type UpdateOutletMenuSettingsRequest struct {
-	MenuPayAtCounterEnabled bool `json:"menu_pay_at_counter_enabled"`
+	MenuPayAtCounterEnabled *bool   `json:"menu_pay_at_counter_enabled,omitempty"`
+	CoverImageURL           *string `json:"cover_image_url,omitempty"`
 }
 
 type CreateOutletTableRequest struct {
@@ -145,11 +146,12 @@ type PublicBusinessInfo struct {
 }
 
 type PublicOutletInfo struct {
-	ID                      string `json:"id"`
-	SerialOutlet            string `json:"serial_outlet"`
-	Name                    string `json:"name"`
-	Address                 string `json:"address"`
-	MenuPayAtCounterEnabled bool   `json:"menu_pay_at_counter_enabled"`
+	ID                      string  `json:"id"`
+	SerialOutlet            string  `json:"serial_outlet"`
+	Name                    string  `json:"name"`
+	Address                 string  `json:"address"`
+	CoverImageURL           *string `json:"cover_image_url,omitempty"`
+	MenuPayAtCounterEnabled bool    `json:"menu_pay_at_counter_enabled"`
 }
 
 type PublicTableInfo struct {
@@ -194,13 +196,14 @@ type PublicPromoSummaryDTO struct {
 }
 
 type PublicMenuResolveResponse struct {
-	Business   PublicBusinessInfo      `json:"business"`
-	Outlet     PublicOutletInfo        `json:"outlet"`
-	Table      PublicTableInfo         `json:"table"`
-	Categories []PublicCategoryDTO     `json:"categories"`
-	Products   []PublicProductDTO      `json:"products"`
-	Packages   []PublicPackageDTO      `json:"packages"`
-	Promos     []PublicPromoSummaryDTO `json:"promos"`
+	Business       PublicBusinessInfo      `json:"business"`
+	Outlet         PublicOutletInfo        `json:"outlet"`
+	OutletCoverURL *string                 `json:"outlet_cover_url,omitempty"`
+	Table          PublicTableInfo         `json:"table"`
+	Categories     []PublicCategoryDTO     `json:"categories"`
+	Products       []PublicProductDTO      `json:"products"`
+	Packages       []PublicPackageDTO      `json:"packages"`
+	Promos         []PublicPromoSummaryDTO `json:"promos"`
 }
 
 type PublicCheckoutItemRequest struct {

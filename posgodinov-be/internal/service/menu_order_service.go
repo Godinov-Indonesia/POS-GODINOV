@@ -146,10 +146,24 @@ func (s *menuOrderService) UpdateOutletMenuSettings(ctx context.Context, busines
 	if err != nil || outlet.BusinessID != businessID {
 		return nil, errors.New("outlet tidak ditemukan")
 	}
-	if err := s.outletRepo.UpdateMenuSettings(ctx, outletID, req.MenuPayAtCounterEnabled); err != nil {
+	var coverURL *string
+	updateCover := false
+	if req.CoverImageURL != nil {
+		updateCover = true
+		trimmed := strings.TrimSpace(*req.CoverImageURL)
+		if trimmed != "" {
+			coverURL = &trimmed
+		}
+	}
+	if err := s.outletRepo.UpdateMenuSettings(ctx, outletID, req.MenuPayAtCounterEnabled, coverURL, updateCover); err != nil {
 		return nil, err
 	}
-	outlet.MenuPayAtCounterEnabled = req.MenuPayAtCounterEnabled
+	if req.MenuPayAtCounterEnabled != nil {
+		outlet.MenuPayAtCounterEnabled = *req.MenuPayAtCounterEnabled
+	}
+	if updateCover {
+		outlet.CoverImageURL = coverURL
+	}
 	return outlet, nil
 }
 
@@ -412,8 +426,10 @@ func (s *menuOrderService) ResolveMenu(ctx context.Context, subdomain, serialOut
 			SerialOutlet:            outlet.SerialOutlet,
 			Name:                    outlet.Name,
 			Address:                 outlet.Address,
+			CoverImageURL:           outlet.CoverImageURL,
 			MenuPayAtCounterEnabled: outlet.MenuPayAtCounterEnabled,
 		},
+		OutletCoverURL: outlet.CoverImageURL,
 		Table:      *tableInfo,
 		Categories: catDTOs,
 		Products:   prodDTOs,

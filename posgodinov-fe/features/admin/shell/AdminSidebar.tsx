@@ -50,6 +50,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, tourId: 'nav-dashboard' },
       { href: '/admin/outlets', label: 'Outlet', icon: Store, tourId: 'nav-outlets' },
+      { href: '/admin/qr-menu', label: 'QR Menu & Meja', icon: QrCode, tourId: 'nav-qr-menu' },
       { href: '/admin/staff', label: 'Staff', icon: Users, tourId: 'nav-staff' },
     ],
   },

@@ -76,7 +76,7 @@ func (m *MockOutletRepositoryForAuth) Create(ctx context.Context, o *domain.Outl
 func (m *MockOutletRepositoryForAuth) CountByBusinessID(ctx context.Context, businessID string) (int64, error) { return 0, nil }
 func (m *MockOutletRepositoryForAuth) GetAllByBusinessID(ctx context.Context, businessID string) ([]*domain.Outlet, error) { return nil, nil }
 func (m *MockOutletRepositoryForAuth) GetByID(ctx context.Context, id string) (*domain.Outlet, error) { return nil, nil }
-func (m *MockOutletRepositoryForAuth) UpdateMenuSettings(_ context.Context, _ string, _ bool) error { return nil }
+func (m *MockOutletRepositoryForAuth) UpdateMenuSettings(_ context.Context, _ string, _ *bool, _ *string, _ bool) error { return nil }
 func (m *MockOutletRepositoryForAuth) UpdateReceiptSettings(_ context.Context, _, _ string, _ domain.JSONB) error {
 	return nil
 }

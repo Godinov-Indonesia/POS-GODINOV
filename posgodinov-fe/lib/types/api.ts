@@ -503,8 +503,14 @@ export type Outlet = {
   serial_outlet?: string
   name: string
   address: string
+  cover_image_url?: string | null
   menu_pay_at_counter_enabled?: boolean
   created_at: IsoDateTime
+}
+
+export type UpdateOutletMenuSettingsRequest = {
+  menu_pay_at_counter_enabled?: boolean
+  cover_image_url?: string | null
 }
 
 export type OutletTable = {

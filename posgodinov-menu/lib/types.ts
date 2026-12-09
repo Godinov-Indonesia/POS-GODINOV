@@ -9,6 +9,7 @@ export type PublicOutletInfo = {
   serial_outlet: string
   name: string
   address: string
+  cover_image_url?: string | null
   menu_pay_at_counter_enabled: boolean
 }
 
@@ -56,6 +57,7 @@ export type PublicPromoSummaryDTO = {
 export type PublicMenuResolveResponse = {
   business: PublicBusinessInfo
   outlet: PublicOutletInfo
+  outlet_cover_url?: string | null
   table: PublicTableInfo
   categories: PublicCategoryDTO[]
   products: PublicProductDTO[]

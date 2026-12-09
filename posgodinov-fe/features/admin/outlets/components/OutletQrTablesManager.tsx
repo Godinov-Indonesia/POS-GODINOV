@@ -8,9 +8,12 @@ import {
   Clock,
   Copy,
   Download,
+  ImagePlus,
+  Loader2,
   Plus,
   Printer,
   QrCode,
+  Save,
   Sparkles,
   Trash2,
   XCircle,
@@ -37,6 +40,7 @@ import {
 } from '@/features/admin/outlets/hooks/useOutletTables'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
 import { getBusinessPaymentStatus } from '@/lib/api/endpoints/subscription'
+import { uploadImage } from '@/lib/api/endpoints/uploads'
 import { queryKeys } from '@/lib/query/keys'
 import type { OutletTable } from '@/lib/types/api'
 
@@ -95,7 +99,13 @@ function copyUrl(url: string) {
   toast.success('Tautan QR disalin')
 }
 
-export function OutletQrTablesManager({ outletId }: { outletId: string }) {
+export function OutletQrTablesManager({
+  outletId,
+  showBackLink = true,
+}: {
+  outletId: string
+  showBackLink?: boolean
+}) {
   const { data, isPending, error } = useOutletTables(outletId)
   const { data: paymentStatus, isPending: isPaymentStatusPending } = useQuery({
     queryKey: queryKeys.paymentStatus(),
@@ -112,6 +122,31 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
   const [bulkPrefix, setBulkPrefix] = React.useState('M')
   const [bulkStart, setBulkStart] = React.useState('1')
   const [bulkEnd, setBulkEnd] = React.useState('10')
+
+  // Lazy cover image upload state (diunggah ke Cloudinary HANYA saat tombol Simpan diklik)
+  const coverInputRef = React.useRef<HTMLInputElement | null>(null)
+  const [pendingCoverFile, setPendingCoverFile] = React.useState<File | null>(null)
+  const [localCoverPreview, setLocalCoverPreview] = React.useState<string | null>(null)
+  const [coverRemoved, setCoverRemoved] = React.useState(false)
+  const [isSavingCover, setIsSavingCover] = React.useState(false)
+
+  React.useEffect(() => {
+    // Reset local draft saat berganti outlet aktif
+    setPendingCoverFile(null)
+    setCoverRemoved(false)
+  }, [outletId])
+
+  React.useEffect(() => {
+    if (!pendingCoverFile) {
+      setLocalCoverPreview(null)
+      return
+    }
+    const objectUrl = URL.createObjectURL(pendingCoverFile)
+    setLocalCoverPreview(objectUrl)
+    return () => {
+      URL.revokeObjectURL(objectUrl)
+    }
+  }, [pendingCoverFile])
 
   React.useEffect(() => {
     if (error) toastApiError(error, 'Gagal memuat data QR meja outlet')
@@ -190,16 +225,71 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
     })
   }
 
+  const savedCoverUrl = outlet.cover_image_url || null
+  const activeCoverPreview = localCoverPreview ?? (coverRemoved ? null : savedCoverUrl)
+  const hasCoverChanges = Boolean(pendingCoverFile) || (coverRemoved && Boolean(savedCoverUrl))
+
+  const handleSelectCoverFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      toast.error('Pilih file gambar (JPG, PNG, atau WebP)')
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Ukuran file maksimal 10 MB')
+      return
+    }
+    setPendingCoverFile(file)
+    setCoverRemoved(false)
+  }
+
+  const handleRemoveCover = () => {
+    setPendingCoverFile(null)
+    setCoverRemoved(true)
+  }
+
+  const handleSaveCover = async () => {
+    if (!hasCoverChanges || isSavingCover) return
+    setIsSavingCover(true)
+    try {
+      let nextCoverUrl: string = savedCoverUrl ?? ''
+      if (pendingCoverFile) {
+        nextCoverUrl = await uploadImage(pendingCoverFile, {
+          purpose: 'general',
+          outletId,
+        })
+      } else if (coverRemoved) {
+        nextCoverUrl = ''
+      }
+      await settingsMut.mutateAsync({ cover_image_url: nextCoverUrl })
+      setPendingCoverFile(null)
+      setCoverRemoved(false)
+      toast.success(
+        nextCoverUrl
+          ? 'Foto cover QR Menu berhasil disimpan'
+          : 'Foto cover QR Menu berhasil dihapus',
+      )
+    } catch (err) {
+      toastApiError(err, 'Gagal menyimpan foto cover menu')
+    } finally {
+      setIsSavingCover(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 print:hidden">
-        <Link
-          href="/admin/outlets"
-          className="inline-flex w-fit items-center gap-1.5 text-pos-xs font-medium text-fg-muted hover:text-fg"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Kembali ke Daftar Outlet
-        </Link>
+        {showBackLink ? (
+          <Link
+            href="/admin/outlets"
+            className="inline-flex w-fit items-center gap-1.5 text-pos-xs font-medium text-fg-muted hover:text-fg"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Kembali ke Daftar Outlet
+          </Link>
+        ) : null}
         <PageHeader
           title={`QR Meja & Self-Order — ${outlet.name}`}
           description={`Serial outlet ${outlet.serial_outlet || outlet.serial_tenant}. Pelanggan scan QR di meja untuk langsung memesan & membayar.`}
@@ -287,15 +377,112 @@ export function OutletQrTablesManager({ outletId }: { outletId: string }) {
                     disabled={settingsMut.isPending}
                     aria-label="Izinkan Bayar di Kasir"
                     onCheckedChange={(checked) => {
-                      settingsMut.mutate(checked, {
-                        onSuccess: () =>
-                          toast.success(
-                            checked ? 'Bayar di Kasir diaktifkan' : 'Bayar di Kasir dinonaktifkan',
-                          ),
-                        onError: (err) => toastApiError(err, 'Gagal mengubah pengaturan'),
-                      })
+                      settingsMut.mutate(
+                        { menu_pay_at_counter_enabled: checked },
+                        {
+                          onSuccess: () =>
+                            toast.success(
+                              checked
+                                ? 'Bayar di Kasir diaktifkan'
+                                : 'Bayar di Kasir dinonaktifkan',
+                            ),
+                          onError: (err) => toastApiError(err, 'Gagal mengubah pengaturan'),
+                        },
+                      )
                     }}
                   />
+                </div>
+              </div>
+
+              {/* Foto Cover Menu (16:9 Landscape — Lazy Upload on Save) */}
+              <div className="flex flex-col gap-3 border-t border-border pt-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-fg">Foto Cover Menu (16:9 / Landscape)</p>
+                    <p className="text-pos-xs text-fg-muted">
+                      Tampil sebagai banner atas di halaman QR Menu pelanggan. Opsional.
+                    </p>
+                  </div>
+                  {pendingCoverFile ? (
+                    <Badge tone="warning">Belum disimpan</Badge>
+                  ) : null}
+                </div>
+
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={handleSelectCoverFile}
+                />
+
+                {activeCoverPreview ? (
+                  <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border bg-bg">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={activeCoverPreview}
+                      alt={`Cover QR Menu ${outlet.name}`}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => coverInputRef.current?.click()}
+                    disabled={isSavingCover}
+                    className="flex aspect-video w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-bg/60 px-4 text-center transition-colors hover:border-[#004AC6]/50 hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ImagePlus className="size-7 text-fg-muted" aria-hidden="true" />
+                    <span className="text-pos-xs font-medium text-fg">
+                      Pilih Foto Cover Banner (16:9)
+                    </span>
+                    <span className="text-[11px] text-fg-muted">
+                      JPG, PNG, atau WebP · Baru diunggah saat Anda menekan Simpan
+                    </span>
+                  </button>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="neutral"
+                      size="sm"
+                      disabled={isSavingCover}
+                      onClick={() => coverInputRef.current?.click()}
+                    >
+                      <ImagePlus className="size-3.5" aria-hidden="true" />
+                      {activeCoverPreview ? 'Ganti' : 'Pilih Foto'}
+                    </Button>
+                    {activeCoverPreview ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isSavingCover}
+                        onClick={handleRemoveCover}
+                        className="text-danger hover:text-danger"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        Hapus
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!hasCoverChanges || isSavingCover}
+                    onClick={() => void handleSaveCover()}
+                    className="bg-[#004AC6] text-white hover:bg-[#003EA8] disabled:opacity-50"
+                  >
+                    {isSavingCover ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Save className="size-3.5" aria-hidden="true" />
+                    )}
+                    {isSavingCover ? 'Menyimpan...' : 'Simpan'}
+                  </Button>
                 </div>
               </div>
             </CardContent>

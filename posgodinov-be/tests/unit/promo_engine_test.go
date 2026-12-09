@@ -179,7 +179,7 @@ func (m *memOutletRepo) GetByID(_ context.Context, id string) (*domain.Outlet, e
 	}
 	return nil, gorm.ErrRecordNotFound
 }
-func (m *memOutletRepo) UpdateMenuSettings(_ context.Context, _ string, _ bool) error { return nil }
+func (m *memOutletRepo) UpdateMenuSettings(_ context.Context, _ string, _ *bool, _ *string, _ bool) error { return nil }
 func (m *memOutletRepo) UpdateReceiptSettings(_ context.Context, outletID, prefix string, template domain.JSONB) error {
 	for _, o := range m.outlets {
 		if o.ID == outletID {
