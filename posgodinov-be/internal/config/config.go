@@ -3,9 +3,13 @@ package config
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
+
+	"posgodinov-backend/internal/crypto"
 )
 
 type Config struct {
@@ -36,8 +40,9 @@ type Config struct {
 	LandingPageRevalidateURL    string
 	LandingPageRevalidateSecret string
 
-	// Payment Hub Webhook
-	PaymentWebhookSecret string
+	// Payment Gateway & Public Webhook URL
+	PaymentEncryptionKey string
+	PublicAPIBaseURL     string
 
 	// Customer Self-Order Menu (posgodinov-menu)
 	MenuRootDomain   string
@@ -82,7 +87,8 @@ func LoadConfig() (*Config, error) {
 
 		LandingPageRevalidateURL:    os.Getenv("LANDING_PAGE_REVALIDATE_URL"),
 		LandingPageRevalidateSecret: os.Getenv("LANDING_PAGE_REVALIDATE_SECRET"),
-		PaymentWebhookSecret:        os.Getenv("PAYMENT_WEBHOOK_SECRET"),
+		PaymentEncryptionKey:        os.Getenv("PAYMENT_ENCRYPTION_KEY"),
+		PublicAPIBaseURL:            strings.TrimRight(cmp.Or(os.Getenv("PUBLIC_API_BASE_URL"), "http://localhost:"+cmp.Or(os.Getenv("APP_PORT"), "8080")), "/"),
 
 		MenuRootDomain:   cmp.Or(os.Getenv("MENU_ROOT_DOMAIN"), "domainpossaya.id"),
 		MenuQRSigningKey: cmp.Or(os.Getenv("MENU_QR_SIGNING_KEY"), cmp.Or(os.Getenv("PASETO_SYMMETRIC_KEY"), "12345678901234567890123456789012")),
@@ -101,8 +107,15 @@ func LoadConfig() (*Config, error) {
 		if cfg.PasetoSymmetricKey == "12345678901234567890123456789012" || len(cfg.PasetoSymmetricKey) < 32 {
 			return nil, errors.New("PASETO_SYMMETRIC_KEY wajib diatur minimal 32 byte dan bukan default di production")
 		}
-		if cfg.PaymentWebhookSecret == "" {
-			return nil, errors.New("PAYMENT_WEBHOOK_SECRET wajib diatur di production")
+		if strings.TrimSpace(cfg.PaymentEncryptionKey) == "" {
+			return nil, errors.New("PAYMENT_ENCRYPTION_KEY wajib diatur (32 byte hex/base64/raw) di production")
+		}
+		if _, err := crypto.ParseKey32(cfg.PaymentEncryptionKey); err != nil {
+			return nil, fmt.Errorf("PAYMENT_ENCRYPTION_KEY tidak valid di production: %w", err)
+		}
+	} else if strings.TrimSpace(cfg.PaymentEncryptionKey) != "" {
+		if _, err := crypto.ParseKey32(cfg.PaymentEncryptionKey); err != nil {
+			return nil, fmt.Errorf("PAYMENT_ENCRYPTION_KEY tidak valid: %w", err)
 		}
 	}
 

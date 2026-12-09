@@ -1,16 +1,11 @@
 package unit
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
-	"posgodinov-backend/internal/adapter"
 	"posgodinov-backend/internal/domain"
 	"posgodinov-backend/internal/service"
 )
@@ -95,12 +90,30 @@ func (m *mockACIDSaaSRepo) CreateInvoice(ctx context.Context, inv *domain.Subscr
 func (m *mockACIDSaaSRepo) GetInvoiceByReference(ctx context.Context, gatewayRef string) (*domain.SubscriptionInvoice, error) {
 	return m.invoice, nil
 }
+func (m *mockACIDSaaSRepo) GetInvoiceByReferenceForUpdate(ctx context.Context, gatewayRef string) (*domain.SubscriptionInvoice, error) {
+	return m.invoice, nil
+}
+func (m *mockACIDSaaSRepo) ListInvoicesByBusinessID(ctx context.Context, businessID string) ([]domain.SubscriptionInvoice, error) {
+	if m.invoice != nil && m.invoice.BusinessID == businessID {
+		return []domain.SubscriptionInvoice{*m.invoice}, nil
+	}
+	return nil, nil
+}
+func (m *mockACIDSaaSRepo) GetInvoiceByNumber(ctx context.Context, businessID, invoiceNumber string) (*domain.SubscriptionInvoice, error) {
+	if m.invoice != nil && m.invoice.BusinessID == businessID && m.invoice.InvoiceNumber == invoiceNumber {
+		return m.invoice, nil
+	}
+	return nil, errors.New("invoice tidak ditemukan")
+}
 func (m *mockACIDSaaSRepo) UpdateInvoiceStatus(ctx context.Context, id string, status string, paidAt *time.Time) error {
 	if m.invoice != nil {
 		m.invoice.Status = status
 		m.invoice.PaidAt = paidAt
 	}
 	return nil
+}
+func (m *mockACIDSaaSRepo) ExpirePendingInvoicesBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	return 0, nil
 }
 func (m *mockACIDSaaSRepo) ListActiveCampaigns(ctx context.Context, targetTier, placement string) ([]domain.SaaSCampaign, error) { return nil, nil }
 func (m *mockACIDSaaSRepo) GetCampaignByID(ctx context.Context, id string) (*domain.SaaSCampaign, error) { return nil, nil }
@@ -213,6 +226,7 @@ func TestSubscriptionACID_PaymentWebhookRollback(t *testing.T) {
 		SubscriptionID:   "sub2",
 		InvoiceNumber:    "INV-001",
 		PlanID:           "plan_pro",
+		TotalMinor:       11100000,
 		Status:           "PENDING",
 		GatewayReference: "REF-001",
 	}
@@ -225,7 +239,7 @@ func TestSubscriptionACID_PaymentWebhookRollback(t *testing.T) {
 	}
 
 	repo := &mockACIDSaaSRepo{
-		invoice:         &domain.SubscriptionInvoice{ID: inv.ID, BusinessID: inv.BusinessID, SubscriptionID: inv.SubscriptionID, InvoiceNumber: inv.InvoiceNumber, PlanID: inv.PlanID, Status: inv.Status, GatewayReference: inv.GatewayReference},
+		invoice:         &domain.SubscriptionInvoice{ID: inv.ID, BusinessID: inv.BusinessID, SubscriptionID: inv.SubscriptionID, InvoiceNumber: inv.InvoiceNumber, PlanID: inv.PlanID, TotalMinor: inv.TotalMinor, Status: inv.Status, GatewayReference: inv.GatewayReference},
 		sub:             &domain.Subscription{ID: origSub.ID, BusinessID: origSub.BusinessID, PlanID: origSub.PlanID, Status: origSub.Status},
 		failOnUpdateSub: true, // Simulasikan kegagalan saat update subscription
 	}
@@ -238,7 +252,6 @@ func TestSubscriptionACID_PaymentWebhookRollback(t *testing.T) {
 	}
 
 	policyEngine := &mockACIDPolicyEngine{}
-	paymentHub := adapter.NewMockPaymentHubAdapter()
 
 	svc := service.NewLandlordService(
 		nil,
@@ -246,20 +259,27 @@ func TestSubscriptionACID_PaymentWebhookRollback(t *testing.T) {
 		nil,
 		nil,
 		policyEngine,
-		service.WithLandlordPaymentHub(paymentHub),
 		service.WithLandlordTxManager(txMgr),
 	)
 
-	payload := domain.PaymentHubWebhookPayload{
+	// Amount mismatch must be rejected before committing
+	if err := svc.HandleVerifiedSubscriptionWebhook(ctx, &domain.PaymentHubWebhookPayload{
+		Event:       "payment.settled",
+		ReferenceID: "REF-001",
+		AmountMinor: 5000000,
+		BusinessID:  bizID,
+	}); err == nil {
+		t.Fatal("expected error when webhook amount mismatches invoice total_minor")
+	}
+
+	// Reset txCalls counter for rollback assertion
+	txMgr.txCalls = 0
+	err := svc.HandleVerifiedSubscriptionWebhook(ctx, &domain.PaymentHubWebhookPayload{
 		Event:       "payment.settled",
 		ReferenceID: "REF-001",
 		AmountMinor: 11100000,
 		BusinessID:  bizID,
-	}
-	body, _ := json.Marshal(payload)
-	httpReq := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewBuffer(body))
-
-	err := svc.HandlePaymentWebhook(ctx, httpReq)
+	})
 	if err == nil {
 		t.Fatal("expected error during webhook processing when UpdateSubscription fails, got nil")
 	}

@@ -106,14 +106,6 @@ export const ADMIN_SHELL_TOUR_STEPS: TourStep[] = [
       'Terbitkan form audit fisik ke staf outlet, tinjau perbandingan hitungan per staf, dan setujui penyesuaian stok.',
   },
   {
-    id: 'nav-reports',
-    target: 'nav-reports',
-    area: 'sidebar',
-    title: 'Laporan Transaksi Penjualan',
-    description:
-      'Telusuri riwayat struk, rincian item, promo terpakai, serta catatan pembatalan per rentang tanggal.',
-  },
-  {
     id: 'nav-reports-shift',
     target: 'nav-reports-shift',
     area: 'sidebar',
@@ -913,30 +905,6 @@ const ROUTE_TOURS: { match: (pathname: string) => boolean; entry: RouteTourEntry
           title: 'Keputusan Akhir Owner',
           description:
             'Setujui untuk menyesuaikan stok gudang, minta Hitung Ulang (Recount), atau Tolak tanpa ubah stok.',
-        },
-      ],
-    },
-  },
-  {
-    match: (p) => p === '/admin/reports/transactions',
-    entry: {
-      tourKey: 'page:report-tx',
-      steps: [
-        {
-          id: 'report-tx-date-picker',
-          target: 'report-tx-date-picker',
-          area: 'main',
-          title: 'Pilih Rentang Tanggal Laporan',
-          description:
-            'Pilih periode transaksi (hingga 30 hari untuk Gratis, tanpa batas untuk Pro) menggunakan preset cepat atau kalender.',
-        },
-        {
-          id: 'report-tx-table',
-          target: 'report-tx-table',
-          area: 'main',
-          title: 'Klik Baris untuk Rincian Struk',
-          description:
-            'Klik baris transaksi mana pun untuk membuka detail item terjual, paket bundling, promo, dan catatan batal.',
         },
       ],
     },

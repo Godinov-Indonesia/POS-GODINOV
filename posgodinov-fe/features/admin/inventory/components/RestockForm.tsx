@@ -16,6 +16,7 @@ import { RestockRecommendationsPanel } from '@/features/admin/inventory/componen
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
 import type { RestockRecommendationItemView } from '@/lib/api/endpoints/restock-recommendations'
+import { createIdempotencyKey } from '@/lib/api/http'
 import { formatIdr, toMajor, toMinor } from '@/lib/money'
 
 type Row = {
@@ -68,6 +69,12 @@ function RestockInner({ outletId }: { outletId: string }) {
   const createRestock = useCreateRestockBulk(outletId)
   const [rows, setRows] = React.useState<Row[]>([newRow()])
   const [error, setError] = React.useState<string | null>(null)
+  const submittingRef = React.useRef(false)
+  const submitKeyRef = React.useRef<string | null>(null)
+
+  React.useEffect(() => {
+    submitKeyRef.current = null
+  }, [rows])
 
   const byId = React.useMemo(
     () => new Map((materials ?? []).map((m) => [m.id, m])),
@@ -110,13 +117,14 @@ function RestockInner({ outletId }: { outletId: string }) {
           const costStr = formatPackageCostInput(pkgCostMinor)
 
           const existingIdx = nextRows.findIndex((r) => r.raw_material_id === item.rawMaterialId)
+          const existingSupplier = existingIdx >= 0 ? nextRows[existingIdx]!.supplier_name : ''
           const populated: Row = {
             key: existingIdx >= 0 ? nextRows[existingIdx]!.key : newRow().key,
             raw_material_id: item.rawMaterialId,
             unit_type: hasPkg ? 'package' : 'unit',
             quantity: String(item.recommendedPackages),
             cost_per_unit: costStr,
-            supplier_name: existingIdx >= 0 ? nextRows[existingIdx]!.supplier_name : '',
+            supplier_name: existingSupplier || item.lastSupplierName || '',
           }
 
           if (existingIdx >= 0) {
@@ -137,6 +145,7 @@ function RestockInner({ outletId }: { outletId: string }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submittingRef.current || createRestock.isPending) return
 
     if (!filled.length) {
       setError('Pilih minimal satu bahan baku.')
@@ -151,10 +160,14 @@ function RestockInner({ outletId }: { outletId: string }) {
       return
     }
     setError(null)
+    submittingRef.current = true
+    if (!submitKeyRef.current) {
+      submitKeyRef.current = createIdempotencyKey('restock')
+    }
 
     try {
-      await createRestock.mutateAsync(
-        filled.map((row) => {
+      await createRestock.mutateAsync({
+        items: filled.map((row) => {
           const material = byId.get(row.raw_material_id)
           const qpp =
             material?.quantity_per_package && material.quantity_per_package > 0
@@ -174,10 +187,13 @@ function RestockInner({ outletId }: { outletId: string }) {
             supplier_name: row.supplier_name.trim() || undefined,
           }
         }),
-      )
+        idempotencyKey: submitKeyRef.current,
+      })
+      submitKeyRef.current = null
       toast.success(`${filled.length} restock dicatat`)
       router.replace('/admin/inventory')
     } catch (err) {
+      submittingRef.current = false
       toastApiError(err, 'Gagal mencatat restock')
     }
   }
@@ -402,7 +418,7 @@ function RestockInner({ outletId }: { outletId: string }) {
           variant="primary"
           size="lg"
           data-tour="restock-submit-btn"
-          disabled={createRestock.isPending}
+          disabled={createRestock.isPending || createRestock.isSuccess}
         >
           {createRestock.isPending ? 'Menyimpan…' : 'Catat Restock'}
         </Button>

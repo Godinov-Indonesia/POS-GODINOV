@@ -93,7 +93,9 @@ export type MenuOrder = {
   discount_amount: number
   total_amount: number
   promo_code?: string | null
+  gateway_provider?: string | null
   gateway_reference?: string | null
+  payment_url?: string | null
   qr_payload?: string
   qr_image_url?: string
   payment_expires_at?: string | null

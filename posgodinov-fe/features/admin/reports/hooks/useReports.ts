@@ -126,8 +126,8 @@ export function useReviewShiftEvent(outletId: string, shiftId: string | null) {
 export function useEmergencyCloseShift(outletId: string, shiftId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input?: EmergencyCloseShiftInput) =>
-      emergencyCloseShift(outletId, shiftId!, input),
+    mutationFn: (input?: EmergencyCloseShiftInput & { idempotencyKey?: string }) =>
+      emergencyCloseShift(outletId, shiftId!, input, input?.idempotencyKey),
     onSuccess: () => {
       if (shiftId) {
         void queryClient.invalidateQueries({

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -481,20 +482,17 @@ func (h *LandlordHandler) CheckoutSubscription(w http.ResponseWriter, r *http.Re
 
 	res, err := h.svc.CheckoutSubscription(r.Context(), payload.ID, &req)
 	if err != nil {
+		if errors.Is(err, domain.ErrPaymentGatewayNotConfigured) {
+			response.Error(w, http.StatusServiceUnavailable, err.Error(), map[string]string{
+				"code": "PAYMENT_GATEWAY_NOT_CONFIGURED",
+			})
+			return
+		}
 		response.Error(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
 	response.Success(w, http.StatusOK, "Checkout langganan berhasil diproses", res)
-}
-
-func (h *LandlordHandler) HandlePaymentWebhook(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.HandlePaymentWebhook(r.Context(), r); err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-
-	response.Success(w, http.StatusOK, "Webhook payment berhasil diproses", nil)
 }
 
 func (h *LandlordHandler) GetTenantCampaigns(w http.ResponseWriter, r *http.Request) {

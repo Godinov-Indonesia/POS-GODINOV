@@ -2,30 +2,44 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  AlertTriangle,
   Building2,
   Check,
+  CheckCircle2,
   ChevronDown,
+  Clock,
   Copy,
   CreditCard,
   Crown,
   ExternalLink,
+  Loader2,
   QrCode,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Wallet,
   X,
 } from 'lucide-react'
+import QRCode from 'qrcode'
 import * as React from 'react'
 import { toast } from 'sonner'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/feedback'
+import { Banner, Skeleton } from '@/components/ui/feedback'
 import { toastApiError } from '@/components/ui/toaster'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
-import { checkoutSubscription, getSubscription } from '@/lib/api/endpoints/subscription'
+import {
+  checkoutSubscription,
+  getSubscription,
+  getSubscriptionInvoice,
+} from '@/lib/api/endpoints/subscription'
+import { PosApiError } from '@/lib/api/errors'
+import { createIdempotencyKey } from '@/lib/api/http'
 import { formatIdr } from '@/lib/money'
 import { queryKeys } from '@/lib/query/keys'
 import type {
+  CheckoutSubscriptionRequest,
   CheckoutSubscriptionResponse,
   SaaSPlan,
   SaaSPlanFeature,
@@ -331,6 +345,120 @@ function formatCycle(cycle: string): string {
   }
 }
 
+function formatRemainingMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const hours = Math.floor(totalSec / 3600)
+  const mins = Math.floor((totalSec % 3600) / 60)
+  const secs = totalSec % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return hours > 0 ? `${pad(hours)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`
+}
+
+function CheckoutCountdown({ expiredAt }: { expiredAt: string }) {
+  const [nowMs, setNowMs] = React.useState(() => Date.now())
+
+  React.useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const targetMs = Date.parse(expiredAt)
+  if (Number.isNaN(targetMs)) return null
+  const remainingMs = Math.max(0, targetMs - nowMs)
+
+  return (
+    <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-warning-text">
+      <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>{formatRemainingMs(remainingMs)}</span>
+    </span>
+  )
+}
+
+function CheckoutQrisBox({
+  qrPayload,
+  qrImageUrl,
+}: {
+  qrPayload?: string
+  qrImageUrl?: string
+}) {
+  const [qrDataUrl, setQrDataUrl] = React.useState('')
+  const [showRawPayload, setShowRawPayload] = React.useState(false)
+
+  React.useEffect(() => {
+    let active = true
+    if (!qrPayload) return
+    QRCode.toDataURL(qrPayload, { width: 280, margin: 2, errorCorrectionLevel: 'M' })
+      .then((url) => {
+        if (active) setQrDataUrl(url)
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('')
+      })
+    return () => {
+      active = false
+    }
+  }, [qrPayload])
+
+  const imageSrc = (qrPayload ? qrDataUrl : '') || qrImageUrl || ''
+
+  return (
+    <div className="rounded-xl border border-border bg-bg-muted/50 p-4 text-center space-y-3">
+      <div className="space-y-0.5">
+        <div className="text-pos-sm font-semibold text-fg">Scan QRIS Pembayaran</div>
+        <p className="text-pos-xs text-fg-muted">
+          Buka GoPay, OVO, DANA, ShopeePay, atau Mobile Banking lalu pindai kode di bawah ini.
+        </p>
+      </div>
+
+      {imageSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={imageSrc}
+          alt="Kode QRIS Pembayaran Langganan"
+          className="mx-auto size-56 rounded-xl border border-border bg-white p-2 object-contain shadow-xs"
+        />
+      ) : (
+        <div className="mx-auto flex size-56 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface text-pos-xs text-fg-muted">
+          <Loader2 className="size-5 animate-spin text-accent" aria-hidden="true" />
+          <span>Membuat gambar QRIS...</span>
+        </div>
+      )}
+
+      {qrPayload ? (
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-center gap-2">
+            <Button
+              type="button"
+              variant="neutral"
+              size="sm"
+              onClick={() => {
+                void navigator.clipboard.writeText(qrPayload)
+                toast.success('String QRIS disalin')
+              }}
+            >
+              <Copy className="size-3.5" />
+              <span>Salin String QRIS</span>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowRawPayload((v) => !v)}
+            >
+              <span>{showRawPayload ? 'Sembunyikan Kode' : 'Lihat Kode'}</span>
+            </Button>
+          </div>
+          {showRawPayload ? (
+            <div className="break-all rounded-lg border border-border bg-surface p-2 text-left font-mono text-[11px] text-fg-muted">
+              {qrPayload}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export function SubscriptionOfferingScreen() {
   const queryClient = useQueryClient()
   const [billingCycle, setBillingCycle] = React.useState<'MONTHLY' | 'YEARLY'>('MONTHLY')
@@ -340,6 +468,7 @@ export function SubscriptionOfferingScreen() {
   const [checkoutResult, setCheckoutResult] = React.useState<CheckoutSubscriptionResponse | null>(
     null,
   )
+  const [checkoutErrorBanner, setCheckoutErrorBanner] = React.useState<string | null>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['subscription-info'],
@@ -375,17 +504,53 @@ export function SubscriptionOfferingScreen() {
     })
   }, [allPlans, billingCycle])
 
-  const invalidateSubscriptionCaches = () => {
+  const invalidateSubscriptionCaches = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['subscription-info'] })
     void queryClient.invalidateQueries({ queryKey: queryKeys.subscription() })
     void queryClient.invalidateQueries({ queryKey: ['outlet'] })
-  }
+  }, [queryClient])
+
+  const invoiceNumber = checkoutResult?.invoice_number ?? ''
+  const invoiceQuery = useQuery({
+    queryKey: queryKeys.subscriptionInvoice(invoiceNumber),
+    queryFn: () => getSubscriptionInvoice(invoiceNumber),
+    enabled: Boolean(invoiceNumber && checkoutResult?.status === 'PENDING'),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status ?? checkoutResult?.status
+      return status === 'PENDING' ? 3000 : false
+    },
+  })
+
+  const liveStatus: 'PENDING' | 'PAID' | 'EXPIRED' | 'FAILED' =
+    invoiceQuery.data?.status ?? checkoutResult?.status ?? 'PENDING'
+
+  const paidHandledRef = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    if (!invoiceNumber || liveStatus !== 'PAID') return
+    if (paidHandledRef.current === invoiceNumber) return
+    paidHandledRef.current = invoiceNumber
+    toast.success('Pembayaran berhasil! Paket langganan Anda telah aktif.')
+    invalidateSubscriptionCaches()
+  }, [invoiceNumber, liveStatus, invalidateSubscriptionCaches])
+
+  const checkoutKeyRef = React.useRef<string | null>(null)
+  const submittingRef = React.useRef(false)
 
   const checkoutMut = useMutation({
-    mutationFn: checkoutSubscription,
+    mutationFn: ({
+      body,
+      idempotencyKey,
+    }: {
+      body: CheckoutSubscriptionRequest
+      idempotencyKey: string
+    }) => checkoutSubscription(body, idempotencyKey),
+    onMutate: () => {
+      setCheckoutErrorBanner(null)
+    },
     onSuccess: (res) => {
+      checkoutKeyRef.current = null
       if (res.status === 'PAID') {
-        toast.success('Selamat! Paket langganan bisnis Anda berhasil di-upgrade.')
+        toast.success('Pembayaran berhasil! Paket langganan Anda telah aktif.')
         invalidateSubscriptionCaches()
         setSelectedPlan(null)
         setCheckoutResult(null)
@@ -395,22 +560,66 @@ export function SubscriptionOfferingScreen() {
       }
     },
     onError: (err) => {
+      if (
+        err instanceof PosApiError &&
+        (err.statusCode === 503 ||
+          err.statusCode === 422 ||
+          /payment gateway|belum dikonfigurasi/i.test(err.message))
+      ) {
+        const reason = err.message || 'Payment gateway aktif belum dikonfigurasi.'
+        const guidance =
+          'Silakan hubungi admin atau tim dukungan Godinov untuk mengaktifkan payment gateway langganan.'
+        setCheckoutErrorBanner(`${reason} ${guidance}`)
+        toast.error('Payment gateway belum siap', {
+          description: `${reason} ${guidance}`,
+        })
+        return
+      }
       toastApiError(err, 'Gagal memproses checkout langganan')
+    },
+    onSettled: () => {
+      submittingRef.current = false
     },
   })
 
   const openCheckout = (plan: SaaSPlan) => {
+    checkoutKeyRef.current = null
     setSelectedPlan(plan)
     setCheckoutResult(null)
+    setCheckoutErrorBanner(null)
     setPaymentMethod('QRIS')
   }
 
   const closeModal = () => {
+    if (checkoutMut.isPending) return
+    checkoutKeyRef.current = null
     if (checkoutResult) {
       invalidateSubscriptionCaches()
     }
     setSelectedPlan(null)
     setCheckoutResult(null)
+    setCheckoutErrorBanner(null)
+  }
+
+  const selectPaymentMethod = (method: 'QRIS' | 'VA' | 'WALLET') => {
+    checkoutKeyRef.current = null
+    setPaymentMethod(method)
+    setCheckoutErrorBanner(null)
+  }
+
+  const handleCheckoutSubmit = () => {
+    if (!selectedPlan || submittingRef.current || checkoutMut.isPending) return
+    submittingRef.current = true
+    if (!checkoutKeyRef.current) {
+      checkoutKeyRef.current = createIdempotencyKey('sub-checkout')
+    }
+    checkoutMut.mutate({
+      body: {
+        plan_id: selectedPlan.id,
+        payment_method: paymentMethod,
+      },
+      idempotencyKey: checkoutKeyRef.current,
+    })
   }
 
   if (isLoading) {
@@ -816,11 +1025,17 @@ export function SubscriptionOfferingScreen() {
           aria-labelledby="checkout-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
               <div>
                 <h3 id="checkout-modal-title" className="text-pos-lg font-bold text-fg">
-                  {checkoutResult ? 'Instruksi Pembayaran' : `Upgrade ke ${selectedPlan.name}`}
+                  {checkoutResult
+                    ? liveStatus === 'PAID'
+                      ? 'Pembayaran Berhasil'
+                      : liveStatus === 'EXPIRED' || liveStatus === 'FAILED'
+                        ? 'Tagihan Tidak Berlaku'
+                        : 'Instruksi Pembayaran'
+                    : `Upgrade ke ${selectedPlan.name}`}
                 </h3>
                 <p className="text-pos-xs text-fg-muted">
                   {checkoutResult
@@ -831,80 +1046,177 @@ export function SubscriptionOfferingScreen() {
               <button
                 type="button"
                 onClick={closeModal}
+                disabled={checkoutMut.isPending}
                 aria-label="Tutup modal"
-                className="rounded-lg p-1 text-fg-muted hover:bg-bg-muted hover:text-fg"
+                className="rounded-lg p-1 text-fg-muted hover:bg-bg-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <X className="size-5" />
               </button>
             </div>
 
             {checkoutResult ? (
-              <div className="mt-5 space-y-4">
-                <div className="rounded-xl border border-border bg-bg p-4 space-y-2">
-                  <div className="flex items-center justify-between text-pos-xs text-fg-muted">
-                    <span>Metode Pembayaran</span>
-                    <span className="font-mono font-semibold text-fg">
-                      {checkoutResult.payment_method}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-pos-xs text-fg-muted">
-                    <span>Status Tagihan</span>
-                    <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono font-semibold text-amber-600">
-                      {checkoutResult.status}
-                    </span>
-                  </div>
-                </div>
+              (() => {
+                const effectiveQrPayload =
+                  checkoutResult.qr_payload || invoiceQuery.data?.qr_payload
+                const effectiveVaNumber = checkoutResult.va_number || invoiceQuery.data?.va_number
+                const effectivePaymentUrl =
+                  checkoutResult.payment_url || invoiceQuery.data?.payment_url
+                const effectiveExpiredAt =
+                  invoiceQuery.data?.expired_at ?? checkoutResult.expired_at ?? null
 
-                {checkoutResult.va_number ? (
-                  <div className="rounded-xl border border-border bg-bg-muted/50 p-4">
-                    <div className="text-pos-xs text-fg-muted">Nomor Virtual Account</div>
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <span className="font-mono text-pos-base font-bold text-fg">
-                        {checkoutResult.va_number}
-                      </span>
+                if (liveStatus === 'PAID') {
+                  return (
+                    <div className="mt-5 space-y-4">
+                      <div className="rounded-xl border border-success-text/30 bg-success-subtle p-5 text-center space-y-2">
+                        <CheckCircle2
+                          className="mx-auto size-11 text-success-text"
+                          aria-hidden="true"
+                        />
+                        <p className="text-pos-base font-bold text-success-text">
+                          Pembayaran Diterima!
+                        </p>
+                        <p className="text-pos-sm text-fg">
+                          Paket <span className="font-semibold">{selectedPlan.name}</span> kini
+                          sudah aktif. Seluruh fitur dan kuota baru dapat langsung digunakan.
+                        </p>
+                      </div>
+
                       <Button
-                        variant="neutral"
-                        size="sm"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(checkoutResult.va_number ?? '')
-                          toast.success('Nomor VA disalin')
-                        }}
+                        variant="primary"
+                        className="w-full bg-[#004AC6] text-white hover:bg-[#003EA8]"
+                        onClick={closeModal}
                       >
-                        <Copy className="size-3.5" />
-                        <span>Salin</span>
+                        Selesai
                       </Button>
                     </div>
-                  </div>
-                ) : null}
+                  )
+                }
 
-                {checkoutResult.qr_payload ? (
-                  <div className="rounded-xl border border-border bg-bg-muted/50 p-4 text-center space-y-2">
-                    <QrCode className="mx-auto size-10 text-accent" />
-                    <div className="text-pos-xs font-medium text-fg">String QRIS Pembayaran</div>
-                    <div className="break-all rounded bg-surface p-2 font-mono text-pos-xs text-fg-muted border border-border">
-                      {checkoutResult.qr_payload}
+                if (liveStatus === 'EXPIRED' || liveStatus === 'FAILED') {
+                  return (
+                    <div className="mt-5 space-y-4">
+                      <Banner
+                        tone="danger"
+                        icon={AlertTriangle}
+                        title={
+                          liveStatus === 'EXPIRED' ? 'Tagihan Kedaluwarsa' : 'Pembayaran Gagal'
+                        }
+                      >
+                        {liveStatus === 'EXPIRED'
+                          ? 'Batas waktu pembayaran untuk tagihan ini telah habis. Silakan buat tagihan baru untuk melanjutkan upgrade.'
+                          : 'Pembayaran tidak dapat diproses oleh gateway. Silakan buat tagihan baru atau pilih metode pembayaran lain.'}
+                      </Banner>
+
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Button
+                          variant="primary"
+                          className="w-full bg-[#004AC6] text-white hover:bg-[#003EA8]"
+                          onClick={() => {
+                            checkoutKeyRef.current = null
+                            setCheckoutResult(null)
+                            setCheckoutErrorBanner(null)
+                          }}
+                        >
+                          <RefreshCw className="size-4" />
+                          <span>Buat Tagihan Baru</span>
+                        </Button>
+                        <Button variant="neutral" className="w-full sm:w-auto" onClick={closeModal}>
+                          Tutup
+                        </Button>
+                      </div>
                     </div>
+                  )
+                }
+
+                return (
+                  <div className="mt-5 space-y-4">
+                    <div className="rounded-xl border border-border bg-bg p-4 space-y-2.5">
+                      <div className="flex items-center justify-between text-pos-xs text-fg-muted">
+                        <span>Metode Pembayaran</span>
+                        <span className="font-mono font-semibold text-fg">
+                          {checkoutResult.payment_method}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-pos-xs text-fg-muted">
+                        <span>Status Tagihan</span>
+                        <Badge tone="warning" icon={Clock}>
+                          Menunggu Pembayaran
+                        </Badge>
+                      </div>
+                      {effectiveExpiredAt ? (
+                        <div className="flex items-center justify-between text-pos-xs text-fg-muted">
+                          <span>Batas Waktu</span>
+                          <CheckoutCountdown expiredAt={effectiveExpiredAt} />
+                        </div>
+                      ) : null}
+                      {invoiceNumber ? (
+                        <div className="flex items-center gap-1.5 border-t border-border pt-2 text-pos-xs text-fg-muted">
+                          <Loader2 className="size-3.5 shrink-0 animate-spin text-accent" />
+                          <span>Status pembayaran diperbarui otomatis setiap 3 detik.</span>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {effectiveVaNumber ? (
+                      <div className="rounded-xl border border-border bg-bg-muted/50 p-4">
+                        <div className="text-pos-xs text-fg-muted">Nomor Virtual Account</div>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <span className="font-mono text-pos-base font-bold text-fg">
+                            {effectiveVaNumber}
+                          </span>
+                          <Button
+                            variant="neutral"
+                            size="sm"
+                            onClick={() => {
+                              void navigator.clipboard.writeText(effectiveVaNumber)
+                              toast.success('Nomor VA disalin')
+                            }}
+                          >
+                            <Copy className="size-3.5" />
+                            <span>Salin</span>
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {effectiveQrPayload || checkoutResult.qr_image_url ? (
+                      <CheckoutQrisBox
+                        key={effectiveQrPayload || checkoutResult.qr_image_url || 'qris'}
+                        qrPayload={effectiveQrPayload}
+                        qrImageUrl={checkoutResult.qr_image_url}
+                      />
+                    ) : null}
+
+                    {effectivePaymentUrl ? (
+                      <a
+                        href={effectivePaymentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-touch w-full items-center justify-center gap-2 rounded-full bg-brand-cobalt px-4 text-pos-sm font-semibold text-white hover:bg-brand-cobalt-hover"
+                      >
+                        <span>Buka Halaman Pembayaran</span>
+                        <ExternalLink className="size-4" />
+                      </a>
+                    ) : null}
+
+                    <Button variant="neutral" className="w-full" onClick={closeModal}>
+                      Selesai
+                    </Button>
                   </div>
-                ) : null}
-
-                {checkoutResult.payment_url ? (
-                  <a
-                    href={checkoutResult.payment_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-touch w-full items-center justify-center gap-2 rounded-full bg-brand-cobalt px-4 text-pos-sm font-semibold text-white hover:bg-brand-cobalt-hover"
-                  >
-                    <span>Buka Halaman Pembayaran</span>
-                    <ExternalLink className="size-4" />
-                  </a>
-                ) : null}
-
-                <Button variant="neutral" className="w-full" onClick={closeModal}>
-                  Selesai
-                </Button>
-              </div>
+                )
+              })()
             ) : (
               <div className="mt-5 space-y-5">
+                {checkoutErrorBanner ? (
+                  <Banner
+                    tone="danger"
+                    icon={AlertTriangle}
+                    title="Payment Gateway Belum Siap"
+                  >
+                    {checkoutErrorBanner}
+                  </Banner>
+                ) : null}
+
                 {/* Ringkasan Harga + PPN 11% */}
                 {(() => {
                   const amount = selectedPlan.price_minor
@@ -943,7 +1255,7 @@ export function SubscriptionOfferingScreen() {
                               type="radio"
                               name="payment_method"
                               checked={paymentMethod === 'QRIS'}
-                              onChange={() => setPaymentMethod('QRIS')}
+                              onChange={() => selectPaymentMethod('QRIS')}
                             />
                             <QrCode className="size-4 text-accent" />
                             <div>
@@ -961,7 +1273,7 @@ export function SubscriptionOfferingScreen() {
                               type="radio"
                               name="payment_method"
                               checked={paymentMethod === 'VA'}
-                              onChange={() => setPaymentMethod('VA')}
+                              onChange={() => selectPaymentMethod('VA')}
                             />
                             <Building2 className="size-4 text-accent" />
                             <div>
@@ -981,7 +1293,7 @@ export function SubscriptionOfferingScreen() {
                               type="radio"
                               name="payment_method"
                               checked={paymentMethod === 'WALLET'}
-                              onChange={() => setPaymentMethod('WALLET')}
+                              onChange={() => selectPaymentMethod('WALLET')}
                             />
                             <CreditCard className="size-4 text-accent" />
                             <div>
@@ -998,7 +1310,7 @@ export function SubscriptionOfferingScreen() {
                       </div>
 
                       <div className="flex items-center justify-end gap-2 pt-2">
-                        <Button variant="ghost" onClick={closeModal}>
+                        <Button variant="ghost" disabled={checkoutMut.isPending} onClick={closeModal}>
                           Batal
                         </Button>
                         <Button
@@ -1007,12 +1319,7 @@ export function SubscriptionOfferingScreen() {
                           disabled={
                             checkoutMut.isPending || (paymentMethod === 'WALLET' && !walletEnough)
                           }
-                          onClick={() =>
-                            checkoutMut.mutate({
-                              plan_id: selectedPlan.id,
-                              payment_method: paymentMethod,
-                            })
-                          }
+                          onClick={handleCheckoutSubmit}
                         >
                           {checkoutMut.isPending ? 'Memproses…' : 'Bayar & Upgrade Sekarang'}
                         </Button>

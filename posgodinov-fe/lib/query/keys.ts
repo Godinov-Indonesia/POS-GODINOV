@@ -46,7 +46,11 @@ export const queryKeys = {
     [...queryKeys.outletScope(o), 'so-forms', 'detail', formId] as const,
 
   posCredentials: () => ['business', 'pos-credentials'] as const,
+  paymentStatus: () => ['business', 'payment-status'] as const,
   subscription: () => ['subscription'] as const,
+  subscriptionInvoices: () => ['subscription', 'invoices'] as const,
+  subscriptionInvoice: (invoiceNumber: string) =>
+    ['subscription', 'invoices', invoiceNumber] as const,
   promos: (filter?: PromoFilterParams) => ['promos', filter ?? {}] as const,
   promoDetail: (id: string) => ['promos', 'detail', id] as const,
   promoRevisions: (id: string) => ['promos', 'revisions', id] as const,

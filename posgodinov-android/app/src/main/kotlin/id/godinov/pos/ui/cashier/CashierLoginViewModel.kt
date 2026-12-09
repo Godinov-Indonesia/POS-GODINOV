@@ -63,6 +63,7 @@ internal class CashierLoginViewModel : ViewModel() {
     private var initializedTerminalToken: String? = null
     private var failedAttempts = 0
     private var isOpeningShift = false
+    private var pendingShiftId: String? = null
     private var lockoutJob: Job? = null
 
     fun initializeSession(
@@ -83,6 +84,7 @@ internal class CashierLoginViewModel : ViewModel() {
         }
         initializedTerminalToken = terminal.deviceToken
         failedAttempts = 0
+        pendingShiftId = null
         lockoutJob?.cancel()
 
         val staffs = initialSnapshot?.staffs.orEmpty()
@@ -162,6 +164,7 @@ internal class CashierLoginViewModel : ViewModel() {
             val verified = verifyStaffPin(pin = candidatePin, pinHash = staff.pinHash)
             if (verified) {
                 failedAttempts = 0
+                pendingShiftId = UUID.randomUUID().toString()
                 _uiState.update {
                     it.copy(
                         isVerifyingPin = false,
@@ -264,13 +267,14 @@ internal class CashierLoginViewModel : ViewModel() {
                             details = mapOf("age_minutes" to ageMinutes, "max_age_minutes" to syncMeta.masterDataMaxAgeMinutes),
                             masterDataVersion = syncMeta.version,
                         )
-                        onPettyCashSheetDismissed()
+                        pendingShiftId = null
+                        _uiState.update { it.copy(isPettyCashSheetOpen = false, pettyCashStaff = null) }
                         emitMessage("Data master kedaluwarsa (${ageMinutes} menit). Unduh ulang data master sebelum buka shift.", isError = true)
                         return@launch
                     }
                 }
 
-                var shiftId = UUID.randomUUID().toString()
+                var shiftId = pendingShiftId ?: UUID.randomUUID().toString().also { pendingShiftId = it }
                 val masterVersion = syncMeta?.version ?: 1L
                 val deviceId = ctx?.let { withContext(Dispatchers.IO) { TerminalStorage(it).getOrCreateDeviceId() } }.orEmpty()
                 var shouldEnqueueOutbox = ctx != null
@@ -294,6 +298,7 @@ internal class CashierLoginViewModel : ViewModel() {
                     OutboxSyncWorker.enqueueAndSchedule(ctx, OutboxEntityType.SHIFT, shiftId, payload, masterVersion)
                 }
 
+                pendingShiftId = null
                 _uiState.update { it.copy(isPettyCashSheetOpen = false, pettyCashStaff = null, activeShift = shift) }
                 _events.tryEmit(CashierEvent.PersistShift(shift))
                 emitMessage("Shift ${staff.name} dibuka dengan modal awal ${formatRupiah(openingCash)}.")
@@ -305,6 +310,8 @@ internal class CashierLoginViewModel : ViewModel() {
     }
 
     fun onPettyCashSheetDismissed() {
+        if (isOpeningShift) return
+        pendingShiftId = null
         _uiState.update {
             it.copy(
                 isPettyCashSheetOpen = false,
@@ -348,6 +355,7 @@ internal class CashierLoginViewModel : ViewModel() {
     }
 
     private fun rejectShiftOpen(message: String) {
+        pendingShiftId = null
         _uiState.update { it.copy(pin = "", pinError = message, isPettyCashSheetOpen = false, pettyCashStaff = null) }
         emitMessage(message, isError = true)
     }

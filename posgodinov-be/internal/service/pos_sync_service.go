@@ -51,6 +51,9 @@ type posSyncService struct {
 	pkgRepo      domain.PromoPackageRepository
 	promoRevRepo domain.PromoRevisionRepository
 	txPromoRepo  domain.TransactionPromoRepository
+
+	// Payment Gateway Config Resolver (optional, queries Landlord DB)
+	paymentConfigResolver func(ctx context.Context, businessID string) *domain.POSMasterPaymentConfig
 }
 
 func NewPOSSyncService(
@@ -132,6 +135,12 @@ func WithPOSPromoEngine(
 		s.pkgRepo = pkgRepo
 		s.promoRevRepo = revRepo
 		s.txPromoRepo = txPromoRepo
+	}
+}
+
+func WithPOSPaymentConfigResolver(fn func(ctx context.Context, businessID string) *domain.POSMasterPaymentConfig) POSSyncOption {
+	return func(s *posSyncService) {
+		s.paymentConfigResolver = fn
 	}
 }
 
@@ -248,12 +257,24 @@ func (s *posSyncService) GetMasterData(ctx context.Context, businessID, outletID
 
 	posPromos, posPackages := s.loadActiveMasterPromos(ctx, businessID, outletID)
 
+	var paymentConfig *domain.POSMasterPaymentConfig
+	if s.paymentConfigResolver != nil {
+		// context.Background(): payment_gateway_configs & businesses live in landlord DB.
+		paymentConfig = s.paymentConfigResolver(context.Background(), businessID)
+	} else {
+		paymentConfig = &domain.POSMasterPaymentConfig{
+			DynamicQRISEnabled:      false,
+			AllowManualQRISFallback: true,
+		}
+	}
+
 	return &domain.SyncMasterDataResponse{
 		Version:       version,
 		BusinessName:  businessName,
 		OutletName:    outletName,
 		OutletAddress: outletAddress,
 		ReceiptConfig: receiptConfig,
+		PaymentConfig: paymentConfig,
 		Staffs:        posStaffs,
 		Categories:    posCategories,
 		Products:      posProducts,

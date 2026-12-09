@@ -2,6 +2,9 @@ package handler
 
 import (
 	"net/http"
+	"strings"
+
+	"gorm.io/gorm"
 
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/domain"
@@ -36,6 +39,9 @@ func SetupRouter(
 	bookkeepingHandler *BookkeepingHandler,
 	restockRecHandler *RestockRecommendationHandler,
 	posShiftHandler *POSShiftHandler,
+	paymentGatewayHandler *PaymentGatewayHandler,
+	paymentWebhookHandler *PaymentWebhookHandler,
+	posPaymentHandler *PosPaymentHandler,
 	policyEngines ...domain.PolicyEngine,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -46,12 +52,55 @@ func SetupRouter(
 	auditMiddleware := middleware.AuditMiddleware(auditRepo)
 	tenantMiddleware := middleware.BusinessMiddleware(tenantManager, policyEngines...)
 	
+	var landlordDB *gorm.DB
+	if tenantManager != nil {
+		landlordDB = tenantManager.LandlordDB()
+	}
+
+	authScopeFn := func(r *http.Request) string {
+		actor := "anon"
+		if p, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload); ok && p != nil {
+			if p.ID != "" {
+				actor = p.ID
+			}
+		}
+		return "biz:" + actor + ":" + r.Method + ":" + r.URL.Path
+	}
+	landlordScopeFn := func(r *http.Request) string {
+		actor := "admin"
+		if p, ok := r.Context().Value(middleware.LandlordPayloadKey).(*token.Payload); ok && p != nil && p.ID != "" {
+			actor = p.ID
+		}
+		return "ll:" + actor + ":" + r.Method + ":" + r.URL.Path
+	}
+	publicMenuScopeFn := func(r *http.Request) string {
+		tenant := strings.TrimSpace(r.URL.Query().Get("tenant"))
+		if tenant == "" {
+			tenant = strings.TrimSpace(r.Header.Get("X-Tenant"))
+		}
+		if tenant == "" {
+			tenant = strings.TrimSpace(r.Host)
+		}
+		return "menu:" + tenant + ":" + r.Method + ":" + r.URL.Path
+	}
+
+	idemLandlordAuth := middleware.IdempotencyMiddleware(landlordDB, false, authScopeFn)
+	idemLandlordAdmin := middleware.IdempotencyMiddleware(landlordDB, false, landlordScopeFn)
+	idemPublicMenu := middleware.IdempotencyMiddleware(landlordDB, false, publicMenuScopeFn)
+	idemTenant := middleware.IdempotencyMiddleware(landlordDB, true, authScopeFn)
+
 	// Helper to chain middlewares: Auth first, then Tenant, then Audit
 	chain := func(handler http.HandlerFunc) http.HandlerFunc {
 		return authMiddleware(tenantMiddleware(auditMiddleware(handler)))
 	}
+	chainIdem := func(handler http.HandlerFunc) http.HandlerFunc {
+		return chain(idemTenant(handler))
+	}
 	landlordChain := func(handler http.HandlerFunc) http.HandlerFunc {
 		return landlordMiddleware(handler)
+	}
+	landlordIdem := func(handler http.HandlerFunc) http.HandlerFunc {
+		return landlordMiddleware(idemLandlordAdmin(handler))
 	}
 	deviceChain := func(handler http.HandlerFunc) http.HandlerFunc {
 		return deviceMiddleware(tenantMiddleware(handler))
@@ -70,6 +119,9 @@ func SetupRouter(
 	// dengan satu perintah bukan pemisahan tugas.
 	posDevice := func(handler http.HandlerFunc) http.HandlerFunc {
 		return deviceChain(middleware.RequireDeviceScope(token.ScopePOS)(handler))
+	}
+	posDeviceIdem := func(handler http.HandlerFunc) http.HandlerFunc {
+		return posDevice(idemTenant(handler))
 	}
 	opnameDevice := func(handler http.HandlerFunc) http.HandlerFunc {
 		return deviceChain(middleware.RequireDeviceScope(token.ScopeOpname)(handler))
@@ -112,7 +164,7 @@ func SetupRouter(
 	mux.HandleFunc("POST /v1/landlord/landing/revalidate", landlordChain(landlordHandler.RevalidateLandingPage))
 	mux.HandleFunc("GET /v1/landlord/businesses", landlordChain(landlordHandler.ListBusinesses))
 	mux.HandleFunc("GET /v1/landlord/businesses/{id}", landlordChain(landlordHandler.GetBusinessDetail))
-	mux.HandleFunc("PUT /v1/landlord/businesses/{id}/subscription", landlordChain(landlordHandler.UpdateBusinessSubscription))
+	mux.HandleFunc("PUT /v1/landlord/businesses/{id}/subscription", landlordIdem(landlordHandler.UpdateBusinessSubscription))
 	mux.HandleFunc("POST /v1/landlord/businesses/{id}/suspend", landlordChain(landlordHandler.SuspendBusiness))
 	mux.HandleFunc("POST /v1/landlord/businesses/{id}/unsuspend", landlordChain(landlordHandler.UnsuspendBusiness))
 	mux.HandleFunc("GET /v1/landlord/metrics/overview", landlordChain(landlordHandler.GetMetricsOverview))
@@ -135,23 +187,43 @@ func SetupRouter(
 	mux.HandleFunc("GET /v1/landlord/backups/files/{id}/download", landlordChain(landlordHandler.DownloadBackupFile))
 	mux.HandleFunc("DELETE /v1/landlord/backups/files/{id}", landlordChain(landlordHandler.DeleteBackupFile))
 
+	// Landlord Dynamic Payment Gateway Management Routes
+	if paymentGatewayHandler != nil {
+		mux.HandleFunc("GET /v1/landlord/payment-gateways", landlordChain(paymentGatewayHandler.ListPlatformConfigs))
+		mux.HandleFunc("POST /v1/landlord/payment-gateways", landlordIdem(paymentGatewayHandler.CreatePlatformConfig))
+		mux.HandleFunc("PUT /v1/landlord/payment-gateways/{id}", landlordChain(paymentGatewayHandler.UpdatePlatformConfig))
+		mux.HandleFunc("DELETE /v1/landlord/payment-gateways/{id}", landlordChain(paymentGatewayHandler.DeletePlatformConfig))
+		mux.HandleFunc("POST /v1/landlord/payment-gateways/{id}/test", landlordChain(paymentGatewayHandler.TestPlatformConfig))
+		mux.HandleFunc("POST /v1/landlord/payment-gateways/{id}/activate", landlordChain(paymentGatewayHandler.ActivatePlatformConfig))
+		mux.HandleFunc("POST /v1/landlord/payment-gateways/{id}/deactivate", landlordChain(paymentGatewayHandler.DeactivatePlatformConfig))
+		mux.HandleFunc("PUT /v1/landlord/businesses/{id}/payment-config", landlordChain(paymentGatewayHandler.UpdateBusinessPaymentConfig))
+		mux.HandleFunc("POST /v1/landlord/businesses/{id}/payment-config/refresh", landlordChain(paymentGatewayHandler.RefreshBusinessPaymentConfig))
+	}
+
 	// Merchant SaaS & In-App Ads Routes
 	mux.HandleFunc("GET /v1/business/subscription", authMiddleware(landlordHandler.GetTenantSubscription))
-	mux.HandleFunc("POST /v1/business/subscription/checkout", authMiddleware(landlordHandler.CheckoutSubscription))
+	mux.HandleFunc("POST /v1/business/subscription/checkout", authMiddleware(idemLandlordAuth(landlordHandler.CheckoutSubscription)))
+	if paymentGatewayHandler != nil {
+		mux.HandleFunc("GET /v1/business/payment-status", authMiddleware(paymentGatewayHandler.GetBusinessPaymentStatus))
+		mux.HandleFunc("POST /v1/business/payment-account/onboard", authMiddleware(idemLandlordAuth(paymentGatewayHandler.OnboardBusinessXenditManaged)))
+		mux.HandleFunc("POST /v1/business/payment-account/refresh", authMiddleware(paymentGatewayHandler.RefreshBusinessXenditStatus))
+		mux.HandleFunc("GET /v1/business/subscription/invoices", authMiddleware(paymentGatewayHandler.ListBusinessInvoices))
+		mux.HandleFunc("GET /v1/business/subscription/invoices/{invoice_number}", authMiddleware(paymentGatewayHandler.GetBusinessInvoice))
+	}
 	mux.HandleFunc("GET /v1/business/campaigns", authMiddleware(landlordHandler.GetTenantCampaigns))
 	mux.HandleFunc("POST /v1/business/campaigns/{id}/click", authMiddleware(landlordHandler.RecordCampaignClick))
 	if posMobileCredHandler != nil {
 		mux.HandleFunc("GET /v1/business/pos-credentials", authMiddleware(posMobileCredHandler.GetBusinessCredentials))
 	}
 
-	// Webhooks
-	mux.HandleFunc("POST /v1/webhooks/payment-hub", landlordHandler.HandlePaymentWebhook)
+	// Unified Payment Gateway Webhook (Public, verified per gateway config ID)
+	if paymentWebhookHandler != nil {
+		mux.HandleFunc("POST /v1/webhooks/payment/{config_id}", paymentWebhookHandler.HandleWebhook)
+	}
 	if menuOrderHandler != nil {
-		mux.HandleFunc("POST /v1/webhooks/menu-payment", menuOrderHandler.HandleMenuPaymentWebhook)
 		mux.HandleFunc("GET /v1/public/menu/resolve", menuOrderHandler.ResolvePublicMenu)
-		mux.HandleFunc("POST /v1/public/menu/checkout", menuOrderHandler.CheckoutPublicOrder)
+		mux.HandleFunc("POST /v1/public/menu/checkout", idemPublicMenu(menuOrderHandler.CheckoutPublicOrder))
 		mux.HandleFunc("GET /v1/public/menu/orders/{order_id}", menuOrderHandler.GetPublicOrderStatus)
-		mux.HandleFunc("POST /v1/public/menu/orders/{order_id}/simulate-pay", menuOrderHandler.SimulateMockPayment)
 	}
 	
 	// POS Device Routes
@@ -192,8 +264,13 @@ func SetupRouter(
 		mux.HandleFunc("POST /v1/pos/menu-orders/{order_id}/acknowledge", posDevice(menuOrderHandler.AcknowledgePOSOrder))
 	}
 	if posShiftHandler != nil {
-		mux.HandleFunc("POST /v1/pos/shifts/open", posDevice(posShiftHandler.OpenShift))
+		mux.HandleFunc("POST /v1/pos/shifts/open", posDeviceIdem(posShiftHandler.OpenShift))
 		mux.HandleFunc("GET /v1/pos/shifts/{shift_id}/reconcile-summary", posDevice(posShiftHandler.GetReconcileSummary))
+	}
+	if posPaymentHandler != nil {
+		mux.HandleFunc("POST /v1/pos/payments/qris", posDeviceIdem(posPaymentHandler.CreateQRISIntent))
+		mux.HandleFunc("GET /v1/pos/payments/qris/{intent_id}", posDevice(posPaymentHandler.GetQRISIntentStatus))
+		mux.HandleFunc("POST /v1/pos/payments/qris/{intent_id}/cancel", posDevice(posPaymentHandler.CancelQRISIntent))
 	}
 
 	// ── Modul SO — perangkat SO App (device token scope OPNAME) ─────────────
@@ -228,21 +305,21 @@ func SetupRouter(
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/shift-reconciliation", chain(shiftReconcileHandler.List))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/shift-reconciliation/{shift_id}", chain(shiftReconcileHandler.GetDetail))
 	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/reports/shift-reconciliation/{shift_id}/review", chain(shiftReconcileHandler.ReviewEvent))
-	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/shifts/{shift_id}/emergency-close", chain(shiftReconcileHandler.EmergencyClose))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/shifts/{shift_id}/emergency-close", chainIdem(shiftReconcileHandler.EmergencyClose))
 
 	// ── Modul SO — ADMIN (token bisnis) ─────────────────────────────────────
 	//
 	// Admin membuat form SO, pilih material, publish, tutup, approve/reject.
 	// Di sinilah angka selisih dan system_stock boleh terlihat (setelah close).
-	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms", chain(opnameSessionHandler.CreateForm))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms", chainIdem(opnameSessionHandler.CreateForm))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/so/forms", chain(opnameSessionHandler.ListForms))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/so/forms/{form_id}", chain(opnameSessionHandler.GetFormDetail))
 	mux.HandleFunc("PUT /v1/business/outlets/{outlet_id}/so/forms/{form_id}/items", chain(opnameSessionHandler.UpdateFormItems))
 	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms/{form_id}/publish", chain(opnameSessionHandler.PublishForm))
 	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms/{form_id}/close", chain(opnameSessionHandler.CloseForm))
-	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms/{form_id}/approve", chain(opnameSessionHandler.ApproveForm))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms/{form_id}/approve", chainIdem(opnameSessionHandler.ApproveForm))
 	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms/{form_id}/reject", chain(opnameSessionHandler.RejectForm))
-	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms/{form_id}/recount", chain(opnameSessionHandler.RecountForm))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/so/forms/{form_id}/recount", chainIdem(opnameSessionHandler.RecountForm))
 
 	// Protected Routes (Butuh Token)
 	
@@ -288,14 +365,14 @@ func SetupRouter(
 	mux.HandleFunc("DELETE /v1/business/outlets/{outlet_id}/products/{product_id}", chain(productHandler.Delete))
 	
 	// Waste Routes
-	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/raw-materials/{raw_material_id}/waste", chain(wasteLogHandler.Record))
-	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/waste/bulk", chain(wasteLogHandler.RecordBulk))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/raw-materials/{raw_material_id}/waste", chainIdem(wasteLogHandler.Record))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/waste/bulk", chainIdem(wasteLogHandler.RecordBulk))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/waste", chain(wasteLogHandler.GetAll))
 	
 
 	// Restock Routes
-	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/raw-materials/{raw_material_id}/restock", chain(restockLogHandler.Record))
-	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/restock/bulk", chain(restockLogHandler.RecordBulk))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/raw-materials/{raw_material_id}/restock", chainIdem(restockLogHandler.Record))
+	mux.HandleFunc("POST /v1/business/outlets/{outlet_id}/restock/bulk", chainIdem(restockLogHandler.RecordBulk))
 	mux.HandleFunc("GET /v1/business/outlets/{outlet_id}/reports/restock", chain(restockLogHandler.GetAll))
 	
 	// Category Routes

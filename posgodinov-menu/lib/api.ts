@@ -20,12 +20,17 @@ function resolveApiBase(): string {
   return raw.endsWith('/v1') ? raw : `${raw}/v1`
 }
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function apiFetch<T>(
+  path: string,
+  init?: RequestInit & { idempotencyKey?: string },
+): Promise<T> {
+  const { idempotencyKey, headers, ...rest } = init ?? {}
   const res = await fetch(`${resolveApiBase()}${path}`, {
-    ...init,
+    ...rest,
     headers: {
       'Content-Type': 'application/json',
-      ...init?.headers,
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+      ...headers,
     },
     cache: 'no-store',
   })
@@ -51,24 +56,20 @@ export function resolvePublicMenu(params: {
   return apiFetch<PublicMenuResolveResponse>(`/public/menu/resolve?${q.toString()}`)
 }
 
-export function checkoutPublicOrder(body: CreatePublicMenuOrderRequest): Promise<MenuOrder> {
+export function checkoutPublicOrder(
+  payload: CreatePublicMenuOrderRequest,
+  idempotencyKey?: string,
+): Promise<MenuOrder> {
   return apiFetch<MenuOrder>('/public/menu/checkout', {
     method: 'POST',
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
+    idempotencyKey,
   })
 }
 
 export function getPublicOrderStatus(tenant: string, orderId: string): Promise<MenuOrder> {
   const q = new URLSearchParams({ tenant })
   return apiFetch<MenuOrder>(`/public/menu/orders/${encodeURIComponent(orderId)}?${q.toString()}`)
-}
-
-export function simulateMockPayment(tenant: string, orderId: string): Promise<MenuOrder> {
-  const q = new URLSearchParams({ tenant })
-  return apiFetch<MenuOrder>(
-    `/public/menu/orders/${encodeURIComponent(orderId)}/simulate-pay?${q.toString()}`,
-    { method: 'POST' },
-  )
 }
 
 export function formatIDR(amount: number): string {

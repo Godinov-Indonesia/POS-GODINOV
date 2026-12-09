@@ -6,7 +6,7 @@ import * as React from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Banner, Skeleton } from '@/components/ui/feedback'
+import { Skeleton } from '@/components/ui/feedback'
 import { Input, NumericInput, Select } from '@/components/ui/input'
 import { Num, formatQuantity } from '@/components/ui/money'
 import { toast, toastApiError } from '@/components/ui/toaster'
@@ -14,6 +14,7 @@ import { useCreateWasteBulk } from '@/features/admin/inventory/hooks/useInventor
 import { useRawMaterials } from '@/features/admin/inventory/hooks/useRawMaterials'
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
+import { createIdempotencyKey } from '@/lib/api/http'
 
 type Row = {
   key: string
@@ -55,6 +56,12 @@ function WasteInner({ outletId }: { outletId: string }) {
   const createWaste = useCreateWasteBulk(outletId)
   const [rows, setRows] = React.useState<Row[]>([newRow()])
   const [error, setError] = React.useState<string | null>(null)
+  const submittingRef = React.useRef(false)
+  const submitKeyRef = React.useRef<string | null>(null)
+
+  React.useEffect(() => {
+    submitKeyRef.current = null
+  }, [rows])
 
   const byId = React.useMemo(
     () => new Map((materials ?? []).map((m) => [m.id, m])),
@@ -68,6 +75,7 @@ function WasteInner({ outletId }: { outletId: string }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submittingRef.current || createWaste.isPending) return
 
     if (!filled.length) {
       setError('Pilih minimal satu bahan baku.')
@@ -112,10 +120,14 @@ function WasteInner({ outletId }: { outletId: string }) {
       return
     }
     setError(null)
+    submittingRef.current = true
+    if (!submitKeyRef.current) {
+      submitKeyRef.current = createIdempotencyKey('waste')
+    }
 
     try {
-      await createWaste.mutateAsync(
-        filled.map((row) => {
+      await createWaste.mutateAsync({
+        items: filled.map((row) => {
           const material = byId.get(row.raw_material_id)
           const qpp =
             material?.quantity_per_package && material.quantity_per_package > 0
@@ -130,10 +142,13 @@ function WasteInner({ outletId }: { outletId: string }) {
             reason: row.reason.trim(),
           }
         }),
-      )
+        idempotencyKey: submitKeyRef.current,
+      })
+      submitKeyRef.current = null
       toast.success(`${filled.length} waste dicatat`)
       router.replace('/admin/inventory')
     } catch (err) {
+      submittingRef.current = false
       toastApiError(err, 'Gagal mencatat waste')
     }
   }
@@ -336,7 +351,7 @@ function WasteInner({ outletId }: { outletId: string }) {
           variant="danger"
           size="lg"
           data-tour="waste-submit-btn"
-          disabled={createWaste.isPending}
+          disabled={createWaste.isPending || createWaste.isSuccess}
         >
           {createWaste.isPending ? 'Menyimpan…' : 'Catat Waste'}
         </Button>

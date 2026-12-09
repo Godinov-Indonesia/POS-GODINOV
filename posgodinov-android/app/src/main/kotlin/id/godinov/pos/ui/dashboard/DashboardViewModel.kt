@@ -43,6 +43,9 @@ import id.godinov.pos.data.network.MenuOrderAckResult
 import id.godinov.pos.data.network.MenuOrderDto
 import id.godinov.pos.data.network.MenuOrdersFetchResult
 import id.godinov.pos.data.network.PosMenuOrdersApi
+import id.godinov.pos.data.network.PosQrisApiResult
+import id.godinov.pos.data.network.PosQrisIntentDto
+import id.godinov.pos.data.network.PosQrisPaymentApi
 import id.godinov.pos.data.network.PosShiftApi
 import id.godinov.pos.data.network.PosTransactionsApi
 import id.godinov.pos.data.network.ReceiptLogoCache
@@ -55,6 +58,7 @@ import id.godinov.pos.data.network.observeIsOnline
 import id.godinov.pos.data.printer.BluetoothThermalPrinter
 import id.godinov.pos.data.printer.EscPosReceiptBuilder
 import id.godinov.pos.data.printer.PrinterResult
+import id.godinov.pos.data.printer.QrBitmapEncoder
 import id.godinov.pos.data.printer.ReceiptLineData
 import id.godinov.pos.data.printer.ReceiptPrintData
 import id.godinov.pos.data.printer.ThermalPrinterManager
@@ -107,9 +111,15 @@ internal class DashboardViewModel : ViewModel() {
     private var cartStore: ActiveCartStore? = null
 
     private var searchDebounceJob: Job? = null
+    private var dynamicQrisCreateJob: Job? = null
+    private var dynamicQrisPollJob: Job? = null
+    private var dynamicQrisTimerJob: Job? = null
     private var initializedShiftId: String? = null
     private var observersStarted = false
     private var isLockingQrOrder = false
+    private var isSubmittingWaste = false
+    private var isSubmittingReturn = false
+    private val inFlightMenuOrderIds = mutableSetOf<String>()
     private var cachedDeviceId: String = ""
     private var cachedPromos: List<PromoEntity> = emptyList()
     private var cachedPromoProducts: List<PromoProductEntity> = emptyList()
@@ -135,6 +145,9 @@ internal class DashboardViewModel : ViewModel() {
 
         val store = cartStore ?: ActiveCartStore(db.cartDraftDao()).also { cartStore = it }
 
+        dynamicQrisCreateJob?.cancel()
+        dynamicQrisCreateJob = null
+        stopDynamicQrisLoops()
         _uiState.update {
             it.copy(
                 terminal = terminal,
@@ -147,6 +160,7 @@ internal class DashboardViewModel : ViewModel() {
                 closeShiftModel = CloseShiftUiModel(),
                 isPaymentSheetOpen = false,
                 isProcessingPayment = false,
+                dynamicQris = DynamicQrisUiState(),
                 pendingTransactionId = null,
                 pendingShortCode = "",
                 selectedHistoryItems = emptyList(),
@@ -163,6 +177,7 @@ internal class DashboardViewModel : ViewModel() {
             val printerProfiles = withContext(Dispatchers.IO) { storage.getPrinterProfiles() }
             val outletAddress = withContext(Dispatchers.IO) { storage.getOutletAddress() }
             val receiptConfig = withContext(Dispatchers.IO) { storage.getReceiptConfig() }
+            val paymentConfig = withContext(Dispatchers.IO) { storage.getPaymentConfig() }
             val cachedLogoPath = withContext(Dispatchers.IO) { ReceiptLogoCache.getCachedLogoFile(safeCtx)?.absolutePath }
             val meta = withContext(Dispatchers.IO) { db.catalogDao().getSyncMeta() }
             reloadPromoCacheFromRoom(db.catalogDao())
@@ -174,6 +189,7 @@ internal class DashboardViewModel : ViewModel() {
                     outletName = oName,
                     outletAddress = outletAddress,
                     receiptConfig = receiptConfig,
+                    paymentConfig = paymentConfig,
                     receiptLogoPath = cachedLogoPath,
                     receiptLogoVersion = if (cachedLogoPath != null) System.currentTimeMillis() else 0L,
                     deviceId = cachedDeviceId,
@@ -206,12 +222,14 @@ internal class DashboardViewModel : ViewModel() {
                     val resolvedOName = refreshedMeta?.outletName?.ifBlank { null } ?: withContext(Dispatchers.IO) { storage.getOutletName() }
                     val resolvedAddress = withContext(Dispatchers.IO) { storage.getOutletAddress() }
                     val resolvedReceiptConfig = withContext(Dispatchers.IO) { storage.getReceiptConfig() }
+                    val resolvedPaymentConfig = withContext(Dispatchers.IO) { storage.getPaymentConfig() }
                     _uiState.update {
                         it.copy(
                             businessName = resolvedBName.ifBlank { it.businessName },
                             outletName = resolvedOName.ifBlank { it.outletName },
                             outletAddress = resolvedAddress,
                             receiptConfig = resolvedReceiptConfig,
+                            paymentConfig = resolvedPaymentConfig,
                         )
                     }
                     syncReceiptLogo(safeCtx, resolvedReceiptConfig, storage)
@@ -918,6 +936,7 @@ internal class DashboardViewModel : ViewModel() {
     fun onSelectWasteReason(code: String) = _uiState.update { it.copy(wasteReasonCode = code) }
 
     fun onConfirmWasteModeTransaction() {
+        if (isSubmittingWaste) return
         val current = _uiState.value
         val items = current.wasteCartItems
         val context = appContext ?: return
@@ -926,54 +945,61 @@ internal class DashboardViewModel : ViewModel() {
             emitMessage("Pilih minimal 1 produk untuk diselesaikan sebagai Waste.", isError = true)
             return
         }
+        isSubmittingWaste = true
+        val reasonCode = current.wasteReasonCode
+        val reasonText = current.wasteNotes.ifBlank { reasonCode }
         viewModelScope.launch {
-            val deviceId = resolveDeviceId(context)
-            val nowMs = System.currentTimeMillis()
-            val shiftId = shift.shiftId.ifBlank { UUID.randomUUID().toString() }
-            val reasonText = current.wasteNotes.ifBlank { current.wasteReasonCode }
-            for (item in items) {
-                val wasteId = UUID.randomUUID().toString()
-                val payload =
-                    buildWastePayloadV2Json(
-                        wasteId = wasteId,
-                        shiftId = shiftId,
-                        deviceId = deviceId,
-                        staffId = shift.staffId,
-                        productId = item.productId,
-                        quantity = item.quantity,
-                        reasonCode = current.wasteReasonCode,
-                        reason = reasonText,
-                        nowMs = nowMs,
+            try {
+                val deviceId = resolveDeviceId(context)
+                val nowMs = System.currentTimeMillis()
+                val shiftId = shift.shiftId.ifBlank { UUID.randomUUID().toString() }
+                for (item in items) {
+                    val wasteId = UUID.randomUUID().toString()
+                    val payload =
+                        buildWastePayloadV2Json(
+                            wasteId = wasteId,
+                            shiftId = shiftId,
+                            deviceId = deviceId,
+                            staffId = shift.staffId,
+                            productId = item.productId,
+                            quantity = item.quantity,
+                            reasonCode = reasonCode,
+                            reason = reasonText,
+                            nowMs = nowMs,
+                        )
+                    OutboxSyncWorker.enqueueAndSchedule(
+                        context,
+                        OutboxEntityType.WASTE,
+                        wasteId,
+                        payload,
+                        current.masterDataVersion,
                     )
-                OutboxSyncWorker.enqueueAndSchedule(
-                    context,
-                    OutboxEntityType.WASTE,
-                    wasteId,
-                    payload,
-                    current.masterDataVersion,
-                )
-            }
+                }
 
-            val wasteTargets =
-                current.printerProfiles.filter { it.role != PrinterRole.KITCHEN }.ifEmpty { current.printerProfiles }
-            ThermalPrinterManager.printToAllEnabled(context, wasteTargets) { profile ->
-                EscPosReceiptBuilder.buildWasteSlipBytes(
-                    outletName = current.outletName,
-                    cashierName = shift.staffName,
-                    reasonCode = current.wasteReasonCode,
-                    items = items.map { it.productName to it.quantity },
-                    paperWidthMm = profile.paperWidthMm,
-                )
-            }
+                _uiState.update {
+                    it.copy(
+                        registerMode = RegisterMode.NORMAL,
+                        wasteCartItems = emptyList(),
+                        wasteNotes = "",
+                    )
+                }
 
-            _uiState.update {
-                it.copy(
-                    registerMode = RegisterMode.NORMAL,
-                    wasteCartItems = emptyList(),
-                    wasteNotes = "",
-                )
+                val wasteTargets =
+                    current.printerProfiles.filter { it.role != PrinterRole.KITCHEN }.ifEmpty { current.printerProfiles }
+                ThermalPrinterManager.printToAllEnabled(context, wasteTargets) { profile ->
+                    EscPosReceiptBuilder.buildWasteSlipBytes(
+                        outletName = current.outletName,
+                        cashierName = shift.staffName,
+                        reasonCode = reasonCode,
+                        items = items.map { it.productName to it.quantity },
+                        paperWidthMm = profile.paperWidthMm,
+                    )
+                }
+
+                emitMessage("Transaksi Waste (Total Rp 0, ${items.sumOf { it.quantity }} item) selesai dicatat.")
+            } finally {
+                isSubmittingWaste = false
             }
-            emitMessage("Transaksi Waste (Total Rp 0, ${items.sumOf { it.quantity }} item) selesai dicatat.")
         }
     }
 
@@ -986,33 +1012,39 @@ internal class DashboardViewModel : ViewModel() {
         reasonCode: String,
         notes: String,
     ) {
+        if (isSubmittingWaste) return
         val current = _uiState.value
         val context = appContext ?: return
         val shift = current.activeShift ?: return
+        isSubmittingWaste = true
+        _uiState.update { it.copy(isWasteSheetOpen = false) }
         viewModelScope.launch {
-            val deviceId = resolveDeviceId(context)
-            val wasteId = UUID.randomUUID().toString()
-            val payload =
-                buildWastePayloadV2Json(
-                    wasteId = wasteId,
-                    shiftId = shift.shiftId.ifBlank { UUID.randomUUID().toString() },
-                    deviceId = deviceId,
-                    staffId = shift.staffId,
-                    productId = productId,
-                    quantity = quantity,
-                    reasonCode = reasonCode,
-                    reason = notes,
-                    nowMs = System.currentTimeMillis(),
+            try {
+                val deviceId = resolveDeviceId(context)
+                val wasteId = UUID.randomUUID().toString()
+                val payload =
+                    buildWastePayloadV2Json(
+                        wasteId = wasteId,
+                        shiftId = shift.shiftId.ifBlank { UUID.randomUUID().toString() },
+                        deviceId = deviceId,
+                        staffId = shift.staffId,
+                        productId = productId,
+                        quantity = quantity,
+                        reasonCode = reasonCode,
+                        reason = notes,
+                        nowMs = System.currentTimeMillis(),
+                    )
+                OutboxSyncWorker.enqueueAndSchedule(
+                    context,
+                    OutboxEntityType.WASTE,
+                    wasteId,
+                    payload,
+                    current.masterDataVersion,
                 )
-            OutboxSyncWorker.enqueueAndSchedule(
-                context,
-                OutboxEntityType.WASTE,
-                wasteId,
-                payload,
-                current.masterDataVersion,
-            )
-            _uiState.update { it.copy(isWasteSheetOpen = false) }
-            emitMessage("Waste $quantity x $productName dicatat ke antrean sinkronisasi.")
+                emitMessage("Waste $quantity x $productName dicatat ke antrean sinkronisasi.")
+            } finally {
+                isSubmittingWaste = false
+            }
         }
     }
 
@@ -1360,6 +1392,7 @@ internal class DashboardViewModel : ViewModel() {
     fun onSelectReturnRefundMethod(method: String) = _uiState.update { it.copy(returnRefundMethod = method) }
 
     fun onConfirmReturnModeTransaction() {
+        if (isSubmittingReturn) return
         val current = _uiState.value
         if (current.registerMode != RegisterMode.RETURN) return
         val selected = current.returnItems.filter { it.quantity > 0 }
@@ -1449,92 +1482,97 @@ internal class DashboardViewModel : ViewModel() {
         reviewStatus: String = if (authorizedBy != null) "APPROVED_LOCAL" else "NONE",
         receiptLineNames: Map<String, String> = emptyMap(),
     ) {
+        if (isSubmittingReturn) return
         val current = _uiState.value
         val context = appContext ?: return
         val shift = current.activeShift ?: return
+        isSubmittingReturn = true
         viewModelScope.launch {
-            val deviceId = resolveDeviceId(context)
-            val nowMs = System.currentTimeMillis()
-            val returnId = UUID.randomUUID().toString()
-            val refundAmount = items.sumOf { it.quantity * it.unitPriceRupiah }
-            val returnShortCode = "RTN-${target.shortCode.takeLast(8)}"
+            try {
+                val deviceId = resolveDeviceId(context)
+                val nowMs = System.currentTimeMillis()
+                val returnId = UUID.randomUUID().toString()
+                val refundAmount = items.sumOf { it.quantity * it.unitPriceRupiah }
+                val returnShortCode = "RTN-${target.shortCode.takeLast(8)}"
 
-            var didPrintReceipt = false
-            val returnTargets =
-                current.printerProfiles.filter { it.role != PrinterRole.KITCHEN }.ifEmpty { current.printerProfiles }
-            val returnReport =
-                ThermalPrinterManager.printToAllEnabled(context, returnTargets) { profile ->
-                    EscPosReceiptBuilder.buildReturnReceiptBytes(
+                val payload =
+                    buildReturnPayloadJson(
                         returnId = returnId,
-                        shortCode = returnShortCode,
-                        originalShortCode = target.shortCode,
-                        outletName = current.outletName,
-                        cashierName = shift.staffName,
+                        originalTransactionId = target.transactionId,
+                        shiftId = shift.shiftId.ifBlank { UUID.randomUUID().toString() },
+                        deviceId = deviceId,
+                        staffId = shift.staffId,
+                        authorizedBy = authorizedBy,
+                        returnType = returnType,
                         refundMethod = refundMethod,
+                        refundAmountRupiah = refundAmount,
                         reasonCode = reasonCode,
-                        lines =
+                        reasonNotes = notes,
+                        shortCode = returnShortCode,
+                        receiptPrinted = false,
+                        reviewStatus = reviewStatus,
+                        items =
                             items.map {
-                                ReceiptLineData(
-                                    productName = receiptLineNames[it.transactionItemId] ?: "Produk",
+                                ReturnItemInput(
+                                    id = UUID.randomUUID().toString(),
+                                    transactionItemId = it.transactionItemId,
+                                    productId = it.productId,
                                     quantity = it.quantity,
                                     unitPriceRupiah = it.unitPriceRupiah,
+                                    restock = it.restock,
+                                    wasteReasonCode = it.wasteReasonCode,
                                 )
                             },
-                        totalRefundRupiah = refundAmount,
-                        paperWidthMm = profile.paperWidthMm,
+                        nowMs = nowMs,
+                    )
+                OutboxSyncWorker.enqueueAndSchedule(
+                    context,
+                    OutboxEntityType.RETURN,
+                    returnId,
+                    payload,
+                    current.masterDataVersion,
+                )
+                withContext(Dispatchers.IO) {
+                    items.forEach { localTransactionDao?.addReturnedQuantity(it.transactionItemId, it.quantity) }
+                    localTransactionDao?.updateReturnState(
+                        target.transactionId,
+                        if (returnType == "FULL") "FULL" else "PARTIAL",
                     )
                 }
-            didPrintReceipt = returnReport.anySuccess
-            if (returnReport.failures.isNotEmpty()) {
-                emitMessage("Retur tersimpan, sebagian printer gagal: ${returnReport.summaryErrorMessage}", isError = true)
-            }
+                refreshLocalHistoryIfAllScope()
 
-            val payload =
-                buildReturnPayloadJson(
-                    returnId = returnId,
-                    originalTransactionId = target.transactionId,
-                    shiftId = shift.shiftId.ifBlank { UUID.randomUUID().toString() },
-                    deviceId = deviceId,
-                    staffId = shift.staffId,
-                    authorizedBy = authorizedBy,
-                    returnType = returnType,
-                    refundMethod = refundMethod,
-                    refundAmountRupiah = refundAmount,
-                    reasonCode = reasonCode,
-                    reasonNotes = notes,
-                    shortCode = returnShortCode,
-                    receiptPrinted = didPrintReceipt,
-                    reviewStatus = reviewStatus,
-                    items =
-                        items.map {
-                            ReturnItemInput(
-                                id = UUID.randomUUID().toString(),
-                                transactionItemId = it.transactionItemId,
-                                productId = it.productId,
-                                quantity = it.quantity,
-                                unitPriceRupiah = it.unitPriceRupiah,
-                                restock = it.restock,
-                                wasteReasonCode = it.wasteReasonCode,
-                            )
-                        },
-                    nowMs = nowMs,
-                )
-            OutboxSyncWorker.enqueueAndSchedule(
-                context,
-                OutboxEntityType.RETURN,
-                returnId,
-                payload,
-                current.masterDataVersion,
-            )
-            withContext(Dispatchers.IO) {
-                items.forEach { localTransactionDao?.addReturnedQuantity(it.transactionItemId, it.quantity) }
-                localTransactionDao?.updateReturnState(
-                    target.transactionId,
-                    if (returnType == "FULL") "FULL" else "PARTIAL",
-                )
+                val returnTargets =
+                    current.printerProfiles.filter { it.role != PrinterRole.KITCHEN }.ifEmpty { current.printerProfiles }
+                val returnReport =
+                    ThermalPrinterManager.printToAllEnabled(context, returnTargets) { profile ->
+                        EscPosReceiptBuilder.buildReturnReceiptBytes(
+                            returnId = returnId,
+                            shortCode = returnShortCode,
+                            originalShortCode = target.shortCode,
+                            outletName = current.outletName,
+                            cashierName = shift.staffName,
+                            refundMethod = refundMethod,
+                            reasonCode = reasonCode,
+                            lines =
+                                items.map {
+                                    ReceiptLineData(
+                                        productName = receiptLineNames[it.transactionItemId] ?: "Produk",
+                                        quantity = it.quantity,
+                                        unitPriceRupiah = it.unitPriceRupiah,
+                                    )
+                                },
+                            totalRefundRupiah = refundAmount,
+                            paperWidthMm = profile.paperWidthMm,
+                        )
+                    }
+                if (returnReport.failures.isNotEmpty()) {
+                    emitMessage("Retur tersimpan, sebagian printer gagal: ${returnReport.summaryErrorMessage}", isError = true)
+                }
+
+                emitMessage("Retur $returnShortCode (-Rp ${formatRupiahNumber(refundAmount)}) selesai diproses.")
+            } finally {
+                isSubmittingReturn = false
             }
-            refreshLocalHistoryIfAllScope()
-            emitMessage("Retur $returnShortCode (-Rp ${formatRupiahNumber(refundAmount)}) selesai diproses.")
         }
     }
 
@@ -1677,14 +1715,354 @@ internal class DashboardViewModel : ViewModel() {
         }
     }
 
-    fun onDismissPaymentSheet() =
+    fun onDismissPaymentSheet() {
+        val current = _uiState.value
+        val activeIntent = current.dynamicQris.intent
+        val term = current.terminal
+        dynamicQrisCreateJob?.cancel()
+        dynamicQrisCreateJob = null
+        stopDynamicQrisLoops()
+        if (activeIntent != null && activeIntent.status.equals("PENDING", ignoreCase = true) && term != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                PosQrisPaymentApi.cancelQrisIntent(
+                    baseUrl = BuildConfig.API_BASE_URL,
+                    deviceToken = term.deviceToken,
+                    intentId = activeIntent.id,
+                )
+            }
+        }
         _uiState.update {
             it.copy(
                 isPaymentSheetOpen = false,
+                dynamicQris = DynamicQrisUiState(),
                 pendingTransactionId = null,
                 pendingShortCode = "",
             )
         }
+    }
+
+    fun onStartDynamicQris() {
+        val current = _uiState.value
+        if (current.dynamicQris.isCreating || current.isProcessingPayment) return
+        val term = current.terminal ?: return
+        val shift = current.activeShift ?: return
+        val grandTotal = current.grandTotalRupiah
+        if (current.cart.items.isEmpty() || grandTotal <= 0L) {
+            emitMessage("Nominal pembayaran harus lebih dari Rp 0.", isError = true)
+            return
+        }
+        if (!current.isOnline) {
+            emitMessage("Perangkat sedang offline. Gunakan pencatatan QRIS manual.", isError = true)
+            return
+        }
+
+        dynamicQrisCreateJob?.cancel()
+        dynamicQrisCreateJob = null
+        stopDynamicQrisLoops()
+        val txId = current.pendingTransactionId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val shortCode =
+            current.pendingShortCode.ifBlank {
+                generateReceiptShortCode(txId, System.currentTimeMillis(), current.receiptConfig.prefix)
+            }
+        _uiState.update {
+            it.copy(
+                pendingTransactionId = txId,
+                pendingShortCode = shortCode,
+                dynamicQris = DynamicQrisUiState(isOpen = true, isCreating = true),
+            )
+        }
+
+        dynamicQrisCreateJob =
+            viewModelScope.launch {
+                try {
+                    when (
+                        val res =
+                            PosQrisPaymentApi.createQrisIntent(
+                                baseUrl = BuildConfig.API_BASE_URL,
+                                deviceToken = term.deviceToken,
+                                amountRupiah = grandTotal,
+                                shiftId = shift.shiftId,
+                                transactionId = txId,
+                                expiryMinutes = 15,
+                            )
+                    ) {
+                        is PosQrisApiResult.Success -> applyDynamicQrisIntent(res.intent, startLoops = true)
+                        is PosQrisApiResult.Failure -> {
+                            _uiState.update {
+                                it.copy(dynamicQris = it.dynamicQris.copy(isCreating = false, errorMessage = res.message))
+                            }
+                        }
+                        PosQrisApiResult.Unreachable -> {
+                            _uiState.update {
+                                it.copy(
+                                    dynamicQris =
+                                        it.dynamicQris.copy(
+                                            isCreating = false,
+                                            errorMessage = "Server pembayaran tidak terjangkau. Coba lagi atau gunakan QRIS manual.",
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                } finally {
+                    if (dynamicQrisCreateJob === coroutineContext[Job]) {
+                        dynamicQrisCreateJob = null
+                    }
+                }
+            }
+    }
+
+    fun onCheckDynamicQrisStatus() {
+        viewModelScope.launch { checkDynamicQrisStatus(silent = false) }
+    }
+
+    fun onPrintDynamicQrisSlip() {
+        val context = appContext ?: return
+        val current = _uiState.value
+        val intent = current.dynamicQris.intent ?: return
+        if (current.dynamicQris.isPrintingQr) return
+        val targets =
+            current.printerProfiles
+                .filter { it.isEnabled && it.address.isNotBlank() && it.role != PrinterRole.KITCHEN }
+                .ifEmpty { current.printerProfiles.filter { it.isEnabled && it.address.isNotBlank() } }
+        if (targets.isEmpty()) {
+            emitMessage("Atur minimal satu printer di menu Pengaturan terlebih dahulu.", isError = true)
+            return
+        }
+        _uiState.update { it.copy(dynamicQris = it.dynamicQris.copy(isPrintingQr = true)) }
+        viewModelScope.launch {
+            var qrBitmap: Bitmap? = null
+            try {
+                qrBitmap = withContext(Dispatchers.IO) { QrBitmapEncoder.encode(intent.qrPayload, 384) }
+                val amountRupiah = intent.amountRupiah.takeIf { it > 0L } ?: current.grandTotalRupiah
+                val report =
+                    ThermalPrinterManager.printToAllEnabled(context, targets) { profile ->
+                        EscPosReceiptBuilder.buildQrisPaymentSlipBytes(
+                            outletName = current.outletName.ifBlank { current.businessName },
+                            amountRupiah = amountRupiah,
+                            provider = intent.provider,
+                            qrPayload = intent.qrPayload,
+                            qrBitmap = qrBitmap,
+                            paperWidthChars = if (profile.paperWidthMm >= 80) 48 else 32,
+                        )
+                    }
+                if (report.anySuccess) {
+                    emitMessage("Slip QRIS berhasil dicetak.")
+                } else {
+                    emitMessage(report.summaryErrorMessage.ifBlank { "Gagal mencetak slip QRIS." }, isError = true)
+                }
+            } finally {
+                qrBitmap?.recycle()
+                _uiState.update { it.copy(dynamicQris = it.dynamicQris.copy(isPrintingQr = false)) }
+            }
+        }
+    }
+
+    fun onCancelDynamicQris() {
+        val current = _uiState.value
+        val intent = current.dynamicQris.intent
+        val term = current.terminal
+        dynamicQrisCreateJob?.cancel()
+        dynamicQrisCreateJob = null
+        stopDynamicQrisLoops()
+        _uiState.update { it.copy(dynamicQris = DynamicQrisUiState()) }
+        if (intent != null && intent.status.equals("PENDING", ignoreCase = true) && term != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                PosQrisPaymentApi.cancelQrisIntent(
+                    baseUrl = BuildConfig.API_BASE_URL,
+                    deviceToken = term.deviceToken,
+                    intentId = intent.id,
+                )
+            }
+            emitMessage("Pembayaran QRIS dibatalkan.")
+        }
+    }
+
+    fun onDismissDynamicQris() {
+        dynamicQrisCreateJob?.cancel()
+        dynamicQrisCreateJob = null
+        stopDynamicQrisLoops()
+        _uiState.update { it.copy(dynamicQris = DynamicQrisUiState()) }
+    }
+
+    private suspend fun checkDynamicQrisStatus(silent: Boolean) {
+        val current = _uiState.value
+        val intent = current.dynamicQris.intent ?: return
+        val term = current.terminal ?: return
+        if (!current.dynamicQris.isOpen) return
+
+        when (val res = PosQrisPaymentApi.pollQrisIntent(BuildConfig.API_BASE_URL, term.deviceToken, intent.id)) {
+            is PosQrisApiResult.Success -> {
+                applyDynamicQrisIntent(res.intent, startLoops = false)
+                if (!silent && res.intent.status.equals("PENDING", ignoreCase = true)) {
+                    emitMessage("Pembayaran QRIS masih menunggu konfirmasi pelanggan.")
+                }
+            }
+            is PosQrisApiResult.Failure -> {
+                if (!silent) {
+                    _uiState.update { it.copy(dynamicQris = it.dynamicQris.copy(errorMessage = res.message)) }
+                }
+            }
+            PosQrisApiResult.Unreachable -> {
+                if (!silent) {
+                    _uiState.update {
+                        it.copy(
+                            dynamicQris =
+                                it.dynamicQris.copy(
+                                    errorMessage = "Tidak dapat terhubung ke server untuk memeriksa status QRIS.",
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyDynamicQrisIntent(
+        intent: PosQrisIntentDto,
+        startLoops: Boolean,
+    ) {
+        val status = intent.status.uppercase(Locale.US)
+        if (status == "PAID") {
+            stopDynamicQrisLoops()
+            val grandTotal = _uiState.value.grandTotalRupiah
+            _uiState.update { it.copy(dynamicQris = DynamicQrisUiState()) }
+            emitMessage("Pembayaran QRIS berhasil diterima!")
+            onConfirmCheckout(
+                tenders =
+                    listOf(
+                        CheckoutTenderLine(
+                            method = "QRIS",
+                            amountRupiah = grandTotal,
+                            traceNumber = intent.gatewayReference,
+                        ),
+                    ),
+            )
+            return
+        }
+
+        if (status == "EXPIRED" || status == "CANCELLED") {
+            stopDynamicQrisLoops()
+            _uiState.update {
+                it.copy(
+                    dynamicQris =
+                        it.dynamicQris.copy(
+                            isCreating = false,
+                            intent = intent,
+                            remainingSeconds = 0L,
+                            errorMessage = null,
+                        ),
+                )
+            }
+            return
+        }
+
+        val expiresAtMs = parseIso8601EpochMs(intent.expiresAtIso) ?: (System.currentTimeMillis() + 15L * 60_000L)
+        val remaining = ((expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+        _uiState.update {
+            it.copy(
+                dynamicQris =
+                    it.dynamicQris.copy(
+                        isOpen = true,
+                        isCreating = false,
+                        intent = intent,
+                        errorMessage = null,
+                        remainingSeconds = remaining,
+                    ),
+            )
+        }
+        if (startLoops) {
+            startDynamicQrisLoops(intent.id, expiresAtMs)
+        }
+    }
+
+    private fun startDynamicQrisLoops(
+        intentId: String,
+        expiresAtEpochMs: Long,
+    ) {
+        stopDynamicQrisLoops()
+        dynamicQrisTimerJob =
+            viewModelScope.launch {
+                while (true) {
+                    val state = _uiState.value.dynamicQris
+                    val active = state.intent
+                    if (!state.isOpen || active?.id != intentId || !active.status.equals("PENDING", ignoreCase = true)) {
+                        break
+                    }
+                    val remaining = ((expiresAtEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                    if (remaining != state.remainingSeconds) {
+                        _uiState.update { it.copy(dynamicQris = it.dynamicQris.copy(remainingSeconds = remaining)) }
+                    }
+                    if (remaining <= 0L) {
+                        checkDynamicQrisStatus(silent = true)
+                        val afterPoll = _uiState.value.dynamicQris.intent
+                        if (afterPoll?.id == intentId && afterPoll.status.equals("PENDING", ignoreCase = true)) {
+                            _uiState.update {
+                                it.copy(
+                                    dynamicQris =
+                                        it.dynamicQris.copy(
+                                            intent = afterPoll.copy(status = "EXPIRED"),
+                                            remainingSeconds = 0L,
+                                        ),
+                                )
+                            }
+                            stopDynamicQrisLoops()
+                        }
+                        break
+                    }
+                    delay(1_000L)
+                }
+            }
+        dynamicQrisPollJob =
+            viewModelScope.launch {
+                while (true) {
+                    delay(3_000L)
+                    val state = _uiState.value.dynamicQris
+                    val active = state.intent
+                    if (!state.isOpen || active?.id != intentId || !active.status.equals("PENDING", ignoreCase = true)) {
+                        break
+                    }
+                    checkDynamicQrisStatus(silent = true)
+                }
+            }
+    }
+
+    private fun stopDynamicQrisLoops() {
+        dynamicQrisPollJob?.cancel()
+        dynamicQrisPollJob = null
+        dynamicQrisTimerJob?.cancel()
+        dynamicQrisTimerJob = null
+    }
+
+    private fun parseIso8601EpochMs(iso: String): Long? {
+        val raw = iso.trim()
+        if (raw.length < 19) return null
+        val base = raw.substring(0, 19)
+        val suffix = raw.substring(19)
+        val parser =
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+        val utcMs =
+            try {
+                parser.parse(base)?.time
+            } catch (_: ParseException) {
+                null
+            } ?: return null
+        val tzPart = suffix.dropWhile { it == '.' || it.isDigit() }
+        if (tzPart.isEmpty() || tzPart.equals("Z", ignoreCase = true)) return utcMs
+        val sign =
+            when (tzPart.firstOrNull()) {
+                '+' -> 1
+                '-' -> -1
+                else -> return utcMs
+            }
+        val digits = tzPart.drop(1).filter(Char::isDigit)
+        if (digits.length < 4) return utcMs
+        val offsetHours = digits.substring(0, 2).toLongOrNull() ?: return utcMs
+        val offsetMinutes = digits.substring(2, 4).toLongOrNull() ?: return utcMs
+        return utcMs - sign * ((offsetHours * 60L + offsetMinutes) * 60_000L)
+    }
 
     fun onConfirmCheckout(tenders: List<CheckoutTenderLine>) {
         val current = _uiState.value
@@ -1693,8 +2071,10 @@ internal class DashboardViewModel : ViewModel() {
         val context = appContext ?: return
         val shift = current.activeShift ?: return
 
-        _uiState.update { it.copy(isProcessingPayment = true) }
+        stopDynamicQrisLoops()
+        _uiState.update { it.copy(isProcessingPayment = true, dynamicQris = DynamicQrisUiState()) }
         viewModelScope.launch {
+            try {
             val transactionId = current.pendingTransactionId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
             val nowMs = System.currentTimeMillis()
             val shortCode =
@@ -2063,6 +2443,9 @@ internal class DashboardViewModel : ViewModel() {
                     )
                 }
             }
+            } finally {
+                _uiState.update { it.copy(isProcessingPayment = false) }
+            }
         }
     }
 
@@ -2231,6 +2614,7 @@ internal class DashboardViewModel : ViewModel() {
                     val meta = withContext(Dispatchers.IO) { dao?.getSyncMeta() }
                     val refreshedAddress = withContext(Dispatchers.IO) { storage.getOutletAddress() }
                     val refreshedReceiptConfig = withContext(Dispatchers.IO) { storage.getReceiptConfig() }
+                    val refreshedPaymentConfig = withContext(Dispatchers.IO) { storage.getPaymentConfig() }
                     _uiState.update {
                         val eval = evaluatePromosFor(it.cart, it.appliedPromoCode)
                         it.copy(
@@ -2239,6 +2623,7 @@ internal class DashboardViewModel : ViewModel() {
                             outletName = meta?.outletName?.ifBlank { it.outletName } ?: it.outletName,
                             outletAddress = refreshedAddress,
                             receiptConfig = refreshedReceiptConfig,
+                            paymentConfig = refreshedPaymentConfig,
                             catalogProducts = catList,
                             promoPackages = cachedPackages,
                             promoEvaluation = eval,
@@ -2469,13 +2854,19 @@ internal class DashboardViewModel : ViewModel() {
 
         viewModelScope.launch {
             val localExpected = computeLocalExpectedShiftBreakdown(shift)
+            val transferNoteSuffix =
+                if (localExpected.transferRupiah > 0L) {
+                    " Transfer Bank tercatat terpisah: Rp ${formatRupiahNumber(localExpected.transferRupiah)}."
+                } else {
+                    ""
+                }
             _uiState.update {
                 it.copy(
                     closeShiftModel = it.closeShiftModel.copy(
                         expectedCashRupiah = localExpected.cashRupiah,
                         expectedEdcRupiah = localExpected.edcRupiah,
                         expectedQrisRupiah = localExpected.qrisRupiah,
-                        expectedCashNote = "Estimasi lokal perangkat (termasuk modal awal).",
+                        expectedCashNote = "Estimasi lokal perangkat (termasuk modal awal).$transferNoteSuffix",
                     ),
                 )
             }
@@ -2522,7 +2913,12 @@ internal class DashboardViewModel : ViewModel() {
                         _uiState.update {
                             val resolvedCashNote =
                                 if (isClosedOnServer && hasServerExpected) {
-                                    s.expectedCashNote ?: "Rekonsiliasi resmi server (termasuk modal awal & retur)."
+                                    val base = s.expectedCashNote ?: "Rekonsiliasi resmi server (termasuk modal awal & retur)."
+                                    if (transferNoteSuffix.isNotEmpty() && !base.contains("Transfer", ignoreCase = true)) {
+                                        "$base$transferNoteSuffix"
+                                    } else {
+                                        base
+                                    }
                                 } else {
                                     s.expectedCashNote ?: it.closeShiftModel.expectedCashNote
                                 }
@@ -2662,99 +3058,114 @@ internal class DashboardViewModel : ViewModel() {
         }
     }
 
-    fun onAcceptQrisMenuOrder(order: MenuOrderDto) = acknowledgeMenuQrOrder(order, "ACCEPT")
+    fun onAcceptQrisMenuOrder(order: MenuOrderDto) {
+        if (order.paymentMethod == "QRIS" && !order.paymentStatus.equals("PAID", ignoreCase = true)) {
+            emitMessage("Pembayaran QRIS pesanan ${order.orderCode} belum lunas.", isError = true)
+            return
+        }
+        acknowledgeMenuQrOrder(order, "ACCEPT")
+    }
 
     fun onCancelMenuQrOrder(order: MenuOrderDto) = acknowledgeMenuQrOrder(order, "CANCEL")
 
     fun onCompleteQrisMenuOrder(order: MenuOrderDto) {
+        if (order.paymentMethod == "QRIS" && !order.paymentStatus.equals("PAID", ignoreCase = true)) {
+            emitMessage("Pembayaran QRIS pesanan ${order.orderCode} belum lunas.", isError = true)
+            return
+        }
         val current = _uiState.value
         val term = current.terminal ?: return
+        if (!inFlightMenuOrderIds.add(order.id)) return
         val shift = current.activeShift
         val context = appContext
         val shiftId = shift?.shiftId?.takeIf { it.isNotBlank() }
         val devId = current.deviceId.ifBlank { cachedDeviceId }.takeIf { it.isNotBlank() }
 
         viewModelScope.launch {
-            when (
-                val res =
-                    PosMenuOrdersApi.acknowledge(
-                        baseUrl = BuildConfig.API_BASE_URL,
-                        deviceToken = term.deviceToken,
-                        orderId = order.id,
-                        action = "COMPLETE",
-                        staffId = shift?.staffId.orEmpty(),
-                        shiftId = shiftId,
-                        deviceId = devId,
-                    )
-            ) {
-                is MenuOrderAckResult.Success -> {
-                    emitMessage("Order ${order.orderCode} (${order.tableLabel}) selesai diproses")
-                    fetchMenuQrOrdersQuietly()
-                    if (context != null && current.printerProfiles.any { it.isEnabled && it.address.isNotBlank() }) {
-                        val qrLines =
-                            order.items.map { item ->
-                                ReceiptLineData(
-                                    productName = item.itemName,
-                                    quantity = item.quantity,
-                                    unitPriceRupiah = item.unitPriceRupiah,
-                                    discountRupiah = 0L,
-                                )
-                            }
-                        var proLogoBitmap: Bitmap? = null
-                        var watermarkBitmap: Bitmap? = null
-                        try {
-                            proLogoBitmap = withContext(Dispatchers.IO) { ReceiptLogoCache.decodeCachedLogoBitmap(context) }
-                            watermarkBitmap = withContext(Dispatchers.IO) { decodeWatermarkBitmap(context) }
-                            ThermalPrinterManager.printToAllEnabled(context, current.printerProfiles) { profile ->
-                                if (profile.role == PrinterRole.KITCHEN) {
-                                    EscPosReceiptBuilder.buildKitchenTicketBytes(
-                                        shortCode = order.orderCode,
-                                        outletName = current.outletName,
-                                        cashierName = shift?.staffName ?: "Self-Order",
-                                        customerName = "${order.customerName} (${order.tableLabel})",
-                                        issuedAtMs = System.currentTimeMillis(),
-                                        lines = qrLines,
-                                        paperWidthMm = profile.paperWidthMm,
-                                        fontDensity = profile.fontDensity,
-                                        copies = profile.copies,
-                                    )
-                                } else {
-                                    EscPosReceiptBuilder.buildTransactionReceiptBytes(
-                                        data =
-                                            ReceiptPrintData(
-                                                transactionId = order.id,
-                                                shortCode = order.orderCode,
-                                                businessName = current.businessName,
-                                                outletName = current.outletName,
-                                                cashierName = shift?.staffName ?: "Self-Order",
-                                                customerName = "${order.customerName} (${order.tableLabel})",
-                                                issuedAtMs = System.currentTimeMillis(),
-                                                lines = qrLines,
-                                                subtotalRupiah = order.subtotalRupiah,
-                                                discountRupiah = order.discountRupiah,
-                                                totalRupiah = order.totalRupiah,
-                                                paymentSummary = "QRIS Self-Order",
-                                                cashReceivedRupiah = order.totalRupiah,
-                                                changeRupiah = 0L,
-                                                openCashDrawer = false,
-                                            ),
-                                        paperWidthMm = profile.paperWidthMm,
-                                        fontDensity = profile.fontDensity,
-                                        copies = profile.copies,
-                                        receiptConfig = current.receiptConfig,
-                                        outletAddress = current.outletAddress,
-                                        proLogoBitmap = proLogoBitmap,
-                                        watermarkBitmap = watermarkBitmap,
+            try {
+                when (
+                    val res =
+                        PosMenuOrdersApi.acknowledge(
+                            baseUrl = BuildConfig.API_BASE_URL,
+                            deviceToken = term.deviceToken,
+                            orderId = order.id,
+                            action = "COMPLETE",
+                            staffId = shift?.staffId.orEmpty(),
+                            shiftId = shiftId,
+                            deviceId = devId,
+                        )
+                ) {
+                    is MenuOrderAckResult.Success -> {
+                        emitMessage("Order ${order.orderCode} (${order.tableLabel}) selesai diproses")
+                        fetchMenuQrOrdersQuietly()
+                        if (context != null && current.printerProfiles.any { it.isEnabled && it.address.isNotBlank() }) {
+                            val qrLines =
+                                order.items.map { item ->
+                                    ReceiptLineData(
+                                        productName = item.itemName,
+                                        quantity = item.quantity,
+                                        unitPriceRupiah = item.unitPriceRupiah,
+                                        discountRupiah = 0L,
                                     )
                                 }
+                            var proLogoBitmap: Bitmap? = null
+                            var watermarkBitmap: Bitmap? = null
+                            try {
+                                proLogoBitmap = withContext(Dispatchers.IO) { ReceiptLogoCache.decodeCachedLogoBitmap(context) }
+                                watermarkBitmap = withContext(Dispatchers.IO) { decodeWatermarkBitmap(context) }
+                                ThermalPrinterManager.printToAllEnabled(context, current.printerProfiles) { profile ->
+                                    if (profile.role == PrinterRole.KITCHEN) {
+                                        EscPosReceiptBuilder.buildKitchenTicketBytes(
+                                            shortCode = order.orderCode,
+                                            outletName = current.outletName,
+                                            cashierName = shift?.staffName ?: "Self-Order",
+                                            customerName = "${order.customerName} (${order.tableLabel})",
+                                            issuedAtMs = System.currentTimeMillis(),
+                                            lines = qrLines,
+                                            paperWidthMm = profile.paperWidthMm,
+                                            fontDensity = profile.fontDensity,
+                                            copies = profile.copies,
+                                        )
+                                    } else {
+                                        EscPosReceiptBuilder.buildTransactionReceiptBytes(
+                                            data =
+                                                ReceiptPrintData(
+                                                    transactionId = order.id,
+                                                    shortCode = order.orderCode,
+                                                    businessName = current.businessName,
+                                                    outletName = current.outletName,
+                                                    cashierName = shift?.staffName ?: "Self-Order",
+                                                    customerName = "${order.customerName} (${order.tableLabel})",
+                                                    issuedAtMs = System.currentTimeMillis(),
+                                                    lines = qrLines,
+                                                    subtotalRupiah = order.subtotalRupiah,
+                                                    discountRupiah = order.discountRupiah,
+                                                    totalRupiah = order.totalRupiah,
+                                                    paymentSummary = "QRIS Self-Order",
+                                                    cashReceivedRupiah = order.totalRupiah,
+                                                    changeRupiah = 0L,
+                                                    openCashDrawer = false,
+                                                ),
+                                            paperWidthMm = profile.paperWidthMm,
+                                            fontDensity = profile.fontDensity,
+                                            copies = profile.copies,
+                                            receiptConfig = current.receiptConfig,
+                                            outletAddress = current.outletAddress,
+                                            proLogoBitmap = proLogoBitmap,
+                                            watermarkBitmap = watermarkBitmap,
+                                        )
+                                    }
+                                }
+                            } finally {
+                                proLogoBitmap?.recycle()
+                                watermarkBitmap?.recycle()
                             }
-                        } finally {
-                            proLogoBitmap?.recycle()
-                            watermarkBitmap?.recycle()
                         }
                     }
+                    is MenuOrderAckResult.Failure -> emitMessage(res.message, isError = true)
                 }
-                is MenuOrderAckResult.Failure -> emitMessage(res.message, isError = true)
+            } finally {
+                inFlightMenuOrderIds.remove(order.id)
             }
         }
     }
@@ -2848,27 +3259,32 @@ internal class DashboardViewModel : ViewModel() {
     private fun acknowledgeMenuQrOrder(order: MenuOrderDto, action: String) {
         val current = _uiState.value
         val term = current.terminal ?: return
+        if (!inFlightMenuOrderIds.add(order.id)) return
         val staffId = current.activeShift?.staffId.orEmpty()
         val shiftId = current.activeShift?.shiftId?.takeIf { it.isNotBlank() }
         val devId = current.deviceId.ifBlank { cachedDeviceId }.takeIf { it.isNotBlank() }
         viewModelScope.launch {
-            when (
-                val res =
-                    PosMenuOrdersApi.acknowledge(
-                        baseUrl = BuildConfig.API_BASE_URL,
-                        deviceToken = term.deviceToken,
-                        orderId = order.id,
-                        action = action,
-                        staffId = staffId,
-                        shiftId = shiftId,
-                        deviceId = devId,
-                    )
-            ) {
-                is MenuOrderAckResult.Success -> {
-                    emitMessage("Status ${order.orderCode} diperbarui")
-                    fetchMenuQrOrdersQuietly()
+            try {
+                when (
+                    val res =
+                        PosMenuOrdersApi.acknowledge(
+                            baseUrl = BuildConfig.API_BASE_URL,
+                            deviceToken = term.deviceToken,
+                            orderId = order.id,
+                            action = action,
+                            staffId = staffId,
+                            shiftId = shiftId,
+                            deviceId = devId,
+                        )
+                ) {
+                    is MenuOrderAckResult.Success -> {
+                        emitMessage("Status ${order.orderCode} diperbarui")
+                        fetchMenuQrOrdersQuietly()
+                    }
+                    is MenuOrderAckResult.Failure -> emitMessage(res.message, isError = true)
                 }
-                is MenuOrderAckResult.Failure -> emitMessage(res.message, isError = true)
+            } finally {
+                inFlightMenuOrderIds.remove(order.id)
             }
         }
     }
@@ -2917,6 +3333,7 @@ internal class DashboardViewModel : ViewModel() {
         val cashRupiah: Long,
         val edcRupiah: Long,
         val qrisRupiah: Long,
+        val transferRupiah: Long = 0L,
     )
 
     private suspend fun computeLocalExpectedShiftBreakdown(shift: ActiveShiftSession): LocalShiftExpectedBreakdown =
@@ -2930,6 +3347,7 @@ internal class DashboardViewModel : ViewModel() {
             var cashSales = 0L
             var edcSales = 0L
             var qrisSales = 0L
+            var transferSales = 0L
             for (tx in txs) {
                 if (tx.status == "VOIDED") continue
                 var parsedAny = false
@@ -2944,6 +3362,7 @@ internal class DashboardViewModel : ViewModel() {
                                 "CASH" -> { cashSales += amt; parsedAny = true }
                                 "DEBIT", "CREDIT", "EDC" -> { edcSales += amt; parsedAny = true }
                                 "QRIS" -> { qrisSales += amt; parsedAny = true }
+                                "TRANSFER" -> { transferSales += amt; parsedAny = true }
                             }
                         }
                     } catch (_: JSONException) {
@@ -2955,6 +3374,7 @@ internal class DashboardViewModel : ViewModel() {
                         "CASH" -> cashSales += tx.totalRupiah.coerceAtLeast(0L)
                         "DEBIT", "CREDIT", "EDC" -> edcSales += tx.totalRupiah.coerceAtLeast(0L)
                         "QRIS" -> qrisSales += tx.totalRupiah.coerceAtLeast(0L)
+                        "TRANSFER" -> transferSales += tx.totalRupiah.coerceAtLeast(0L)
                     }
                 }
             }
@@ -2962,6 +3382,7 @@ internal class DashboardViewModel : ViewModel() {
                 cashRupiah = (shift.openingCashRupiah + cashSales).coerceAtLeast(0L),
                 edcRupiah = edcSales.coerceAtLeast(0L),
                 qrisRupiah = qrisSales.coerceAtLeast(0L),
+                transferRupiah = transferSales.coerceAtLeast(0L),
             )
         }
 

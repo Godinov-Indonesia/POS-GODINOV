@@ -53,6 +53,8 @@ export interface BusinessWithSubscription {
   plan_name: string;
   subscription_status: "ACTIVE" | "TRIAL" | "PAST_DUE" | "EXPIRED" | "SUSPENDED" | string;
   subscription_expires_at?: string;
+  merchant_payment_mode?: "PLATFORM_MANAGED" | "DISABLED";
+  xendit_sub_account_id?: string | null;
   created_at: string;
 }
 
@@ -147,6 +149,13 @@ export interface BusinessDetailResponse {
     phone_number?: string;
     address?: string;
     status?: string;
+    merchant_payment_mode?: "PLATFORM_MANAGED" | "DISABLED";
+    xendit_sub_account_id?: string | null;
+    xendit_account_type?: string | null;
+    xendit_account_status?: string | null;
+    xendit_account_email?: string | null;
+    xendit_invited_at?: string | null;
+    xendit_synced_at?: string | null;
     created_at: string;
   };
   subscription?: Subscription;
@@ -304,4 +313,33 @@ export interface UpdatePOSMobileCredentialPayload {
   max_usage?: number;
   expires_at?: string;
 }
+
+export type PaymentProvider = "XENDIT" | "MIDTRANS";
+export type PaymentEnvironment = "SANDBOX" | "PRODUCTION";
+export type PaymentScope = "SAAS_BILLING" | "MERCHANT_PAYMENT";
+
+export type PaymentGatewayCredentialsInput = {
+  secret_key?: string;
+  webhook_token?: string;
+  public_key?: string;
+  server_key?: string;
+  client_key?: string;
+  merchant_id?: string;
+};
+
+export type PaymentGatewayConfig = {
+  id: string;
+  name: string;
+  provider: PaymentProvider;
+  environment: PaymentEnvironment;
+  scope: PaymentScope;
+  credentials_hint: Record<string, string>;
+  webhook_url: string;
+  is_active: boolean;
+  last_tested_at?: string | null;
+  last_test_status?: "OK" | "FAILED" | null;
+  last_test_error?: string | null;
+  created_at: string;
+  updated_at: string;
+};
 

@@ -30,6 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import id.godinov.pos.data.local.PaymentConfigState
+import id.godinov.pos.ui.components.PosPrimaryButton
+import id.godinov.pos.ui.components.PosSecondaryButton
 import id.godinov.pos.ui.icons.PosIcons
 import id.godinov.pos.ui.theme.LocalGodinovColors
 
@@ -50,9 +53,18 @@ internal fun NonCashTenderCard(
     onSelectCardType: (String) -> Unit,
     onTraceChange: (String) -> Unit,
     onLast4Change: (String) -> Unit,
+    paymentConfig: PaymentConfigState = PaymentConfigState(),
+    isOnline: Boolean = true,
+    isCreatingDynamicQris: Boolean = false,
+    isProcessingPayment: Boolean = false,
+    onCreateDynamicQris: () -> Unit = {},
+    onManualQrisCheckout: () -> Unit = {},
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = LocalGodinovColors.current
     val isCard = selectedMethod == "DEBIT" || selectedMethod == "CREDIT"
+    val isDynamicQrisAvailable =
+        selectedMethod == "QRIS" && paymentConfig.dynamicQrisEnabled && isOnline && grandTotalRupiah > 0L
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -72,12 +84,14 @@ internal fun NonCashTenderCard(
                         .padding(14.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                    val providerSuffix = paymentConfig.activeProvider.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                     Text(
                         text =
-                            when (selectedMethod) {
-                                "QRIS" -> "PEMBAYARAN QRIS / E-WALLET"
-                                "TRANSFER" -> "PEMBAYARAN TRANSFER BANK"
-                                "CREDIT" -> "PEMBAYARAN KARTU KREDIT EDC"
+                            when {
+                                isDynamicQrisAvailable -> "QRIS DINAMIS$providerSuffix"
+                                selectedMethod == "QRIS" -> "PEMBAYARAN QRIS / E-WALLET"
+                                selectedMethod == "TRANSFER" -> "PEMBAYARAN TRANSFER BANK"
+                                selectedMethod == "CREDIT" -> "PEMBAYARAN KARTU KREDIT EDC"
                                 else -> "PEMBAYARAN KARTU DEBIT EDC"
                             },
                         style = MaterialTheme.typography.labelMedium,
@@ -85,12 +99,61 @@ internal fun NonCashTenderCard(
                         color = colorScheme.tertiary,
                     )
                     Text(
-                        text = "Nominal otomatis pas sesuai tagihan: Rp ${formatRupiahNumber(grandTotalRupiah)}",
+                        text =
+                            if (isDynamicQrisAvailable) {
+                                "Buat kode QRIS tepat Rp ${formatRupiahNumber(grandTotalRupiah)}. Pembayaran terverifikasi otomatis."
+                            } else {
+                                "Nominal otomatis pas sesuai tagihan: Rp ${formatRupiahNumber(grandTotalRupiah)}"
+                            },
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant,
                     )
                 }
-                Icon(PosIcons.CheckCircle, contentDescription = null, tint = colorScheme.tertiary, modifier = Modifier.size(24.dp))
+                Icon(
+                    imageVector = if (isDynamicQrisAvailable) PosIcons.QrCode2 else PosIcons.CheckCircle,
+                    contentDescription = null,
+                    tint = colorScheme.tertiary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+
+            if (isDynamicQrisAvailable) {
+                PosPrimaryButton(
+                    text = "Buat QRIS Dinamis",
+                    onClick = onCreateDynamicQris,
+                    icon = PosIcons.QrCode2,
+                    enabled = !isProcessingPayment && !isCreatingDynamicQris,
+                    loading = isCreatingDynamicQris,
+                    modifier = Modifier.height(56.dp),
+                )
+                if (paymentConfig.allowManualQrisFallback) {
+                    PosSecondaryButton(
+                        text = "Catat QRIS Manual",
+                        onClick = onManualQrisCheckout,
+                        icon = PosIcons.CheckCircle,
+                        loading = isProcessingPayment,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    )
+                }
+            } else if (selectedMethod == "QRIS") {
+                val offlineDynamic = !isOnline && paymentConfig.dynamicQrisEnabled
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (offlineDynamic) extendedColors.warningContainer else colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text =
+                            if (offlineDynamic) {
+                                "Mode offline: QRIS Dinamis tidak tersedia. Pencatatan QRIS manual aktif."
+                            } else {
+                                "Mode QRIS manual: pastikan pembayaran masuk sebelum menyelesaikan transaksi."
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (offlineDynamic) extendedColors.onWarningContainer else colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
 
             if (isCard) {

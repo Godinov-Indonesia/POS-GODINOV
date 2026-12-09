@@ -58,6 +58,7 @@ export async function createRestock(
 export async function createRestockBulk(
   outletId: OutletId,
   items: RestockInput[],
+  idempotencyKey?: string,
 ): Promise<RestockLogView[]> {
   const rows = await adminBulk<RestockLogDto>(
     `/v1/business/outlets/${outletId}/restock/bulk`,
@@ -67,9 +68,12 @@ export async function createRestockBulk(
       cost_per_unit: toMajor(item.cost_per_unit_minor),
       supplier_name: item.supplier_name,
     })),
+    { idempotencyKey },
   )
   return rows.map(toRestockView)
 }
+
+export const createBulkRestock = createRestockBulk
 
 /** ⚠️ Tanpa filter tanggal dan tanpa paginasi — mengembalikan SELURUH riwayat. */
 export async function listRestockLogs(outletId: OutletId): Promise<RestockLogView[]> {
@@ -90,8 +94,11 @@ export const createWaste = (outletId: OutletId, input: WasteInput): Promise<Wast
 export const createWasteBulk = (
   outletId: OutletId,
   items: WasteInput[],
+  idempotencyKey?: string,
 ): Promise<WasteLogDto[]> =>
-  adminBulk<WasteLogDto>(`/v1/business/outlets/${outletId}/waste/bulk`, items)
+  adminBulk<WasteLogDto>(`/v1/business/outlets/${outletId}/waste/bulk`, items, { idempotencyKey })
+
+export const createBulkWaste = createWasteBulk
 
 export const listWasteLogs = (outletId: OutletId): Promise<WasteLogDto[]> =>
   adminRequestList<WasteLogDto>(`/v1/business/outlets/${outletId}/reports/waste`)

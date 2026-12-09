@@ -1,5 +1,6 @@
 package id.godinov.pos.data.network
 
+import id.godinov.pos.data.local.PaymentConfigState
 import id.godinov.pos.data.local.ReceiptConfigState
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -99,6 +100,7 @@ data class MasterDataSnapshot(
     val syncedAtEpochMs: Long,
     val outletAddress: String = "",
     val receiptConfig: ReceiptConfigState = ReceiptConfigState(),
+    val paymentConfig: PaymentConfigState = PaymentConfigState(),
 ) {
     /** Releases transient catalog lists from heap once persisted into Room + FTS4. */
     fun slimForMemory(): MasterDataSnapshot =
@@ -169,6 +171,10 @@ private fun parseMasterDataObject(dataObj: JSONObject, syncedAtEpochMs: Long): M
             ?: optNonNullString(dataObj, "receipt_config").takeIf { it.isNotBlank() }?.let { ReceiptConfigState.fromJson(it) }
             ?: optNonNullString(dataObj, "receipt_settings").takeIf { it.isNotBlank() }?.let { ReceiptConfigState.fromJson(it) }
             ?: ReceiptConfigState()
+    val paymentConfig =
+        dataObj.optJSONObject("payment_config")?.let { PaymentConfigState.fromJsonObject(it) }
+            ?: optNonNullString(dataObj, "payment_config").takeIf { it.isNotBlank() }?.let { PaymentConfigState.fromJson(it) }
+            ?: PaymentConfigState()
 
     val staffs = buildStaffList(dataObj.optJSONArray("staffs"))
     val categories = buildCategoryList(dataObj.optJSONArray("categories"))
@@ -206,6 +212,7 @@ private fun parseMasterDataObject(dataObj: JSONObject, syncedAtEpochMs: Long): M
         syncedAtEpochMs = syncedAtEpochMs,
         outletAddress = outletAddress,
         receiptConfig = receiptConfig,
+        paymentConfig = paymentConfig,
     )
 }
 

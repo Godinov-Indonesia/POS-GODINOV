@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import {
@@ -19,10 +19,12 @@ import {
   Layers,
   Save,
   Lock,
+  CreditCard,
+  RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, createIdempotencyKey } from "@/lib/api/client";
 import { formatIDR, formatDate } from "@/lib/utils";
 import {
   BusinessDetailResponse,
@@ -59,6 +61,25 @@ const FALLBACK_PLANS: Plan[] = [
   { id: "plan_enterprise_yearly", code: "ENTERPRISE", name: "Enterprise Unlimited Yearly", description: "Paket Enterprise Tahunan", price_minor: 0, billing_cycle: "YEARLY", is_public: true, is_active: true, sort_order: 5, created_at: "", updated_at: "" },
 ];
 
+function getXenditStatusBadge(status?: string | null): {
+  tone: "success" | "warning" | "danger" | "neutral";
+  label: string;
+} {
+  const normalized = status?.trim().toUpperCase();
+  if (!normalized) return { tone: "neutral", label: "Belum Terhubung" };
+  if (normalized === "LIVE") return { tone: "success", label: "LIVE" };
+  if (
+    normalized === "INVITED" ||
+    normalized === "REGISTERED" ||
+    normalized === "AWAITING_DOCS" ||
+    normalized === "PENDING_VERIFICATION"
+  ) {
+    return { tone: "warning", label: normalized };
+  }
+  if (normalized === "SUSPENDED") return { tone: "danger", label: "SUSPENDED" };
+  return { tone: "neutral", label: normalized };
+}
+
 export default function TenantDetailPage() {
   const params = useParams();
   const queryClient = useQueryClient();
@@ -80,6 +101,16 @@ export default function TenantDetailPage() {
   const [overrideType, setOverrideType] = useState("SET_LIMIT");
   const [overrideValue, setOverrideValue] = useState("10");
   const [overrideNotes, setOverrideNotes] = useState("");
+
+  // Merchant Payment (Xendit xenPlatform) draft state
+  const [paymentModeDraft, setPaymentModeDraft] = useState<
+    "PLATFORM_MANAGED" | "DISABLED" | null
+  >(null);
+  const [subAccountDraft, setSubAccountDraft] = useState<string | null>(null);
+
+  // Submit lock & stable idempotency key for subscription override PUT
+  const subSubmitLockRef = useRef(false);
+  const subIdempotencyRef = useRef<{ sig: string; key: string } | null>(null);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["tenant-detail", businessId],
@@ -209,20 +240,31 @@ export default function TenantDetailPage() {
 
   // Update Subscription (Plan + Billing Cycle + Status) Mutation
   const updateSubMutation = useMutation({
-    mutationFn: (payload: { plan_id: string; status: string; reason?: string }) =>
+    mutationFn: ({
+      payload,
+      idempotencyKey,
+    }: {
+      payload: { plan_id: string; status: string; reason?: string };
+      idempotencyKey: string;
+    }) =>
       apiClient(`/api/landlord/businesses/${businessId}/subscription`, {
         method: "PUT",
         body: JSON.stringify(payload),
+        idempotencyKey,
       }),
     onSuccess: (_, variables) => {
       toast.success("Paket langganan & status tenant berhasil diperbarui");
-      setOptimisticStatus(variables.status);
+      subIdempotencyRef.current = null;
+      setOptimisticStatus(variables.payload.status);
       setSubReason("");
       queryClient.invalidateQueries({ queryKey: ["tenant-detail", businessId] });
       queryClient.invalidateQueries({ queryKey: ["landlord-tenants"] });
     },
     onError: (err: Error) => {
       toast.error(err.message || "Gagal memperbarui langganan tenant");
+    },
+    onSettled: () => {
+      subSubmitLockRef.current = false;
     },
   });
 
@@ -314,12 +356,84 @@ export default function TenantDetailPage() {
     },
   });
 
+  // Update Merchant Payment Config (Xendit xenPlatform) Mutation
+  const updatePaymentConfigMutation = useMutation({
+    mutationFn: (payload: {
+      merchant_payment_mode: "PLATFORM_MANAGED" | "DISABLED";
+      xendit_sub_account_id: string | null;
+    }) =>
+      apiClient(`/api/landlord/businesses/${businessId}/payment-config`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      toast.success("Konfigurasi pembayaran merchant berhasil disimpan");
+      setPaymentModeDraft(null);
+      setSubAccountDraft(null);
+      queryClient.invalidateQueries({ queryKey: ["tenant-detail", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["landlord-tenants"] });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Gagal menyimpan konfigurasi pembayaran merchant");
+    },
+  });
+
+  // Refresh Xendit Managed Sub-Account Status Mutation
+  const refreshPaymentStatusMutation = useMutation({
+    mutationFn: () =>
+      apiClient<ApiResponse<unknown>>(
+        `/api/landlord/businesses/${businessId}/payment-config/refresh`,
+        { method: "POST" }
+      ),
+    onSuccess: (res) => {
+      toast.success(res.message || "Status sub-akun Xendit berhasil diperbarui");
+      queryClient.invalidateQueries({ queryKey: ["tenant-detail", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["landlord-tenants"] });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Gagal memperbarui status sub-akun Xendit");
+    },
+  });
+
+  const merchantPaymentMode: "PLATFORM_MANAGED" | "DISABLED" =
+    paymentModeDraft ??
+    (detail?.business?.merchant_payment_mode === "PLATFORM_MANAGED"
+      ? "PLATFORM_MANAGED"
+      : "DISABLED");
+
+  const xenditSubAccountId: string =
+    subAccountDraft ?? detail?.business?.xendit_sub_account_id ?? "";
+
+  const handleSavePaymentConfig = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedSubAccount = xenditSubAccountId.trim();
+    updatePaymentConfigMutation.mutate({
+      merchant_payment_mode: merchantPaymentMode,
+      xendit_sub_account_id: trimmedSubAccount || null,
+    });
+  };
+
   const handleSaveSubscription = (e: React.FormEvent) => {
     e.preventDefault();
-    updateSubMutation.mutate({
+    if (subSubmitLockRef.current || updateSubMutation.isPending) return;
+    const payload = {
       plan_id: resolvedPlan.id,
       status: selectedStatus,
-      reason: subReason.trim() || `Diubah via Tenant 360 ke ${resolvedPlan.name} (${selectedStatus})`,
+      reason:
+        subReason.trim() ||
+        `Diubah via Tenant 360 ke ${resolvedPlan.name} (${selectedStatus})`,
+    };
+    const sig = JSON.stringify(payload);
+    if (!subIdempotencyRef.current || subIdempotencyRef.current.sig !== sig) {
+      subIdempotencyRef.current = {
+        sig,
+        key: createIdempotencyKey(`sub-${businessId}`),
+      };
+    }
+    subSubmitLockRef.current = true;
+    updateSubMutation.mutate({
+      payload,
+      idempotencyKey: subIdempotencyRef.current.key,
     });
   };
 
@@ -785,6 +899,150 @@ export default function TenantDetailPage() {
           </div>
         </Card>
       </div>
+
+      {/* Merchant Payment Config (Xendit xenPlatform) */}
+      <Card className="p-6 space-y-4">
+        {(() => {
+          const xenditStatus = getXenditStatusBadge(business.xendit_account_status);
+          const accountType = business.xendit_account_type?.trim().toUpperCase();
+          return (
+            <>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+                  <CreditCard className="size-4 text-accent" />
+                  <span>Pembayaran Merchant — Xendit xenPlatform</span>
+                  {accountType && (
+                    <Badge tone="info" className="font-mono text-[10px]">
+                      {accountType}
+                    </Badge>
+                  )}
+                  <Badge tone={xenditStatus.tone}>{xenditStatus.label}</Badge>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {business.merchant_payment_mode === "PLATFORM_MANAGED" ? (
+                    <Badge tone="success">Aktif — Xendit xenPlatform</Badge>
+                  ) : (
+                    <Badge tone="neutral">Nonaktif</Badge>
+                  )}
+                  {business.xendit_sub_account_id && (
+                    <Button
+                      type="button"
+                      variant="neutral"
+                      size="sm"
+                      onClick={() => refreshPaymentStatusMutation.mutate()}
+                      disabled={refreshPaymentStatusMutation.isPending}
+                    >
+                      <RefreshCw
+                        className={`size-3.5 ${
+                          refreshPaymentStatusMutation.isPending ? "animate-spin" : ""
+                        }`}
+                      />
+                      <span>
+                        {refreshPaymentStatusMutation.isPending
+                          ? "Menyinkronkan..."
+                          : "Refresh Status Xendit"}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {(business.xendit_account_email ||
+                business.xendit_invited_at ||
+                business.xendit_synced_at) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl bg-bg-muted border border-border px-3.5 py-2.5 text-[11px] text-fg-muted">
+                  {business.xendit_account_email && (
+                    <span>
+                      Email Sub-Akun:{" "}
+                      <span className="font-mono font-semibold text-fg">
+                        {business.xendit_account_email}
+                      </span>
+                    </span>
+                  )}
+                  {business.xendit_invited_at && (
+                    <span>
+                      Diundang: <span className="text-fg">{formatDate(business.xendit_invited_at)}</span>
+                    </span>
+                  )}
+                  {business.xendit_synced_at && (
+                    <span>
+                      Sinkron Terakhir:{" "}
+                      <span className="text-fg">{formatDate(business.xendit_synced_at)}</span>
+                    </span>
+                  )}
+                </div>
+              )}
+            </>
+          );
+        })()}
+
+        <p className="text-xs text-fg-muted leading-relaxed">
+          Merchant sekarang dapat mendaftar mandiri via alur <strong>Xendit Managed Sub-account</strong> di dashboard FE (<code className="font-mono text-[11px] text-accent">Pengaturan &gt; Pembayaran</code>), sementara Landlord dapat memantau status KYB, menonaktifkan mode, atau override manual bila darurat.
+        </p>
+
+        <form onSubmit={handleSavePaymentConfig} className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">
+                Mode Pembayaran Merchant
+              </label>
+              <select
+                value={merchantPaymentMode}
+                onChange={(e) =>
+                  setPaymentModeDraft(
+                    e.target.value as "PLATFORM_MANAGED" | "DISABLED"
+                  )
+                }
+                className="w-full h-10 px-3 bg-surface border border-border rounded-xl text-xs text-fg font-medium focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
+              >
+                <option value="PLATFORM_MANAGED">
+                  Aktif — Xendit xenPlatform
+                </option>
+                <option value="DISABLED">Nonaktif</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">
+                Xendit Sub-Account ID (for-user-id)
+              </label>
+              <input
+                type="text"
+                value={xenditSubAccountId}
+                onChange={(e) => setSubAccountDraft(e.target.value)}
+                placeholder="Contoh: 642a1b2c3d4e5f6a7b8c9d0e"
+                className="w-full h-10 px-3 bg-surface border border-border rounded-xl text-xs font-mono text-fg placeholder:font-sans placeholder:text-fg-subtle focus:outline-none focus:border-brand-cobalt focus:ring-2 focus:ring-brand-cobalt/10"
+              />
+              <p className="mt-1 text-[11px] text-fg-subtle">
+                ID sub-akun bisnis Xendit milik tenant untuk header <code className="font-mono">for-user-id</code>.
+              </p>
+            </div>
+          </div>
+
+          {merchantPaymentMode === "PLATFORM_MANAGED" && !xenditSubAccountId.trim() && (
+            <Banner tone="warning">
+              Xendit Sub-Account ID sangat disarankan diisi saat mode <strong>Aktif — Xendit xenPlatform</strong> dipilih agar dana QRIS langsung settle ke sub-akun merchant.
+            </Banner>
+          )}
+
+          <div className="flex items-center justify-end pt-2 border-t border-border">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={updatePaymentConfigMutation.isPending}
+            >
+              <Save className="size-3.5" />
+              <span>
+                {updatePaymentConfigMutation.isPending
+                  ? "Menyimpan..."
+                  : "Simpan Konfigurasi Pembayaran"}
+              </span>
+            </Button>
+          </div>
+        </form>
+      </Card>
 
       {/* Modal Suspend */}
       {suspendModalOpen && (

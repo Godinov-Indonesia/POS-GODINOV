@@ -73,10 +73,11 @@ export const closeSOForm = (
 export const approveSOForm = (
   outletId: OutletId,
   formId: string,
+  idempotencyKey?: string,
 ): Promise<SOApproveResult> =>
   adminRequest<SOApproveResult>(
     `/v1/business/outlets/${outletId}/so/forms/${formId}/approve`,
-    { method: 'POST', body: '{}' },
+    { method: 'POST', body: '{}', idempotencyKey },
   )
 
 export const rejectSOForm = (
@@ -91,8 +92,9 @@ export const rejectSOForm = (
 export const recountSOForm = (
   outletId: OutletId,
   formId: string,
+  idempotencyKey?: string,
 ): Promise<SOFormResponse> =>
   adminRequest<SOFormResponse>(
     `/v1/business/outlets/${outletId}/so/forms/${formId}/recount`,
-    { method: 'POST', body: '{}' },
+    { method: 'POST', body: '{}', idempotencyKey },
   )

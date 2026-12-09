@@ -15,8 +15,15 @@ type Business struct {
 	OwnerName        string    `json:"owner_name" gorm:"column:owner_name"`
 	Status           string    `json:"status,omitempty" gorm:"-"`
 	StorageUsedBytes int64      `json:"storage_used_bytes" gorm:"column:storage_used_bytes;default:0"`
-	MenuSubdomain    *string    `json:"menu_subdomain" gorm:"column:menu_subdomain"`
-	TourCompletedAt  *time.Time `json:"tour_completed_at" gorm:"column:tour_completed_at"`
+	MenuSubdomain       *string    `json:"menu_subdomain" gorm:"column:menu_subdomain"`
+	MerchantPaymentMode string     `json:"merchant_payment_mode" gorm:"column:merchant_payment_mode;default:PLATFORM_MANAGED"`
+	XenditSubAccountID  *string    `json:"xendit_sub_account_id" gorm:"column:xendit_sub_account_id"`
+	XenditAccountType   string     `json:"xendit_account_type,omitempty" gorm:"column:xendit_account_type;default:MANAGED"`
+	XenditAccountStatus *string    `json:"xendit_account_status,omitempty" gorm:"column:xendit_account_status"`
+	XenditAccountEmail  *string    `json:"xendit_account_email,omitempty" gorm:"column:xendit_account_email"`
+	XenditInvitedAt     *time.Time `json:"xendit_invited_at,omitempty" gorm:"column:xendit_invited_at"`
+	XenditSyncedAt      *time.Time `json:"xendit_synced_at,omitempty" gorm:"column:xendit_synced_at"`
+	TourCompletedAt     *time.Time `json:"tour_completed_at" gorm:"column:tour_completed_at"`
 	IsDeleted        bool       `json:"-" gorm:"column:is_deleted;default:false"`
 	CreatedAt        time.Time  `json:"created_at,omitzero" gorm:"column:created_at"`
 }

@@ -700,15 +700,18 @@ export type EmergencyCloseShiftInput = {
 export async function emergencyCloseShift(
   outletId: OutletId,
   shiftId: string,
-  input?: EmergencyCloseShiftInput,
+  input?: EmergencyCloseShiftInput | string,
+  idempotencyKey?: string,
 ): Promise<unknown> {
+  const reason = typeof input === 'string' ? input : input?.reason
   return adminRequest<unknown>(
     `/v1/business/outlets/${outletId}/shifts/${shiftId}/emergency-close`,
     {
       method: 'POST',
       body: JSON.stringify({
-        reason: input?.reason?.trim() || undefined,
+        reason: reason?.trim() || undefined,
       }),
+      idempotencyKey,
     },
   )
 }

@@ -136,6 +136,12 @@ func (r *postgresMenuOrderRepository) UpdateOrderStatusForShift(ctx context.Cont
 	if shiftID != "" {
 		query = query.Where("(assigned_shift_id IS NULL OR assigned_shift_id = ?)", shiftID)
 	}
+	switch order.OrderStatus {
+	case domain.MenuOrderStatusCancelled:
+		query = query.Where("order_status <> ?", domain.MenuOrderStatusCompleted)
+	case domain.MenuOrderStatusCompleted, domain.MenuOrderStatusPreparing:
+		query = query.Where("order_status <> ?", domain.MenuOrderStatusCancelled)
+	}
 	res := query.Updates(map[string]any{
 		"payment_status":     order.PaymentStatus,
 		"order_status":       order.OrderStatus,
@@ -151,10 +157,38 @@ func (r *postgresMenuOrderRepository) UpdateOrderStatusForShift(ctx context.Cont
 	if res.Error != nil {
 		return res.Error
 	}
-	if shiftID != "" && res.RowsAffected == 0 {
-		return domain.ErrMenuOrderShiftConflict
+	if res.RowsAffected == 0 {
+		if shiftID != "" {
+			var current domain.MenuOrder
+			if err := db.WithContext(ctx).Select("assigned_shift_id, order_status").Where("id = ?", order.ID).First(&current).Error; err == nil {
+				if current.AssignedShiftID != nil && *current.AssignedShiftID != "" && *current.AssignedShiftID != shiftID {
+					return domain.ErrMenuOrderShiftConflict
+				}
+				return domain.ErrMenuOrderInvalidTransition
+			}
+			return domain.ErrMenuOrderShiftConflict
+		}
+		return domain.ErrMenuOrderInvalidTransition
 	}
 	return nil
+}
+
+func (r *postgresMenuOrderRepository) UpdatePaymentStatusFromPending(ctx context.Context, order *domain.MenuOrder) (bool, error) {
+	db := database.GetDB(ctx, r.db)
+	res := db.WithContext(ctx).
+		Model(&domain.MenuOrder{}).
+		Where("id = ? AND payment_status = ?", order.ID, domain.MenuPayStatusPending).
+		Updates(map[string]any{
+			"payment_status":     order.PaymentStatus,
+			"order_status":       order.OrderStatus,
+			"paid_at":            order.PaidAt,
+			"assigned_shift_id":  order.AssignedShiftID,
+			"assigned_device_id": order.AssignedDeviceID,
+			"assigned_staff_id":  order.AssignedStaffID,
+			"assigned_at":        order.AssignedAt,
+			"updated_at":         order.UpdatedAt,
+		})
+	return res.RowsAffected > 0, res.Error
 }
 
 func (r *postgresMenuOrderRepository) ListPOSQueueByOutlet(ctx context.Context, outletID string) ([]*domain.MenuOrder, error) {

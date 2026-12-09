@@ -11,6 +11,7 @@ const TITLE_MAP: Record<string, string> = {
   "/tenants": "Tenant 360 Directory",
   "/plans": "Plan & Feature Matrix",
   "/pos-credentials": "POS Mobile Credentials",
+  "/payment-gateway": "Payment Gateway",
   "/backups": "Database Backups & Snapshot",
   "/cms": "Landing Page CMS",
   "/campaigns": "In-App Campaigns & Ads",

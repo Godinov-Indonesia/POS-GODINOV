@@ -37,6 +37,7 @@ func (h *RestockRecommendationHandler) GetRecommendations(w http.ResponseWriter,
 	filter := domain.RestockRecommendationFilter{
 		BusinessID: payload.ID,
 		OutletID:   outletID,
+		Mode:       r.URL.Query().Get("mode"),
 		ShiftID:    r.URL.Query().Get("shift_id"),
 		StartDate:  r.URL.Query().Get("start_date"),
 		EndDate:    r.URL.Query().Get("end_date"),

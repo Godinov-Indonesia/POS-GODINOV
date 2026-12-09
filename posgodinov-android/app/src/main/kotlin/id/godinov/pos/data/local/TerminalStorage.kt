@@ -147,6 +147,7 @@ class TerminalStorage(context: Context) {
                 if (snapshot.outletName.isNotBlank()) putSealed(KEY_OUTLET_NAME, snapshot.outletName)
                 putSealed(KEY_OUTLET_ADDRESS, snapshot.outletAddress)
                 putSealed(KEY_RECEIPT_CONFIG_JSON, snapshot.receiptConfig.toJson())
+                putSealed(KEY_PAYMENT_CONFIG_JSON, snapshot.paymentConfig.toJson())
             }.commit()
         }
     }
@@ -210,6 +211,7 @@ class TerminalStorage(context: Context) {
             syncedAtEpochMs = meta.syncedAtEpochMs,
             outletAddress = getOutletAddress(),
             receiptConfig = getReceiptConfig(),
+            paymentConfig = getPaymentConfig(),
         )
     }
 
@@ -224,6 +226,13 @@ class TerminalStorage(context: Context) {
 
     fun saveReceiptConfig(config: ReceiptConfigState) {
         prefs.edit().putSealed(KEY_RECEIPT_CONFIG_JSON, config.toJson()).commit()
+    }
+
+    fun getPaymentConfig(): PaymentConfigState =
+        readEncryptedString(KEY_PAYMENT_CONFIG_JSON)?.let { PaymentConfigState.fromJson(it) } ?: PaymentConfigState()
+
+    fun savePaymentConfig(config: PaymentConfigState) {
+        prefs.edit().putSealed(KEY_PAYMENT_CONFIG_JSON, config.toJson()).commit()
     }
 
     fun getCachedReceiptLogoUrl(): String = readEncryptedString(KEY_RECEIPT_LOGO_CACHED_URL).orEmpty()
@@ -363,6 +372,7 @@ class TerminalStorage(context: Context) {
         const val KEY_OUTLET_NAME = "outlet_name"
         const val KEY_OUTLET_ADDRESS = "outlet_address"
         const val KEY_RECEIPT_CONFIG_JSON = "receipt_config_json_v1"
+        const val KEY_PAYMENT_CONFIG_JSON = "payment_config_json_v1"
         const val KEY_RECEIPT_LOGO_CACHED_URL = "receipt_logo_cached_url_v1"
         const val KEY_BOUND_AT = "device_bound_at_ms"
         const val KEY_WELCOME_COMPLETED = "welcome_completed"

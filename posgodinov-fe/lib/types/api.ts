@@ -835,13 +835,67 @@ export type CheckoutSubscriptionRequest = {
 }
 
 export type CheckoutSubscriptionResponse = {
-  payment_method: string
-  status: string
+  payment_method: 'WALLET' | 'QRIS' | 'VA'
+  status: 'PAID' | 'PENDING'
   invoice_number?: string
   gateway_reference?: string
   payment_url?: string
   qr_payload?: string
+  qr_image_url?: string
   va_number?: string
+  expired_at?: string | null
+}
+
+export type SubscriptionInvoiceDto = {
+  id: string
+  invoice_number: string
+  plan_id: string
+  billing_cycle: string
+  amount_minor: number
+  tax_minor: number
+  total_minor: number
+  status: 'PENDING' | 'PAID' | 'EXPIRED' | 'FAILED'
+  payment_gateway: string
+  provider?: string | null
+  gateway_reference?: string
+  payment_method?: string
+  payment_url?: string
+  va_number?: string
+  qr_payload?: string
+  paid_at?: string | null
+  expired_at: string
+  created_at: string
+}
+
+export type XenditAccountStatus =
+  | 'INVITED'
+  | 'REGISTERED'
+  | 'AWAITING_DOCS'
+  | 'PENDING_VERIFICATION'
+  | 'LIVE'
+  | 'SUSPENDED'
+  | string
+
+export type BusinessPaymentStatus = {
+  business_id: string
+  merchant_payment_mode: 'PLATFORM_MANAGED' | 'DISABLED'
+  xendit_sub_account_id?: string | null
+  xendit_account_type?: string | null
+  xendit_account_status?: XenditAccountStatus | null
+  xendit_account_email?: string | null
+  xendit_invited_at?: string | null
+  xendit_synced_at?: string | null
+  xendit_dashboard_url?: string | null
+  active_merchant_provider?: string
+  active_merchant_environment?: string
+  dynamic_qris_enabled: boolean
+  can_self_onboard?: boolean
+  missing_sub_account_reason?: string
+}
+
+export type OnboardXenditManagedAccountRequest = {
+  email?: string
+  business_name?: string
 }
 
 /* ═══════════════════════ Promo Engine & Paket Bundling ═══════════════════════ */

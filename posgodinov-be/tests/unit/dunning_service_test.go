@@ -10,9 +10,10 @@ import (
 )
 
 type mockDunningSaaSRepo struct {
-	subs      map[string]*domain.Subscription
-	logs      []*domain.SubscriptionLog
-	freePlan  *domain.Plan
+	subs     map[string]*domain.Subscription
+	invoices []*domain.SubscriptionInvoice
+	logs     []*domain.SubscriptionLog
+	freePlan *domain.Plan
 }
 
 func newMockDunningSaaSRepo() *mockDunningSaaSRepo {
@@ -107,8 +108,27 @@ func (m *mockDunningSaaSRepo) CreateInvoice(ctx context.Context, inv *domain.Sub
 func (m *mockDunningSaaSRepo) GetInvoiceByReference(ctx context.Context, gatewayRef string) (*domain.SubscriptionInvoice, error) {
 	return nil, nil
 }
+func (m *mockDunningSaaSRepo) GetInvoiceByReferenceForUpdate(ctx context.Context, gatewayRef string) (*domain.SubscriptionInvoice, error) {
+	return nil, nil
+}
+func (m *mockDunningSaaSRepo) ListInvoicesByBusinessID(ctx context.Context, businessID string) ([]domain.SubscriptionInvoice, error) {
+	return nil, nil
+}
+func (m *mockDunningSaaSRepo) GetInvoiceByNumber(ctx context.Context, businessID, invoiceNumber string) (*domain.SubscriptionInvoice, error) {
+	return nil, nil
+}
 func (m *mockDunningSaaSRepo) UpdateInvoiceStatus(ctx context.Context, id string, status string, paidAt *time.Time) error {
 	return nil
+}
+func (m *mockDunningSaaSRepo) ExpirePendingInvoicesBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	var count int64
+	for _, inv := range m.invoices {
+		if inv.Status == "PENDING" && !inv.ExpiredAt.After(cutoff) {
+			inv.Status = "EXPIRED"
+			count++
+		}
+	}
+	return count, nil
 }
 func (m *mockDunningSaaSRepo) ListActiveCampaigns(ctx context.Context, targetTier, placement string) ([]domain.SaaSCampaign, error) {
 	return nil, nil
@@ -284,5 +304,42 @@ func TestDunningService_PastDueExceededGracePeriod_DowngradesToFree(t *testing.T
 	}
 	if len(policy.invalidatedTenants) != 1 || policy.invalidatedTenants[0] != "biz-expired" {
 		t.Fatalf("expected cache invalidated for biz-expired, got %v", policy.invalidatedTenants)
+	}
+}
+
+func TestDunningService_ExpiresStalePendingInvoices(t *testing.T) {
+	repo := newMockDunningSaaSRepo()
+	policy := &mockDunningPolicyEngine{}
+	dunning := service.NewDunningService(repo, policy)
+
+	now := time.Now()
+	staleInv := &domain.SubscriptionInvoice{
+		ID:        "inv-stale",
+		Status:    "PENDING",
+		ExpiredAt: now.Add(-1 * time.Hour),
+	}
+	freshInv := &domain.SubscriptionInvoice{
+		ID:        "inv-fresh",
+		Status:    "PENDING",
+		ExpiredAt: now.Add(2 * time.Hour),
+	}
+	paidInv := &domain.SubscriptionInvoice{
+		ID:        "inv-paid",
+		Status:    "PAID",
+		ExpiredAt: now.Add(-3 * time.Hour),
+	}
+	repo.invoices = []*domain.SubscriptionInvoice{staleInv, freshInv, paidInv}
+
+	if err := dunning.RunDunningCheck(context.Background()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if staleInv.Status != "EXPIRED" {
+		t.Fatalf("expected stale PENDING invoice to become EXPIRED, got %s", staleInv.Status)
+	}
+	if freshInv.Status != "PENDING" {
+		t.Fatalf("expected fresh PENDING invoice to stay PENDING, got %s", freshInv.Status)
+	}
+	if paidInv.Status != "PAID" {
+		t.Fatalf("expected PAID invoice untouched, got %s", paidInv.Status)
 	}
 }

@@ -13,7 +13,6 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"posgodinov-backend/internal/adapter"
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/domain"
 	"posgodinov-backend/internal/handler"
@@ -21,6 +20,114 @@ import (
 	"posgodinov-backend/internal/service"
 	"posgodinov-backend/pkg/token"
 )
+
+type stubFeaturePGRepo struct {
+	domain.PaymentGatewayRepository
+	routes map[string]*domain.PaymentWebhookRoute
+}
+
+func (s *stubFeaturePGRepo) UpsertWebhookRoute(_ context.Context, r *domain.PaymentWebhookRoute) error {
+	if s.routes == nil {
+		s.routes = make(map[string]*domain.PaymentWebhookRoute)
+	}
+	cp := *r
+	s.routes[r.GatewayReference] = &cp
+	if r.ExternalID != "" {
+		s.routes[r.ExternalID] = &cp
+	}
+	return nil
+}
+
+func (s *stubFeaturePGRepo) GetWebhookRouteByRef(_ context.Context, ref string) (*domain.PaymentWebhookRoute, error) {
+	if r, ok := s.routes[ref]; ok {
+		cp := *r
+		return &cp, nil
+	}
+	return nil, errors.New("route not found")
+}
+
+func (s *stubFeaturePGRepo) UpdateWebhookRouteStatus(_ context.Context, gatewayRef, status string) error {
+	if r, ok := s.routes[gatewayRef]; ok {
+		r.Status = status
+	}
+	return nil
+}
+
+type stubFeaturePaymentRouter struct {
+	configID string
+	pgRepo   *stubFeaturePGRepo
+}
+
+func (s *stubFeaturePaymentRouter) GenerateDynamicQRIS(context.Context, *domain.QRISRequest) (*domain.QRISResponse, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubFeaturePaymentRouter) CreateVirtualAccount(context.Context, *domain.VARequest) (*domain.VAResponse, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubFeaturePaymentRouter) CheckPaymentStatus(_ context.Context, ref string) (*domain.PaymentStatusResult, error) {
+	return &domain.PaymentStatusResult{ReferenceID: ref, Status: "PENDING"}, nil
+}
+func (s *stubFeaturePaymentRouter) CancelPayment(context.Context, string) error { return nil }
+func (s *stubFeaturePaymentRouter) CreateSubscriptionInvoice(ctx context.Context, inv *domain.SubscriptionInvoiceRequest) (*domain.CheckoutResponse, error) {
+	exp := time.Now().Add(24 * time.Hour)
+	ref := "GW-INV-" + inv.InvoiceNumber
+	bizID := inv.BusinessID
+	_ = s.pgRepo.UpsertWebhookRoute(ctx, &domain.PaymentWebhookRoute{
+		GatewayReference:    ref,
+		ExternalID:          inv.InvoiceNumber,
+		GatewayConfigID:     s.configID,
+		Scope:               domain.PaymentScopeSaaSBilling,
+		EntityType:          domain.WebhookEntitySubscriptionInvoice,
+		EntityID:            inv.InvoiceID,
+		BusinessID:          &bizID,
+		ExpectedAmountMinor: inv.TotalMinor,
+		Status:              "PENDING",
+	})
+	return &domain.CheckoutResponse{
+		GatewayReference: ref,
+		GatewayConfigID:  s.configID,
+		Provider:         domain.PaymentProviderXendit,
+		PaymentURL:       "https://pay.godinov.test/invoice/" + inv.InvoiceNumber,
+		ExpiredAt:        &exp,
+	}, nil
+}
+func (s *stubFeaturePaymentRouter) CreateDisbursement(context.Context, *domain.DisbursementRequest) (*domain.DisbursementResponse, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubFeaturePaymentRouter) CheckDisbursementStatus(context.Context, string) (*domain.DisbursementResult, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubFeaturePaymentRouter) VerifyWebhookSignature(*http.Request) (*domain.PaymentHubWebhookPayload, error) {
+	return nil, errors.New("unsupported")
+}
+func (s *stubFeaturePaymentRouter) VerifyWebhookForConfig(_ context.Context, configID string, r *http.Request) (*domain.PaymentHubWebhookPayload, error) {
+	if configID != s.configID {
+		return nil, domain.ErrPaymentGatewayNotFound
+	}
+	var p domain.PaymentHubWebhookPayload
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		return nil, err
+	}
+	p.GatewayConfigID = configID
+	p.Provider = domain.PaymentProviderXendit
+	return &p, nil
+}
+func (s *stubFeaturePaymentRouter) CheckPaymentStatusWithConfig(ctx context.Context, _ string, ref string) (*domain.PaymentStatusResult, error) {
+	return s.CheckPaymentStatus(ctx, ref)
+}
+func (s *stubFeaturePaymentRouter) CancelPaymentWithConfig(context.Context, string, string) error {
+	return nil
+}
+func (s *stubFeaturePaymentRouter) TestGatewayConfig(context.Context, *domain.PaymentGatewayConfig) error {
+	return nil
+}
+func (s *stubFeaturePaymentRouter) CreateManagedSubAccount(_ context.Context, email, businessName string) (*domain.XenditSubAccountInfo, error) {
+	return &domain.XenditSubAccountInfo{ID: "sub_stub_1", Type: domain.XenditAccountTypeManaged, Email: email, BusinessName: businessName, Status: domain.XenditStatusInvited}, nil
+}
+func (s *stubFeaturePaymentRouter) GetManagedSubAccount(_ context.Context, accountID string) (*domain.XenditSubAccountInfo, error) {
+	return &domain.XenditSubAccountInfo{ID: accountID, Type: domain.XenditAccountTypeManaged, Status: domain.XenditStatusLive}, nil
+}
+func (s *stubFeaturePaymentRouter) InvalidateCache() {}
 
 type mockFeatureLandlordRepo struct {
 	users     []*domain.LandlordUser
@@ -249,6 +356,29 @@ func (m *mockFeatureSaaSRepo) GetInvoiceByReference(ctx context.Context, gateway
 	return nil, errors.New("invoice tidak ditemukan")
 }
 
+func (m *mockFeatureSaaSRepo) GetInvoiceByReferenceForUpdate(ctx context.Context, gatewayRef string) (*domain.SubscriptionInvoice, error) {
+	return m.GetInvoiceByReference(ctx, gatewayRef)
+}
+
+func (m *mockFeatureSaaSRepo) ListInvoicesByBusinessID(ctx context.Context, businessID string) ([]domain.SubscriptionInvoice, error) {
+	var out []domain.SubscriptionInvoice
+	seen := make(map[string]bool)
+	for _, inv := range m.invoices {
+		if inv.BusinessID == businessID && !seen[inv.ID] {
+			seen[inv.ID] = true
+			out = append(out, *inv)
+		}
+	}
+	return out, nil
+}
+
+func (m *mockFeatureSaaSRepo) GetInvoiceByNumber(ctx context.Context, businessID, invoiceNumber string) (*domain.SubscriptionInvoice, error) {
+	if inv, ok := m.invoices[invoiceNumber]; ok && inv.BusinessID == businessID {
+		return inv, nil
+	}
+	return nil, errors.New("invoice tidak ditemukan")
+}
+
 func (m *mockFeatureSaaSRepo) UpdateInvoiceStatus(ctx context.Context, id string, status string, paidAt *time.Time) error {
 	if m.invoices != nil {
 		for _, inv := range m.invoices {
@@ -260,6 +390,10 @@ func (m *mockFeatureSaaSRepo) UpdateInvoiceStatus(ctx context.Context, id string
 		}
 	}
 	return nil
+}
+
+func (m *mockFeatureSaaSRepo) ExpirePendingInvoicesBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	return 0, nil
 }
 
 func (m *mockFeatureSaaSRepo) ListActiveCampaigns(ctx context.Context, targetTier, placement string) ([]domain.SaaSCampaign, error) {
@@ -423,9 +557,11 @@ func setupLandlordFeatureTest(opts ...service.LandlordOption) (
 	}
 
 	txManager := database.NewMockTransactionManager()
-	paymentHub := adapter.NewMockPaymentHubAdapter()
+	pgRepo := &stubFeaturePGRepo{routes: make(map[string]*domain.PaymentWebhookRoute)}
+	paymentRouter := &stubFeaturePaymentRouter{configID: "cfg-test-saas-1", pgRepo: pgRepo}
 	allOpts := append([]service.LandlordOption{
-		service.WithLandlordPaymentHub(paymentHub),
+		service.WithLandlordPaymentHub(paymentRouter),
+		service.WithLandlordPaymentGatewayRepo(pgRepo),
 		service.WithLandlordTxManager(txManager),
 	}, opts...)
 	landlordSvc := service.NewLandlordService(
@@ -433,6 +569,7 @@ func setupLandlordFeatureTest(opts ...service.LandlordOption) (
 		allOpts...,
 	)
 	landlordHandler := handler.NewLandlordHandler(landlordSvc)
+	paymentWebhookHandler := handler.NewPaymentWebhookHandler(paymentRouter, pgRepo, landlordSvc, nil, nil)
 
 	outletRepo := &MockFeatureOutletRepository{}
 	outletSvc := service.NewOutletService(
@@ -476,7 +613,7 @@ func setupLandlordFeatureTest(opts ...service.LandlordOption) (
 	mux.HandleFunc("GET /v1/business/subscription", merchantMw(landlordHandler.GetTenantSubscription))
 	mux.HandleFunc("POST /v1/business/subscription/checkout", merchantMw(landlordHandler.CheckoutSubscription))
 	mux.HandleFunc("POST /v1/business/staffs/{staff_id}/transfer", merchantMw(staffHandler.Transfer))
-	mux.HandleFunc("POST /v1/webhooks/payment-hub", landlordHandler.HandlePaymentWebhook)
+	mux.HandleFunc("POST /v1/webhooks/payment/{config_id}", paymentWebhookHandler.HandleWebhook)
 
 	return mux, tokenMaker, landlordRepo, saasRepo, bizRepo, outletRepo, policyEngine
 }
@@ -1102,7 +1239,7 @@ func TestFeature_SubscriptionCheckoutQRIS_AndWebhook(t *testing.T) {
 		AmountMinor: 11100000,
 		BusinessID:  bizID,
 	})
-	whReq := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment-hub", bytes.NewBuffer(whPayload))
+	whReq := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment/cfg-test-saas-1", bytes.NewBuffer(whPayload))
 	whRR := httptest.NewRecorder()
 	mux.ServeHTTP(whRR, whReq)
 
@@ -1117,7 +1254,7 @@ func TestFeature_SubscriptionCheckoutQRIS_AndWebhook(t *testing.T) {
 	}
 
 	// 5. Idempotent check: send same webhook again
-	whReq2 := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment-hub", bytes.NewBuffer(whPayload))
+	whReq2 := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment/cfg-test-saas-1", bytes.NewBuffer(whPayload))
 	whRR2 := httptest.NewRecorder()
 	mux.ServeHTTP(whRR2, whReq2)
 

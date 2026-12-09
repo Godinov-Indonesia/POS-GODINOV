@@ -107,6 +107,13 @@ type POSMasterReceiptConfig struct {
 	Template        ReceiptTemplateConfig `json:"template"`
 }
 
+// POSMasterPaymentConfig membawa status ketersediaan QRIS dinamis bagi klien POS.
+type POSMasterPaymentConfig struct {
+	DynamicQRISEnabled      bool   `json:"dynamic_qris_enabled"`
+	ActiveProvider          string `json:"active_provider,omitempty"`
+	AllowManualQRISFallback bool   `json:"allow_manual_qris_fallback"`
+}
+
 // SyncMasterDataResponse adalah kerangka utama yang akan di-parsing oleh Frontend
 //
 // ⛔ TIDAK BOLEH menumbuhkan `products[].stock` atau `raw_materials[].stock`.
@@ -122,6 +129,7 @@ type SyncMasterDataResponse struct {
 	OutletName    string                  `json:"outlet_name,omitempty"`
 	OutletAddress string                  `json:"outlet_address"`
 	ReceiptConfig *POSMasterReceiptConfig `json:"receipt_config"`
+	PaymentConfig *POSMasterPaymentConfig `json:"payment_config,omitempty"`
 
 	Staffs     []*POSMasterStaff    `json:"staffs"`
 	Categories []*POSMasterCategory `json:"categories"`

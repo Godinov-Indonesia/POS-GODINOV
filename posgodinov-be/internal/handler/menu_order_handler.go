@@ -155,25 +155,6 @@ func (h *MenuOrderHandler) GetPublicOrderStatus(w http.ResponseWriter, r *http.R
 	response.Success(w, http.StatusOK, "Status pesanan ditemukan", order)
 }
 
-func (h *MenuOrderHandler) SimulateMockPayment(w http.ResponseWriter, r *http.Request) {
-	tenant := r.URL.Query().Get("tenant")
-	orderID := r.PathValue("order_id")
-	order, err := h.svc.SimulateMockPayment(r.Context(), tenant, orderID)
-	if err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	response.Success(w, http.StatusOK, "Simulasi pembayaran QRIS berhasil", order)
-}
-
-func (h *MenuOrderHandler) HandleMenuPaymentWebhook(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.HandleMenuPaymentWebhook(r.Context(), r); err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	response.Success(w, http.StatusOK, "Webhook pembayaran diproses", nil)
-}
-
 // ── POS Cashier Endpoints ────────────────────────────────────────────────────
 
 func (h *MenuOrderHandler) ListPOSQueue(w http.ResponseWriter, r *http.Request) {
@@ -220,6 +201,10 @@ func (h *MenuOrderHandler) AcknowledgePOSOrder(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		if errors.Is(err, domain.ErrMenuOrderShiftConflict) {
 			response.Error(w, http.StatusConflict, err.Error(), map[string]string{"code": "MENU_ORDER_SHIFT_CONFLICT"})
+			return
+		}
+		if errors.Is(err, domain.ErrMenuOrderInvalidTransition) {
+			response.Error(w, http.StatusConflict, err.Error(), map[string]string{"code": "MENU_ORDER_INVALID_TRANSITION"})
 			return
 		}
 		response.Error(w, http.StatusBadRequest, err.Error(), nil)

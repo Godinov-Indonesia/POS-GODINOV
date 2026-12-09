@@ -37,6 +37,7 @@ import {
 import { SOStatusBadge } from '@/features/admin/so/components/SOStatusBadge'
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { useSubTour } from '@/features/admin/tour/PageTourController'
+import { createIdempotencyKey } from '@/lib/api/http'
 import { toMinor } from '@/lib/money'
 import { formatDateTimeId } from '@/lib/time'
 import type {
@@ -83,6 +84,15 @@ function SOFormDetailInner({
   const [confirmApprove, setConfirmApprove] = React.useState(false)
   const [confirmReject, setConfirmReject] = React.useState(false)
   const [confirmRecount, setConfirmRecount] = React.useState(false)
+
+  const actionLockRef = React.useRef(false)
+  const approveKeyRef = React.useRef<string | null>(null)
+  const recountKeyRef = React.useRef<string | null>(null)
+
+  React.useEffect(() => {
+    approveKeyRef.current = null
+    recountKeyRef.current = null
+  }, [formId])
 
   // Active Tab for Closed review
   const [reviewTab, setReviewTab] = React.useState<'FINAL' | 'STAFF' | 'HISTORY'>('FINAL')
@@ -168,12 +178,23 @@ function SOFormDetailInner({
   }
 
   const handleApprove = async () => {
+    if (actionLockRef.current || approveMutation.isPending) return
+    actionLockRef.current = true
+    if (!approveKeyRef.current) {
+      approveKeyRef.current = createIdempotencyKey(`so-approve-${formId}`)
+    }
     try {
-      const res = await approveMutation.mutateAsync(formId)
+      const res = await approveMutation.mutateAsync({
+        formId,
+        idempotencyKey: approveKeyRef.current,
+      })
+      approveKeyRef.current = null
       toast.success(`Form SO disetujui! Stok ${res.items_adjusted} bahan baku telah disesuaikan`)
       setConfirmApprove(false)
     } catch (err) {
       toastApiError(err, 'Gagal menyetujui form SO')
+    } finally {
+      actionLockRef.current = false
     }
   }
 
@@ -188,13 +209,24 @@ function SOFormDetailInner({
   }
 
   const handleRecount = async () => {
+    if (actionLockRef.current || recountMutation.isPending) return
+    actionLockRef.current = true
+    if (!recountKeyRef.current) {
+      recountKeyRef.current = createIdempotencyKey(`so-recount-${formId}`)
+    }
     try {
-      const newForm = await recountMutation.mutateAsync(formId)
+      const newForm = await recountMutation.mutateAsync({
+        formId,
+        idempotencyKey: recountKeyRef.current,
+      })
+      recountKeyRef.current = null
       toast.success(`Form recount baru (Recount #${newForm.recount_number}) berhasil dibuat`)
       setConfirmRecount(false)
       router.push(`/admin/inventory/opname/${newForm.id}`)
     } catch (err) {
       toastApiError(err, 'Gagal membuat form recount')
+    } finally {
+      actionLockRef.current = false
     }
   }
 
@@ -590,7 +622,9 @@ function SOFormDetailInner({
       {/* ── MODAL KONFIRMASI ────────────────────────────────────────────── */}
       <ConfirmDialog
         open={confirmPublish}
-        onClose={() => setConfirmPublish(false)}
+        onClose={() => {
+          if (!publishMutation.isPending) setConfirmPublish(false)
+        }}
         onConfirm={handlePublish}
         pending={publishMutation.isPending}
         title="Terbitkan Form Stock Opname?"
@@ -600,7 +634,9 @@ function SOFormDetailInner({
 
       <ConfirmDialog
         open={confirmClose}
-        onClose={() => setConfirmClose(false)}
+        onClose={() => {
+          if (!closeMutation.isPending) setConfirmClose(false)
+        }}
         onConfirm={handleClose}
         pending={closeMutation.isPending}
         title="Tutup Form SO dan Hitung Selisih?"
@@ -610,7 +646,11 @@ function SOFormDetailInner({
 
       <ConfirmDialog
         open={confirmApprove}
-        onClose={() => setConfirmApprove(false)}
+        onClose={() => {
+          if (approveMutation.isPending) return
+          approveKeyRef.current = null
+          setConfirmApprove(false)
+        }}
         onConfirm={handleApprove}
         pending={approveMutation.isPending}
         title="Setujui dan Perbarui Stok Bahan Baku?"
@@ -620,7 +660,9 @@ function SOFormDetailInner({
 
       <ConfirmDialog
         open={confirmReject}
-        onClose={() => setConfirmReject(false)}
+        onClose={() => {
+          if (!rejectMutation.isPending) setConfirmReject(false)
+        }}
         onConfirm={handleReject}
         pending={rejectMutation.isPending}
         title="Tolak Form Stock Opname Ini?"
@@ -630,7 +672,11 @@ function SOFormDetailInner({
 
       <ConfirmDialog
         open={confirmRecount}
-        onClose={() => setConfirmRecount(false)}
+        onClose={() => {
+          if (recountMutation.isPending) return
+          recountKeyRef.current = null
+          setConfirmRecount(false)
+        }}
         onConfirm={handleRecount}
         pending={recountMutation.isPending}
         title="Buka Hitung Ulang (Recount)?"

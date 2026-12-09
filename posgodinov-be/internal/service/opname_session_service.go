@@ -18,6 +18,7 @@ var (
 	ErrSOFormNotOpen     = errors.New("form SO tidak berstatus OPEN")
 	ErrSOFormNotCounting = errors.New("form SO tidak berstatus COUNTING")
 	ErrSOFormNotClosed   = errors.New("form SO tidak berstatus CLOSED")
+	ErrSOFormAlreadyOpen = errors.New("form recount aktif sudah ada untuk form SO ini")
 	ErrSOFormForbidden   = errors.New("form SO bukan milik outlet ini")
 	ErrSOFormNoItems     = errors.New("form SO tidak memiliki material")
 	ErrSOFormNoCounts    = errors.New("belum ada hitungan yang disubmit")
@@ -593,6 +594,15 @@ func (s *opnameSessionService) RecountForm(ctx context.Context, businessID, outl
 		return nil, errors.New("form SO harus berstatus CLOSED atau REJECTED untuk bisa di-recount")
 	}
 
+	if chain, cErr := s.repo.GetRecountChain(ctx, session.ID); cErr == nil {
+		for _, child := range chain {
+			if child != nil && child.RecountOf != nil && *child.RecountOf == session.ID &&
+				(child.Status == domain.SOStatusOpen || child.Status == domain.SOStatusPublished || child.Status == domain.SOStatusCounting) {
+				return nil, ErrSOFormAlreadyOpen
+			}
+		}
+	}
+
 	items, err := s.repo.ListFormItems(ctx, session.ID)
 	if err != nil {
 		return nil, err
@@ -614,16 +624,22 @@ func (s *opnameSessionService) RecountForm(ctx context.Context, businessID, outl
 		CreatedAt:     s.now(),
 	}
 
-	if err := s.repo.Create(ctx, newSession); err != nil {
-		return nil, err
-	}
-
 	var rmIDs []string
 	for _, it := range items {
 		rmIDs = append(rmIDs, it.RawMaterialID)
 	}
 
-	if err := s.repo.SetFormItems(ctx, newSession.ID, rmIDs); err != nil {
+	createFn := func(txCtx context.Context) error {
+		if err := s.repo.Create(txCtx, newSession); err != nil {
+			return err
+		}
+		return s.repo.SetFormItems(txCtx, newSession.ID, rmIDs)
+	}
+	if s.txManager != nil {
+		if err := s.txManager.WithTransaction(ctx, createFn); err != nil {
+			return nil, err
+		}
+	} else if err := createFn(ctx); err != nil {
 		return nil, err
 	}
 

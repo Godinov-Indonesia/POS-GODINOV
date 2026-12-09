@@ -138,5 +138,12 @@ func (s *dunningService) RunDunningCheck(ctx context.Context) error {
 		s.policyEngine.InvalidateCache(sub.BusinessID)
 	}
 
+	// 3. Subscription invoices PENDING yang sudah melewati expired_at -> EXPIRED
+	if expiredCount, err := s.saasRepo.ExpirePendingInvoicesBefore(ctx, now); err != nil {
+		return fmt.Errorf("gagal menandai invoice kedaluwarsa: %w", err)
+	} else if expiredCount > 0 {
+		log.Printf("[dunning] %d invoice langganan PENDING ditandai EXPIRED", expiredCount)
+	}
+
 	return nil
 }

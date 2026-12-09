@@ -8,8 +8,9 @@ import (
 	"syscall"
 	"time"
 
-	"posgodinov-backend/internal/adapter"
+	"posgodinov-backend/internal/adapter/payment"
 	"posgodinov-backend/internal/config"
+	"posgodinov-backend/internal/crypto"
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/handler"
 	"posgodinov-backend/internal/middleware"
@@ -111,10 +112,24 @@ func main() {
 	promoRevRepo := repository.NewPromoRevisionRepository(db)
 	txPromoRepo := repository.NewTransactionPromoRepository(db)
 
-	// Repositori SaaS & Landlord Platform
+	// Repositori SaaS, Landlord Platform & Dynamic Payment Gateways
 	landlordRepo := repository.NewLandlordRepository(db)
 	saasRepo := repository.NewSaaSRepository(db)
+	pgRepo := repository.NewPaymentGatewayRepository(db)
+	posPaymentIntentRepo := repository.NewPosPaymentIntentRepository(db)
 	policyEngine := service.NewPolicyEngine(saasRepo)
+
+	secretBox, usedDevFallback, err := crypto.NewSecretBoxFromEnv(cfg.PaymentEncryptionKey, cfg.AppEnv)
+	if err != nil {
+		logger.Error("failed to initialize payment credential secret box", "error", err)
+		os.Exit(1)
+	}
+	if usedDevFallback {
+		logger.Warn("PAYMENT_ENCRYPTION_KEY is empty; using deterministic dev-only encryption key (NEVER use in production)")
+	}
+	dynamicPaymentRouter := payment.NewDynamicPaymentRouter(pgRepo, secretBox, nil)
+	paymentGatewaySvc := service.NewPaymentGatewayService(pgRepo, landlordRepo, secretBox, dynamicPaymentRouter, cfg.PublicAPIBaseURL)
+	posPaymentSvc := service.NewPosPaymentService(posPaymentIntentRepo, pgRepo, dynamicPaymentRouter, businessManager)
 
 	// Setup Services
 	businessSvc := service.NewBusinessService(businessRepo, tokenMaker, txManager, businessManager,
@@ -134,10 +149,10 @@ func main() {
 	restockLogSvc := service.NewRestockLogService(restockLogRepo, rawMaterialRepo, outletRepo, txManager)
 	categorySvc := service.NewProductCategoryService(categoryRepo, outletRepo,
 		service.WithCategoryMasterVersion(txManager, masterVersionRepo))
-	paymentHubClient := adapter.NewMockPaymentHubAdapterWithSecret(cfg.PaymentWebhookSecret)
 	landlordSvc := service.NewLandlordService(
 		landlordRepo, saasRepo, businessRepo, tokenMaker, policyEngine,
-		service.WithLandlordPaymentHub(paymentHubClient),
+		service.WithLandlordPaymentHub(dynamicPaymentRouter),
+		service.WithLandlordPaymentGatewayRepo(pgRepo),
 		service.WithLandlordTxManager(txManager),
 		service.WithLandlordRevalidateConfig(cfg.LandingPageRevalidateURL, cfg.LandingPageRevalidateSecret),
 	)
@@ -176,6 +191,7 @@ func main() {
 		service.WithPOSBusinessRepository(businessRepo),
 		service.WithPOSOutletRepository(outletRepo),
 		service.WithPOSPromoEngine(promoRepo, promoPkgRepo, promoRevRepo, txPromoRepo),
+		service.WithPOSPaymentConfigResolver(paymentGatewaySvc.ResolvePOSPaymentConfig),
 	)
 	promoSvc := service.NewPromoService(promoRepo, promoRevRepo, outletRepo, productRepo, categoryRepo, txManager, masterVersionRepo, policyEngine)
 	promoPkgSvc := service.NewPromoPackageService(promoPkgRepo, promoRevRepo, outletRepo, productRepo, categoryRepo, txManager, masterVersionRepo, policyEngine)
@@ -252,9 +268,13 @@ func main() {
 	menuOrderRepo := repository.NewMenuOrderRepository(db)
 	menuOrderSvc := service.NewMenuOrderService(
 		businessRepo, outletRepo, categoryRepo, productRepo, promoRepo, promoPkgRepo,
-		menuOrderRepo, paymentHubClient, businessManager, cfg.MenuRootDomain, cfg.MenuQRSigningKey,
+		menuOrderRepo, dynamicPaymentRouter, businessManager, cfg.MenuRootDomain, cfg.MenuQRSigningKey,
+		service.WithMenuOrderPaymentGatewayRepo(pgRepo),
 	)
 	menuOrderHandler := handler.NewMenuOrderHandler(menuOrderSvc)
+	paymentGatewayHandler := handler.NewPaymentGatewayHandler(paymentGatewaySvc, landlordSvc)
+	paymentWebhookHandler := handler.NewPaymentWebhookHandler(dynamicPaymentRouter, pgRepo, landlordSvc, menuOrderSvc, posPaymentSvc, paymentGatewaySvc)
+	posPaymentHandler := handler.NewPosPaymentHandler(posPaymentSvc)
 	dunningSvc := service.NewDunningService(
 		saasRepo,
 		policyEngine,
@@ -300,6 +320,9 @@ func main() {
 		bookkeepingHandler,
 		restockRecHandler,
 		posShiftHandler,
+		paymentGatewayHandler,
+		paymentWebhookHandler,
+		posPaymentHandler,
 		policyEngine,
 	)
 
@@ -337,6 +360,9 @@ func main() {
 				}
 				if err := shiftAutoCloseSvc.RunSweep(cronCtx); err != nil {
 					logger.Error("Shift auto-close sweep error", "error", err)
+				}
+				if err := middleware.CleanupExpiredIdempotencyKeys(cronCtx, db); err != nil {
+					logger.Error("Idempotency key cleanup error", "error", err)
 				}
 			}
 		}

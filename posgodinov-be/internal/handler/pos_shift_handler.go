@@ -233,7 +233,14 @@ func (h *POSShiftHandler) OpenShift(w http.ResponseWriter, r *http.Request) {
 			writeShiftConflict(w, conflictErr)
 			return
 		}
-		if resolved := h.resolveConcurrentConflict(r.Context(), outletID, staffID, deviceID, err); resolved != nil {
+		if idempotentShift, resolved := h.resolveConcurrentConflict(r.Context(), outletID, shiftID, staffID, deviceID, err); idempotentShift != nil {
+			response.Success(w, http.StatusOK, "Shift berhasil dibuka", map[string]any{
+				"shift_id":          idempotentShift.ID,
+				"status":            domain.ShiftStatusOpen,
+				"last_heartbeat_at": idempotentShift.LastHeartbeatAt,
+			})
+			return
+		} else if resolved != nil {
 			writeShiftConflict(w, resolved)
 			return
 		}
@@ -250,17 +257,22 @@ func (h *POSShiftHandler) OpenShift(w http.ResponseWriter, r *http.Request) {
 
 func (h *POSShiftHandler) resolveConcurrentConflict(
 	ctx context.Context,
-	outletID, staffID, deviceID string,
+	outletID, shiftID, staffID, deviceID string,
 	err error,
-) *shiftConflictError {
+) (*domain.Shift, *shiftConflictError) {
 	locker, ok := h.posRepo.(domain.ShiftLockRepository)
 	if !ok || err == nil {
-		return nil
+		return nil, nil
 	}
 	msg := err.Error()
 	if strings.Contains(msg, "uq_shift_open_per_staff") {
 		active, _ := locker.GetOpenShiftByStaff(ctx, staffID)
-		return &shiftConflictError{
+		if active != nil && active.ID == shiftID {
+			_ = h.posRepo.TouchShiftHeartbeat(ctx, active.ID)
+			active.LastHeartbeatAt = time.Now().UTC()
+			return active, nil
+		}
+		return nil, &shiftConflictError{
 			code:        "SHIFT_STAFF_ACTIVE",
 			message:     "Staff masih memiliki shift aktif di perangkat lain",
 			activeShift: active,
@@ -268,13 +280,18 @@ func (h *POSShiftHandler) resolveConcurrentConflict(
 	}
 	if strings.Contains(msg, "uq_shift_open_per_device") {
 		active, _ := locker.GetOpenShiftByDevice(ctx, outletID, deviceID)
-		return &shiftConflictError{
+		if active != nil && active.ID == shiftID {
+			_ = h.posRepo.TouchShiftHeartbeat(ctx, active.ID)
+			active.LastHeartbeatAt = time.Now().UTC()
+			return active, nil
+		}
+		return nil, &shiftConflictError{
 			code:        "SHIFT_DEVICE_ACTIVE",
 			message:     "Perangkat ini masih memiliki shift aktif",
 			activeShift: active,
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 func writeShiftConflict(w http.ResponseWriter, conflict *shiftConflictError) {

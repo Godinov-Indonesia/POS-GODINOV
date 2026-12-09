@@ -26,6 +26,8 @@ export type RequestOptions = Omit<RequestInit, 'headers'> & {
   bareArrayBody?: unknown[]
   /** Injeksi header Authorization. Default `'access'`. */
   auth?: AuthMode
+  /** Header `Idempotency-Key` opsional untuk mencegah pemrosesan ganda saat retry. */
+  idempotencyKey?: string
   headers?: Record<string, string>
   signal?: AbortSignal
   /** Internal — penanda percobaan ulang setelah refresh `401` ([05 §1.4.3]). */
@@ -81,8 +83,17 @@ async function authHeader(mode: AuthMode): Promise<Record<string, string>> {
 
 /* ───────────────────────────── request ───────────────────────────── */
 
+/** Membuat nilai `Idempotency-Key` unik per percobaan aksi tulis. */
+export function createIdempotencyKey(prefix?: string): string {
+  const raw =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+  return prefix ? `${prefix}-${raw}` : raw
+}
+
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const { raw, bareArrayBody, auth = 'access', headers, __retried, ...init } = opts
+  const { raw, bareArrayBody, auth = 'access', idempotencyKey, headers, __retried, ...init } = opts
   void __retried
 
   // Dihitung DI LUAR blok try.
@@ -103,6 +114,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       headers: {
         'Content-Type': 'application/json',
         ...authHeaders,
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         ...headers,
         // Sengaja TIDAK mengirim X-Tenant-ID — backend tidak membacanya ([03 §0]).
       },

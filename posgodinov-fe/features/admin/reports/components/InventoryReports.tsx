@@ -1,6 +1,6 @@
 'use client'
 
-import { AlertTriangle, FileBarChart, ShieldAlert, Trash2 } from 'lucide-react'
+import { AlertTriangle, FileBarChart, ShieldAlert } from 'lucide-react'
 import * as React from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -12,7 +12,6 @@ import { toastApiError } from '@/components/ui/toaster'
 import {
   useOpnameLogs,
   useRestockLogs,
-  useWasteLogs,
 } from '@/features/admin/inventory/hooks/useInventoryOps'
 import { useRawMaterials } from '@/features/admin/inventory/hooks/useRawMaterials'
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
@@ -86,66 +85,6 @@ function RestockTable({ outletId }: { outletId: string }) {
                     <Money minor={log.total_cost_minor} size="sm" />
                   </TD>
                   <TD className="text-fg-muted">{log.supplier_name || '—'}</TD>
-                </TR>
-              )
-            })}
-          </TBody>
-        </Table>
-      )}
-    </div>
-  )
-}
-
-/* ── D-18 Laporan Waste ───────────────────────────────────────────────────── */
-
-export function WasteReport() {
-  return (
-    <div className="flex flex-col gap-4">
-      <PageHeader
-        title="Laporan Waste Bahan Baku"
-        description="Pencatatan sisi Admin. Waste produk jadi dari kasir dilaporkan terpisah."
-      />
-      <OutletGuard>{(outletId) => <WasteTable outletId={outletId} />}</OutletGuard>
-    </div>
-  )
-}
-
-function WasteTable({ outletId }: { outletId: string }) {
-  const { data, isPending, error } = useWasteLogs(outletId)
-  const names = useRawMaterialNames(outletId)
-
-  React.useEffect(() => {
-    if (error) toastApiError(error, 'Gagal memuat laporan waste')
-  }, [error])
-
-  if (isPending) return <SkeletonTable />
-
-  return (
-    <div className="flex flex-col gap-4" data-tour="report-waste-table">
-      {!data?.length ? (
-        <EmptyState icon={Trash2} title="Belum ada riwayat waste bahan baku" />
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Waktu</TH>
-              <TH>Bahan baku</TH>
-              <TH numeric>Jumlah</TH>
-              <TH>Alasan</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {data.map((log) => {
-              const material = names.get(log.raw_material_id)
-              return (
-                <TR key={log.id}>
-                  <TD className="text-fg-muted">{formatDateTimeId(log.created_at)}</TD>
-                  <TD className="font-medium">{material?.name ?? '(bahan baku terhapus)'}</TD>
-                  <TD numeric>
-                    <Num>{formatQuantity(log.quantity)}</Num>{' '}
-                    <span className="text-fg-muted">{material?.unit ?? ''}</span>
-                  </TD>
-                  <TD>{log.reason}</TD>
                 </TR>
               )
             })}

@@ -55,7 +55,9 @@ type LandlordService interface {
 	// Merchant Subscription & Campaigns Self-Service
 	GetTenantSubscription(ctx context.Context, businessID string) (map[string]any, error)
 	CheckoutSubscription(ctx context.Context, businessID string, req *domain.CheckoutSubscriptionRequest) (*domain.CheckoutSubscriptionResponse, error)
-	HandlePaymentWebhook(ctx context.Context, r *http.Request) error
+	HandleVerifiedSubscriptionWebhook(ctx context.Context, payload *domain.PaymentHubWebhookPayload) error
+	ListBusinessInvoices(ctx context.Context, businessID string) ([]domain.SubscriptionInvoice, error)
+	GetBusinessInvoice(ctx context.Context, businessID, invoiceNumber string) (*domain.SubscriptionInvoice, error)
 	GetTenantCampaigns(ctx context.Context, businessID, placement string) ([]domain.SaaSCampaign, error)
 	RecordCampaignClick(ctx context.Context, campaignID string) error
 
@@ -76,6 +78,12 @@ type LandlordOption func(*landlordService)
 func WithLandlordPaymentHub(client domain.PaymentHubClient) LandlordOption {
 	return func(s *landlordService) {
 		s.paymentHub = client
+	}
+}
+
+func WithLandlordPaymentGatewayRepo(pgRepo domain.PaymentGatewayRepository) LandlordOption {
+	return func(s *landlordService) {
+		s.pgRepo = pgRepo
 	}
 }
 
@@ -105,6 +113,7 @@ type landlordService struct {
 	tokenMaker       token.TokenMaker
 	policyEngine     domain.PolicyEngine
 	paymentHub       domain.PaymentHubClient
+	pgRepo           domain.PaymentGatewayRepository
 	txManager        database.TransactionManager
 	revalidateURL    string
 	revalidateSecret string
@@ -708,24 +717,57 @@ func (s *landlordService) CheckoutSubscription(ctx context.Context, businessID s
 
 	// 2. Bayar via Gateway (QRIS / VA / dll)
 	if s.paymentHub == nil {
-		return nil, errors.New("payment hub gateway belum terkonfigurasi")
+		return nil, domain.ErrPaymentGatewayNotConfigured
+	}
+
+	invID := utils.NewUUID()
+	var customerEmail string
+	if s.businessRepo != nil {
+		if biz, bErr := s.businessRepo.GetByID(ctx, businessID); bErr == nil && biz != nil {
+			customerEmail = biz.Email
+		}
+	}
+	frontendURL := strings.TrimRight(os.Getenv("FRONTEND_URL"), "/")
+	if frontendURL == "" {
+		frontendURL = "http://localhost:3000"
 	}
 
 	checkoutResp, err := s.paymentHub.CreateSubscriptionInvoice(ctx, &domain.SubscriptionInvoiceRequest{
-		InvoiceNumber: invNum,
-		BusinessID:    businessID,
-		PlanName:      plan.Name,
-		AmountMinor:   amount,
-		TaxMinor:      tax,
-		TotalMinor:    total,
+		InvoiceID:          invID,
+		InvoiceNumber:      invNum,
+		BusinessID:         businessID,
+		PlanName:           plan.Name,
+		AmountMinor:        amount,
+		TaxMinor:           tax,
+		TotalMinor:         total,
+		PaymentMethod:      req.PaymentMethod,
+		CustomerEmail:      customerEmail,
+		SuccessRedirectURL: fmt.Sprintf("%s/dashboard/billing?invoice=%s&status=success", frontendURL, url.QueryEscape(invNum)),
+		FailureRedirectURL: fmt.Sprintf("%s/dashboard/billing?invoice=%s&status=failed", frontendURL, url.QueryEscape(invNum)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("gagal membuat invoice pembayaran: %w", err)
 	}
 
 	expiredAt := now.Add(24 * time.Hour)
+	if checkoutResp.ExpiredAt != nil && !checkoutResp.ExpiredAt.IsZero() {
+		expiredAt = *checkoutResp.ExpiredAt
+	}
+
+	gatewayName := strings.TrimSpace(checkoutResp.Provider)
+	if gatewayName == "" {
+		gatewayName = "PAYMENT_GATEWAY"
+	}
+	var cfgIDPtr, providerPtr *string
+	if cid := strings.TrimSpace(checkoutResp.GatewayConfigID); cid != "" {
+		cfgIDPtr = &cid
+	}
+	if prov := strings.TrimSpace(checkoutResp.Provider); prov != "" {
+		providerPtr = &prov
+	}
+
 	inv := &domain.SubscriptionInvoice{
-		ID:               utils.NewUUID(),
+		ID:               invID,
 		BusinessID:       businessID,
 		SubscriptionID:   sub.ID,
 		InvoiceNumber:    invNum,
@@ -735,7 +777,9 @@ func (s *landlordService) CheckoutSubscription(ctx context.Context, businessID s
 		TaxMinor:         tax,
 		TotalMinor:       total,
 		Status:           "PENDING",
-		PaymentGateway:   "GODINOV_PAYMENT_HUB",
+		PaymentGateway:   gatewayName,
+		GatewayConfigID:  cfgIDPtr,
+		Provider:         providerPtr,
 		GatewayReference: checkoutResp.GatewayReference,
 		PaymentMethod:    req.PaymentMethod,
 		PaymentURL:       checkoutResp.PaymentURL,
@@ -772,35 +816,46 @@ func (s *landlordService) CheckoutSubscription(ctx context.Context, businessID s
 		GatewayReference: checkoutResp.GatewayReference,
 		PaymentURL:       checkoutResp.PaymentURL,
 		QRPayload:        checkoutResp.QRPayload,
+		QRImageURL:       checkoutResp.QRImageURL,
 		VANumber:         checkoutResp.VANumber,
+		ExpiredAt:        &expiredAt,
 	}, nil
 }
 
-func (s *landlordService) HandlePaymentWebhook(ctx context.Context, r *http.Request) error {
-	if s.paymentHub == nil {
-		return errors.New("payment hub belum terkonfigurasi")
+func (s *landlordService) HandleVerifiedSubscriptionWebhook(ctx context.Context, payload *domain.PaymentHubWebhookPayload) error {
+	if payload == nil {
+		return errors.New("payload webhook tidak boleh nil")
 	}
+	return s.applySubscriptionPaymentEvent(ctx, payload, "Upgrade via payment webhook invoice %s")
+}
 
-	payload, err := s.paymentHub.VerifyWebhookSignature(r)
-	if err != nil {
-		return fmt.Errorf("verifikasi webhook gagal: %w", err)
-	}
-
+func (s *landlordService) applySubscriptionPaymentEvent(ctx context.Context, payload *domain.PaymentHubWebhookPayload, remarksFmt string) error {
 	now := time.Now()
 	var invalidatedBusinessID string
+	var settledRef string
+	var finalRouteStatus string
 
-	err = s.withTx(ctx, func(txCtx context.Context) error {
-		inv, err := s.saasRepo.GetInvoiceByReference(txCtx, payload.ReferenceID)
+	err := s.withTx(ctx, func(txCtx context.Context) error {
+		inv, err := s.saasRepo.GetInvoiceByReferenceForUpdate(txCtx, payload.ReferenceID)
+		if (err != nil || inv == nil) && payload.ExternalID != "" && payload.ExternalID != payload.ReferenceID {
+			inv, err = s.saasRepo.GetInvoiceByReferenceForUpdate(txCtx, payload.ExternalID)
+		}
 		if err != nil || inv == nil {
 			return errors.New("invoice pembayaran tidak ditemukan")
 		}
+		settledRef = inv.GatewayReference
 
-		// Idempotency check: jika sudah PAID, jangan proses ulang
+		// Idempotency check: jika sudah PAID, jangan proses ulang.
 		if inv.Status == "PAID" {
+			finalRouteStatus = "PAID"
 			return nil
 		}
 
 		if payload.Event == "payment.settled" {
+			if payload.AmountMinor > 0 && payload.AmountMinor != inv.TotalMinor {
+				return fmt.Errorf("nominal pembayaran webhook (%d sen) tidak cocok dengan total invoice (%d sen)", payload.AmountMinor, inv.TotalMinor)
+			}
+
 			if err := s.saasRepo.UpdateInvoiceStatus(txCtx, inv.ID, "PAID", &now); err != nil {
 				return err
 			}
@@ -827,17 +882,21 @@ func (s *landlordService) HandlePaymentWebhook(ctx context.Context, r *http.Requ
 				Event:          "UPGRADED",
 				FromPlanID:     &oldPlanID,
 				ToPlanID:       inv.PlanID,
-				Remarks:        fmt.Sprintf("Upgrade via payment webhook invoice %s", inv.InvoiceNumber),
+				Remarks:        fmt.Sprintf(remarksFmt, inv.InvoiceNumber),
 				CreatedAt:      now,
 			}); err != nil {
 				return err
 			}
 
 			invalidatedBusinessID = inv.BusinessID
+			finalRouteStatus = "PAID"
 		} else if payload.Event == "payment.expired" {
-			if err := s.saasRepo.UpdateInvoiceStatus(txCtx, inv.ID, "EXPIRED", nil); err != nil {
-				return err
+			if inv.Status == "PENDING" {
+				if err := s.saasRepo.UpdateInvoiceStatus(txCtx, inv.ID, "EXPIRED", nil); err != nil {
+					return err
+				}
 			}
+			finalRouteStatus = "EXPIRED"
 		}
 
 		return nil
@@ -846,11 +905,71 @@ func (s *landlordService) HandlePaymentWebhook(ctx context.Context, r *http.Requ
 		return err
 	}
 
-	if invalidatedBusinessID != "" {
+	if invalidatedBusinessID != "" && s.policyEngine != nil {
 		s.policyEngine.InvalidateCache(invalidatedBusinessID)
+	}
+	if s.pgRepo != nil && settledRef != "" && finalRouteStatus != "" {
+		_ = s.pgRepo.UpdateWebhookRouteStatus(ctx, settledRef, finalRouteStatus)
 	}
 
 	return nil
+}
+
+func (s *landlordService) ListBusinessInvoices(ctx context.Context, businessID string) ([]domain.SubscriptionInvoice, error) {
+	invoices, err := s.saasRepo.ListInvoicesByBusinessID(ctx, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if invoices == nil {
+		return []domain.SubscriptionInvoice{}, nil
+	}
+	return invoices, nil
+}
+
+func (s *landlordService) GetBusinessInvoice(ctx context.Context, businessID, invoiceNumber string) (*domain.SubscriptionInvoice, error) {
+	inv, err := s.saasRepo.GetInvoiceByNumber(ctx, businessID, invoiceNumber)
+	if err != nil {
+		return nil, err
+	}
+	if inv.Status == "PENDING" && strings.TrimSpace(inv.GatewayReference) != "" && s.paymentHub != nil {
+		var (
+			st   *domain.PaymentStatusResult
+			sErr error
+		)
+		if router, ok := s.paymentHub.(domain.PaymentHubRouter); ok && inv.GatewayConfigID != nil && strings.TrimSpace(*inv.GatewayConfigID) != "" {
+			st, sErr = router.CheckPaymentStatusWithConfig(ctx, *inv.GatewayConfigID, inv.GatewayReference)
+		} else {
+			st, sErr = s.paymentHub.CheckPaymentStatus(ctx, inv.GatewayReference)
+		}
+		if sErr == nil && st != nil {
+			switch st.Status {
+			case "PAID":
+				if applyErr := s.applySubscriptionPaymentEvent(ctx, &domain.PaymentHubWebhookPayload{
+					Event:       "payment.settled",
+					ReferenceID: inv.GatewayReference,
+					ExternalID:  inv.InvoiceNumber,
+					AmountMinor: inv.TotalMinor,
+					BusinessID:  inv.BusinessID,
+				}, "Upgrade via live status sync invoice %s"); applyErr == nil {
+					if refreshed, rErr := s.saasRepo.GetInvoiceByNumber(ctx, businessID, invoiceNumber); rErr == nil && refreshed != nil {
+						return refreshed, nil
+					}
+				}
+			case "EXPIRED", "CANCELLED":
+				if applyErr := s.applySubscriptionPaymentEvent(ctx, &domain.PaymentHubWebhookPayload{
+					Event:       "payment.expired",
+					ReferenceID: inv.GatewayReference,
+					ExternalID:  inv.InvoiceNumber,
+					BusinessID:  inv.BusinessID,
+				}, "Invoice expired via status sync %s"); applyErr == nil {
+					if refreshed, rErr := s.saasRepo.GetInvoiceByNumber(ctx, businessID, invoiceNumber); rErr == nil && refreshed != nil {
+						return refreshed, nil
+					}
+				}
+			}
+		}
+	}
+	return inv, nil
 }
 
 func (s *landlordService) GetTenantCampaigns(ctx context.Context, businessID, placement string) ([]domain.SaaSCampaign, error) {

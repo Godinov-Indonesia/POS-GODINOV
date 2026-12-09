@@ -53,10 +53,10 @@ export function DashboardTopProducts({
         </div>
 
         <Link
-          href="/admin/reports/transactions"
+          href="/admin/reports/shift-reconciliation"
           className={buttonVariants({ variant: 'ghost', size: 'sm' })}
         >
-          Lihat Transaksi
+          Lihat Rekonsiliasi Shift
           <ArrowRight className="size-3.5" aria-hidden="true" />
         </Link>
       </CardHeader>

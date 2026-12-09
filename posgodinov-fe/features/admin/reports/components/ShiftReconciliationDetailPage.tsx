@@ -41,6 +41,7 @@ import {
 import { OutletGuard } from '@/features/admin/shell/OutletGuard'
 import { PageHeader } from '@/features/admin/shell/PageHeader'
 import type { ShiftDetailView } from '@/lib/api/endpoints/reports'
+import { createIdempotencyKey } from '@/lib/api/http'
 import { formatDateTimeId } from '@/lib/time'
 import { cn } from '@/lib/utils/cn'
 import { humanizeEnum } from '@/lib/utils/humanize'
@@ -84,6 +85,12 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
   const [rejectState, setRejectState] = React.useState<{ key: string; reason: string } | null>(null)
   const [emergencyOpen, setEmergencyOpen] = React.useState(false)
   const [emergencyReason, setEmergencyReason] = React.useState('')
+  const actionLockRef = React.useRef(false)
+  const emergencyCloseKeyRef = React.useRef<string | null>(null)
+
+  React.useEffect(() => {
+    emergencyCloseKeyRef.current = null
+  }, [shiftId])
 
   const { data: detail, isLoading, error } = useShiftDetail(outletId, shiftId)
   const reviewMutation = useReviewShiftEvent(outletId, shiftId)
@@ -117,14 +124,31 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
     }
   }
 
+  const closeEmergencyDialog = () => {
+    if (emergencyCloseMutation.isPending) return
+    emergencyCloseKeyRef.current = null
+    setEmergencyOpen(false)
+  }
+
   const handleEmergencyClose = async () => {
+    if (actionLockRef.current || emergencyCloseMutation.isPending) return
+    actionLockRef.current = true
+    if (!emergencyCloseKeyRef.current) {
+      emergencyCloseKeyRef.current = createIdempotencyKey(`shift-emergency-${shiftId}`)
+    }
     try {
-      await emergencyCloseMutation.mutateAsync({ reason: emergencyReason })
+      await emergencyCloseMutation.mutateAsync({
+        reason: emergencyReason,
+        idempotencyKey: emergencyCloseKeyRef.current,
+      })
+      emergencyCloseKeyRef.current = null
       setEmergencyOpen(false)
       setEmergencyReason('')
       toast.success('Shift berhasil ditutup darurat dan direkonsiliasi.')
     } catch (err) {
       toastApiError(err, 'Gagal menutup shift darurat')
+    } finally {
+      actionLockRef.current = false
     }
   }
 
@@ -937,7 +961,7 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
       {/* ── Dialog Konfirmasi Tutup Shift Darurat ────────────────────────── */}
       <Dialog
         open={emergencyOpen}
-        onClose={() => setEmergencyOpen(false)}
+        onClose={closeEmergencyDialog}
         tone="danger"
         title="Tutup Shift Darurat?"
         description="Gunakan aksi ini jika tablet kasir rusak, hilang, atau kasir lupa menutup shift. Server akan menutup shift dan menghitung rekonsiliasi berdasarkan transaksi yang sudah tersinkron."
@@ -945,7 +969,7 @@ function ShiftDetailContent({ outletId, shiftId }: { outletId: string; shiftId: 
           <div className="flex items-center gap-6">
             <Button
               variant="neutral"
-              onClick={() => setEmergencyOpen(false)}
+              onClick={closeEmergencyDialog}
               disabled={emergencyCloseMutation.isPending}
             >
               Batal
