@@ -13,16 +13,17 @@ export function HeroSection() {
     >
       <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-[72px]">
         <h1 id="hero-heading" className="sr-only">
-          Kasir &amp; ERP untuk semua bisnis
+          Kasir &amp; stok pintar untuk semua bisnis
         </h1>
 
         <div className="grid items-center gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] xl:gap-0 min-[1400px]:grid-cols-[minmax(0,1fr)_minmax(0,680px)_minmax(0,1fr)]">
           <p
             aria-hidden="true"
-            className="order-1 text-center text-[44px] font-medium leading-[0.98] tracking-[-0.03em] text-[#0F172A] sm:text-[56px] xl:order-none xl:pr-6 xl:text-right xl:text-[52px] min-[1400px]:text-[68px]"
+            className="order-1 text-center text-[44px] font-medium leading-[0.98] tracking-[-0.03em] text-[#0F172A] sm:text-[56px] xl:order-none xl:pr-6 xl:text-right xl:text-[57px] min-[1400px]:text-[68px]"
           >
-            Kasir
-            <br className="hidden xl:block" /> &amp; ERP
+            Kasir 
+            <br className="hidden xl:block" /> &amp; stok
+            <br className="hidden xl:block" />  pintar
           </p>
 
           <div className="relative order-2 mx-auto w-full max-w-[680px] overflow-hidden rounded-2xl xl:order-none xl:rounded-none">
@@ -39,7 +40,7 @@ export function HeroSection() {
 
           <p
             aria-hidden="true"
-            className="order-3 text-center text-[44px] font-medium leading-[0.98] tracking-[-0.03em] text-[#0F172A] sm:text-[56px] xl:order-none xl:pl-6 xl:text-left xl:text-[52px] min-[1400px]:text-[68px]"
+            className="order-3 text-center text-[44px] font-medium leading-[0.98] tracking-[-0.03em] text-[#0F172A] sm:text-[56px] xl:order-none xl:pl-6 xl:text-left xl:text-[57px] min-[1400px]:text-[68px]"
           >
             untuk semua
             <br className="hidden xl:block" /> bisnis
