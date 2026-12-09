@@ -15,38 +15,62 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://posgodinov.com"),
+  metadataBase: new URL("https://pos.godinov.id"),
   title: {
-    default: "Godinov POS | Sistem Kasir Handal dan Aman",
+    default: "Godinov POS — Kasir & Stok Pintar Offline-First untuk Semua Bisnis",
     template: "%s | Godinov POS",
   },
   description:
-    "Godinov POS terus melayani transaksi walau internet mati total, menjaga uang kas tetap aman dari kebocoran dan manipulasi.",
+    "Aplikasi kasir (POS) Android offline-first, dual-stock otomatis, stock opname mobile, dan QR menu meja untuk kafe, resto, & retail Indonesia. Mulai Rp 0, Pro 5 outlet Rp 79.000/bln.",
   keywords: [
-    "POS",
-    "Aplikasi Kasir",
-    "Kasir Toko",
-    "Kasir Restoran",
-    "Kasir Multi Outlet",
-    "Anti Kebocoran Kas",
-    "F&B",
-    "Retail",
+    "aplikasi kasir",
+    "POS offline first",
+    "aplikasi kasir android",
+    "kasir kafe restoran",
+    "stock opname mobile",
+    "QR menu meja",
+    "POS UMKM Indonesia",
+    "Godinov POS",
   ],
-  authors: [{ name: "Godinov POS" }],
+  authors: [{ name: "Godinov Indonesia", url: "https://godinov.id" }],
+  creator: "Godinov Indonesia",
+  publisher: "Godinov Indonesia",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   openGraph: {
     type: "website",
     locale: "id_ID",
-    url: "https://posgodinov.com",
+    url: "https://pos.godinov.id",
     siteName: "Godinov POS",
-    title: "Godinov POS | Kasir Tetap Jalan, Uang Tetap Aman",
+    title: "Godinov POS — Kasir & Stok Pintar Offline-First untuk Semua Bisnis",
     description:
-      "Sistem kasir handal dengan perlindungan anti-kebocoran kas untuk bisnis multi-outlet retail dan F&B.",
+      "Aplikasi kasir (POS) Android offline-first, dual-stock otomatis, stock opname mobile, dan QR menu meja untuk kafe, resto, & retail Indonesia. Mulai Rp 0, Pro 5 outlet Rp 79.000/bln.",
+    images: [
+      {
+        url: "/og-godinov-pos.png",
+        width: 1200,
+        height: 630,
+        alt: "Godinov POS — Kasir & Stok Pintar",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Godinov POS | Kasir Tetap Jalan, Uang Tetap Aman",
+    title: "Godinov POS — Kasir & Stok Pintar Offline-First untuk Semua Bisnis",
     description:
-      "Sistem kasir handal dengan perlindungan anti-kebocoran kas untuk bisnis multi-outlet retail dan F&B.",
+      "Aplikasi kasir (POS) Android offline-first, dual-stock otomatis, stock opname mobile, dan QR menu meja untuk kafe, resto, & retail Indonesia. Mulai Rp 0, Pro 5 outlet Rp 79.000/bln.",
+    images: ["/og-godinov-pos.png"],
   },
 };
 

@@ -1,4 +1,5 @@
 import { getLandingPageData, getMergedLandingContent } from "@/lib/api/landing";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { HeroSection } from "@/components/sections/HeroSection";
 import { BusinessSelector } from "@/components/sections/BusinessSelector";
 import { HighlightsSection } from "@/components/sections/HighlightsSection";
@@ -15,6 +16,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd plans={content.pricing.plans} faqItems={content.faq.items} />
       <HeroSection />
       <BusinessSelector />
       <HighlightsSection />
