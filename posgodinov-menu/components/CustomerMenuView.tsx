@@ -88,18 +88,24 @@ export function CustomerMenuView({ tenant, outletCode, tableCode, sig }: Props) 
 
   // Welcome Promo Bundling Popup — tampil 1× per sesi browser jika ada paket aktif berposter
   React.useEffect(() => {
-    if (!data || !data.packages.length) return
+    if (!data || !data.packages.length || typeof window === 'undefined') return
     const featured = data.packages.find((p) => Boolean(p.image_url?.trim()))
     if (!featured) return
     const storageKey = `godinov-menu-promo-seen:${scopeKey}`
     try {
-      if (typeof window !== 'undefined' && !window.sessionStorage.getItem(storageKey)) {
-        window.sessionStorage.setItem(storageKey, '1')
-        setPromoModalPkg(featured)
-      }
+      if (window.sessionStorage.getItem(storageKey)) return
     } catch {
-      // Abaikan jika sessionStorage diblokir private mode
+      return
     }
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.setItem(storageKey, '1')
+      } catch {
+        // Abaikan jika sessionStorage diblokir private mode
+      }
+      setPromoModalPkg(featured)
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [data, scopeKey])
 
   const checkoutMut = useMutation({
