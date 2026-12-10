@@ -43,7 +43,11 @@ const num = (raw: string): number => {
 }
 
 /** D-15 Form Restock — satuan & massal ([04 §B.1]). */
-export function RestockForm() {
+export function RestockForm({
+  onCreatePO,
+}: {
+  onCreatePO?: (rawMaterialIds: string[]) => void
+} = {}) {
   return (
     <div className="flex flex-col gap-4">
       <div className="print:hidden">
@@ -52,7 +56,9 @@ export function RestockForm() {
           description="Pembelian bahan baku. Menambah stok dan menghitung ulang HPP."
         />
       </div>
-      <OutletGuard>{(outletId) => <RestockInner outletId={outletId} />}</OutletGuard>
+      <OutletGuard>
+        {(outletId) => <RestockInner outletId={outletId} onCreatePO={onCreatePO} />}
+      </OutletGuard>
     </div>
   )
 }
@@ -63,7 +69,13 @@ const formatPackageCostInput = (costPerPackageMinor: number): string => {
   return String(Math.round(major * 100) / 100)
 }
 
-function RestockInner({ outletId }: { outletId: string }) {
+function RestockInner({
+  outletId,
+  onCreatePO,
+}: {
+  outletId: string
+  onCreatePO?: (rawMaterialIds: string[]) => void
+}) {
   const router = useRouter()
   const { data: materials, isPending } = useRawMaterials(outletId)
   const createRestock = useCreateRestockBulk(outletId)
@@ -202,7 +214,11 @@ function RestockInner({ outletId }: { outletId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <RestockRecommendationsPanel outletId={outletId} onApplyToForm={applyRecommendedItems} />
+      <RestockRecommendationsPanel
+        outletId={outletId}
+        onApplyToForm={applyRecommendedItems}
+        onCreatePO={onCreatePO}
+      />
 
       <form onSubmit={submit} className="flex flex-col gap-4 print:hidden">
       <Card data-tour="restock-rows-area">

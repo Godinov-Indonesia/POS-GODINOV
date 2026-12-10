@@ -7,6 +7,7 @@ import {
   Clock,
   Download,
   PackageCheck,
+  ShoppingBag,
   Sparkles,
 } from 'lucide-react'
 import * as React from 'react'
@@ -36,11 +37,13 @@ import { cn } from '@/lib/utils/cn'
 export type RestockRecommendationsPanelProps = {
   outletId: string
   onApplyToForm: (items: RestockRecommendationItemView[]) => void
+  onCreatePO?: (rawMaterialIds: string[]) => void
 }
 
 export function RestockRecommendationsPanel({
   outletId,
   onApplyToForm,
+  onCreatePO,
 }: RestockRecommendationsPanelProps) {
   const activeOutlet = useActiveOutlet()
   const [excludedByKey, setExcludedByKey] = React.useState<Record<string, string[]>>({})
@@ -160,6 +163,18 @@ export function RestockRecommendationsPanel({
                 <Download className="size-4" aria-hidden="true" />
                 Unduh / Cetak Daftar Belanja
               </Button>
+
+              {onCreatePO && (
+                <Button
+                  variant="neutral"
+                  size="sm"
+                  disabled={isPending || selectedItems.length === 0}
+                  onClick={() => onCreatePO(selectedItems.map((it) => it.rawMaterialId))}
+                >
+                  <ShoppingBag className="size-4" aria-hidden="true" />
+                  Buat PO dari Pilihan
+                </Button>
+              )}
 
               <Button
                 variant="primary"

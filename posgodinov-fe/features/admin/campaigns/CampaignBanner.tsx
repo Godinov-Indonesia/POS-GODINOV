@@ -9,11 +9,16 @@ import {
   Crown,
   ExternalLink,
   Megaphone,
+  ShoppingBag,
   type LucideIcon,
 } from 'lucide-react'
 import * as React from 'react'
 
 import { getCampaigns, recordCampaignClick } from '@/lib/api/endpoints/campaigns'
+import {
+  recordSupplierAdClick,
+  recordSupplierAdImpression,
+} from '@/lib/api/endpoints/purchase-orders'
 import { getSubscription } from '@/lib/api/endpoints/subscription'
 import type { SaaSCampaign, SaaSCampaignActionType } from '@/lib/types/api'
 
@@ -50,6 +55,14 @@ const ACTION_THEMES: Record<SaaSCampaignActionType, ActionTheme> = {
     background: '#007B71',
     glow: 'radial-gradient(circle at 78% 50%, rgba(255,255,255,0.20), transparent 48%)',
     ctaColor: '#007B71',
+  },
+  SUPPLIER_PRODUCT_PO: {
+    category: 'Promo Supplier',
+    icon: ShoppingBag,
+    motif: ShoppingBag,
+    background: '#004AC6',
+    glow: 'radial-gradient(circle at 78% 50%, rgba(0,123,113,0.45), transparent 50%)',
+    ctaColor: '#004AC6',
   },
 }
 
@@ -107,8 +120,22 @@ export function CampaignBanner() {
     }
   }, [startInterval])
 
+  const seenImpressionsRef = React.useRef<Set<string>>(new Set())
+
+  const activeSlide = slides.length > 0 ? slides[index % slides.length] : null
+  React.useEffect(() => {
+    if (!activeSlide || activeSlide.action_type !== 'SUPPLIER_PRODUCT_PO') return
+    if (seenImpressionsRef.current.has(activeSlide.id)) return
+    seenImpressionsRef.current.add(activeSlide.id)
+    void recordSupplierAdImpression(activeSlide.id).catch(() => {})
+  }, [activeSlide])
+
   const handleAction = (slide: SaaSCampaign) => {
-    void recordCampaignClick(slide.id).catch(() => {})
+    if (slide.action_type === 'SUPPLIER_PRODUCT_PO') {
+      void recordSupplierAdClick(slide.id).catch(() => {})
+    } else {
+      void recordCampaignClick(slide.id).catch(() => {})
+    }
     if (slide.action_type !== 'INFO_ONLY' && slide.action_url) {
       if (slide.action_type === 'EXTERNAL_URL') {
         window.open(slide.action_url, '_blank', 'noopener,noreferrer')

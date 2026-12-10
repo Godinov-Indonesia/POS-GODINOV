@@ -769,7 +769,11 @@ export type UpdateRawMaterialRequest = {
 /* ═══════════════════════ SaaS Subscription & Campaigns ═══════════════════════ */
 
 export type SaaSCampaignFormat = 'POPUP_MODAL' | 'CAROUSEL_SLIDE' | 'HEADER_BANNER'
-export type SaaSCampaignActionType = 'INTERNAL_UPGRADE' | 'EXTERNAL_URL' | 'INFO_ONLY'
+export type SaaSCampaignActionType =
+  | 'INTERNAL_UPGRADE'
+  | 'EXTERNAL_URL'
+  | 'INFO_ONLY'
+  | 'SUPPLIER_PRODUCT_PO'
 export type SaaSCampaignTargetTier = 'FREE_ONLY' | 'ALL'
 
 export type SaaSCampaign = {

@@ -8,6 +8,10 @@ import * as React from 'react'
 import { useTour } from '@/features/admin/tour/PageTourController'
 import { canShowCampaignPopup } from '@/features/admin/tour/tour-gate'
 import { getCampaigns, recordCampaignClick } from '@/lib/api/endpoints/campaigns'
+import {
+  recordSupplierAdClick,
+  recordSupplierAdImpression,
+} from '@/lib/api/endpoints/purchase-orders'
 import { getSubscription } from '@/lib/api/endpoints/subscription'
 import { useSessionStore } from '@/lib/auth/session-store'
 import type { SaaSCampaign } from '@/lib/types/api'
@@ -170,9 +174,22 @@ export function CampaignPopup() {
     }
   }, [current, advanceOrClose, isAnyTourOpen, popupAllowed])
 
+  const seenPopupImpressionsRef = React.useRef<Set<string>>(new Set())
+
+  React.useEffect(() => {
+    if (!current || current.action_type !== 'SUPPLIER_PRODUCT_PO') return
+    if (seenPopupImpressionsRef.current.has(current.id)) return
+    seenPopupImpressionsRef.current.add(current.id)
+    void recordSupplierAdImpression(current.id).catch(() => {})
+  }, [current])
+
   const handleBannerClick = () => {
     if (!current) return
-    void recordCampaignClick(current.id).catch(() => {})
+    if (current.action_type === 'SUPPLIER_PRODUCT_PO') {
+      void recordSupplierAdClick(current.id).catch(() => {})
+    } else {
+      void recordCampaignClick(current.id).catch(() => {})
+    }
 
     if (current.action_type === 'EXTERNAL_URL' && current.action_url) {
       window.open(current.action_url, '_blank', 'noopener,noreferrer')
