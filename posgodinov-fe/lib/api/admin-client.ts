@@ -1,58 +1,31 @@
 /**
- * Klien Admin — terikat access token. docs/05 §1.4.3 (Mekanisme 3).
+ * Klien Admin — melalui Next.js BFF (`/api/be/*`) dengan cookie `HttpOnly`.
  *
- * Seluruh endpoint `/v1/business/*` melewati berkas ini. Backend dapat menolak
- * token lebih awal dari perkiraan klien (mis. jam klien mundur), sehingga satu
- * kali percobaan ulang setelah refresh adalah keharusan, bukan optimasi.
- *
- * HEADER X-Business-ID ([Postman Collection §Business Dashboard]):
- * Backend kini mewajibkan header ini pada setiap request `/v1/business/*`.
- * Nilainya berasal dari `business.id` pada response login yang sudah tersimpan
- * di session store. Header ini diinjeksi satu kali di sini — seluruh endpoint
- * admin melewati `withRetryOn401`, sehingga tidak ada titik lain yang perlu diubah.
+ * Header `Authorization` dan `X-Business-ID` serta pemulihan otomatis `401`
+ * (refresh token) seluruhnya dijalankan di server oleh `/api/be/[...path]`.
+ * Jika server tetap mengembalikan `401` atau `403 SUSPENDED`, sesi sudah tidak
+ * dapat dipulihkan dan klien langsung menjalankan `hardLogout`.
  */
 
 import { PosApiError } from '@/lib/api/errors'
 import { request, requestList, type RequestOptions } from '@/lib/api/http'
-import { refreshAccessToken } from '@/lib/auth/session-manager'
+import { hardLogout } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
 import type { ApiPaginatedEnvelope } from '@/lib/types/api'
 
-/**
- * Membaca `business.id` dari session store dan melempar bila tidak ada.
- *
- * Kegagalan di sini berarti sesi tidak lengkap — sama bersifatnya dengan token
- * yang tidak ada, bukan kegagalan jaringan. Dikerjakan sebelum `fetch` agar
- * catch-block transport tidak menangkapnya sebagai galat jaringan.
- */
-function businessIdHeader(): Record<string, string> {
+function withOptionalBusinessId(opts: RequestOptions): RequestOptions {
   const businessId = useSessionStore.getState().business?.id
-  if (!businessId) {
-    throw new PosApiError(
-      401,
-      'Business ID tidak tersedia — silakan login ulang',
-    )
-  }
-  return { 'X-Business-ID': businessId }
-}
-
-/**
- * Menggabungkan header X-Business-ID ke dalam opts sebelum request dijalankan.
- * Merge dilakukan di sini — bukan di dalam `withRetryOn401` — agar header
- * terbaca ulang saat percobaan ulang setelah refresh (token baru, ID tetap).
- */
-function withBusinessId(opts: RequestOptions): RequestOptions {
+  if (!businessId) return opts
   return {
     ...opts,
     headers: {
       ...opts.headers,
-      ...businessIdHeader(),
+      'X-Business-ID': businessId,
     },
   }
 }
 
-async function withRetryOn401<T>(
-  path: string,
+async function withSessionGuard<T>(
   opts: RequestOptions,
   run: (o: RequestOptions) => Promise<T>,
 ): Promise<T> {
@@ -64,22 +37,19 @@ async function withRetryOn401<T>(
       e.statusCode === 403 &&
       e.message.toUpperCase().includes('SUSPENDED')
     ) {
-      useSessionStore.getState().clear('expired')
-      if (typeof window !== 'undefined') {
-        window.location.replace('/login?reason=suspended')
-      }
+      hardLogout('suspended')
       throw e
     }
-    if (e instanceof PosApiError && e.isUnauthorized && !opts.__retried) {
-      await refreshAccessToken() // melempar → logout paksa
-      return run({ ...opts, auth: 'access', __retried: true })
+    if (e instanceof PosApiError && e.isUnauthorized) {
+      hardLogout('expired')
+      throw e
     }
     throw e
   }
 }
 
 export function adminRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  return withRetryOn401(path, withBusinessId(opts), (o) => request<T>(path, o))
+  return withSessionGuard(withOptionalBusinessId(opts), (o) => request<T>(path, o))
 }
 
 /**
@@ -87,7 +57,7 @@ export function adminRequest<T>(path: string, opts: RequestOptions = {}): Promis
  * Tidak ada endpoint koleksi yang boleh memanggil `adminRequest<T[]>()`.
  */
 export function adminRequestList<T>(path: string, opts: RequestOptions = {}): Promise<T[]> {
-  return withRetryOn401(path, withBusinessId(opts), (o) => requestList<T>(path, o))
+  return withSessionGuard(withOptionalBusinessId(opts), (o) => requestList<T>(path, o))
 }
 
 export type PaginatedResult<T> = {
@@ -101,7 +71,7 @@ export async function adminRequestPaginated<T>(
   path: string,
   opts: RequestOptions = {},
 ): Promise<PaginatedResult<T>> {
-  const res = await withRetryOn401(path, withBusinessId(opts), (o) =>
+  const res = await withSessionGuard(withOptionalBusinessId(opts), (o) =>
     request<ApiPaginatedEnvelope<T[] | null>>(path, { ...o, raw: true }),
   )
   return {
@@ -118,5 +88,7 @@ export function adminBulk<T>(
   items: unknown[],
   opts: RequestOptions = {},
 ): Promise<T[]> {
-  return adminRequestList<T>(path, { ...opts, method: 'POST', bareArrayBody: items })
+  return withSessionGuard(withOptionalBusinessId(opts), (o) =>
+    requestList<T>(path, { ...o, method: 'POST', bareArrayBody: items }),
+  )
 }

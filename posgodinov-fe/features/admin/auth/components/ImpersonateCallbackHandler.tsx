@@ -3,25 +3,18 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 import * as React from 'react'
 
-import { scheduleProactiveRefresh } from '@/lib/auth/session-manager'
-import { useSessionStore } from '@/lib/auth/session-store'
 import { clearPopupDeferFlags } from '@/features/admin/tour/tour-gate'
-import { listOutlets } from '@/lib/api/endpoints/outlets'
-import { BASE_URL } from '@/lib/api/http'
-import { queryClient } from '@/lib/query/query-client'
-import { queryKeys } from '@/lib/query/keys'
-import type { AuthResponse, Business } from '@/lib/types/api'
+import { impersonateBusiness } from '@/lib/api/endpoints/auth'
+import { applyBootstrapSession } from '@/lib/auth/session-manager'
+import type { Business } from '@/lib/types/api'
 
 /**
  * Quarantine handler untuk Impersonasi Merchant dari Landlord Portal.
  *
- * Landlord mengarahkan ke /impersonate?token=...&refresh_token=...&business=JSON
- * Komponen ini:
- * 1. Membaca token & data bisnis dari query params
- * 2. Menyimpan sesi ke session store
- * 3. Menentukan outlet dan mengarahkan ke dashboard (/admin)
- *
- * Halaman ini sengaja blank — tanpa UI — sesuai instruksi.
+ * 1. Membaca token impersonasi dari query params
+ * 2. Mengirim ke `POST /api/auth/impersonate` (BFF memvalidasi token ke BE,
+ *    memasang cookie `business_*` HttpOnly berumur 30 menit, dan membalas bootstrap)
+ * 3. Menerapkan bootstrap lalu mengarahkan ke `/admin`.
  */
 export function ImpersonateCallbackHandler() {
   const router = useRouter()
@@ -30,7 +23,7 @@ export function ImpersonateCallbackHandler() {
 
   React.useEffect(() => {
     const token = searchParams.get('token') || searchParams.get('access_token')
-    const refreshToken = searchParams.get('refresh_token') || token
+    const refreshToken = searchParams.get('refresh_token') || undefined
     const businessRaw = searchParams.get('business')
 
     let isMounted = true
@@ -42,72 +35,41 @@ export function ImpersonateCallbackHandler() {
         setError('Token impersonasi tidak ditemukan.')
         return
       }
-      let business: Business | null = null
 
+      let business: Business | null = null
       if (businessRaw) {
         try {
-          business = JSON.parse(decodeURIComponent(businessRaw))
+          business = JSON.parse(decodeURIComponent(businessRaw)) as Business
         } catch {
-          // Fallback fetch profil bisnis
-        }
-      }
-
-      if (!business) {
-        try {
-          const res = await fetch(`${BASE_URL}/v1/auth/business/me`, {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          })
-          if (res.ok) {
-            const body = await res.json()
-            business = body.data || body
+          try {
+            business = JSON.parse(businessRaw) as Business
+          } catch {
+            business = null
           }
-        } catch {
-          // Request error
         }
       }
 
-      if (!business) {
-        if (isMounted) setError('Data bisnis impersonasi tidak dapat dimuat.')
-        return
-      }
-
-      const payload: AuthResponse = {
-        business,
-        access_token: token,
-        refresh_token: refreshToken || token,
-      }
-
-      // Simpan sesi (bersihkan cache React Query dari sesi/bisnis sebelumnya)
-      clearPopupDeferFlags()
-      queryClient.clear()
-      useSessionStore.getState().setSession(payload)
-      // Masa berlaku impersonasi 30 menit
-      const impersonateExpiry = Date.now() + 30 * 60 * 1000
-      useSessionStore.getState().setAccessToken(token, impersonateExpiry)
-      scheduleProactiveRefresh(impersonateExpiry)
-
-      // Arahkan ke dashboard
       try {
-        const outlets = await queryClient.fetchQuery({
-          queryKey: queryKeys.outlets(),
-          queryFn: listOutlets,
+        const bootstrap = await impersonateBusiness({
+          access_token: token,
+          refresh_token: refreshToken,
+          business,
         })
-        if (outlets.length === 0) {
-          router.replace('/admin')
-        } else if (outlets.length === 1) {
-          useSessionStore.getState().setActiveOutlet(outlets[0].id)
-          router.replace('/admin')
-        } else {
-          router.replace('/admin')
-        }
-      } catch {
+        if (!isMounted) return
+        clearPopupDeferFlags()
+        applyBootstrapSession(bootstrap, { resetCache: true })
         router.replace('/admin')
+      } catch (err) {
+        if (!isMounted) return
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Sesi impersonasi gagal diverifikasi. Silakan coba lagi dari Portal Landlord.',
+        )
       }
     }
 
-    loginAndRedirect()
+    void loginAndRedirect()
 
     return () => {
       isMounted = false
@@ -118,7 +80,7 @@ export function ImpersonateCallbackHandler() {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-bg p-4">
         <div className="w-full max-w-sm space-y-4 text-center">
-          <p className="text-pos-base font-semibold text-fg">Login Impersonasi Gagal</p>
+          <p className="text-pos-base font-semibold text-fg">Impersonasi Gagal</p>
           <p className="text-pos-sm text-fg-muted">{error}</p>
           <a href="/login" className="text-pos-sm font-medium text-accent underline">
             Kembali ke halaman login
@@ -128,6 +90,5 @@ export function ImpersonateCallbackHandler() {
     )
   }
 
-  // Blank quarantine page
   return null
 }

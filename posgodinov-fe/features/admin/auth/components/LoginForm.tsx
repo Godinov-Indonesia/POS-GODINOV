@@ -1,7 +1,7 @@
 'use client'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowRight, Eye, EyeOff, Lock, Mail, Store } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import * as React from 'react'
@@ -24,7 +24,7 @@ export function LoginForm() {
   const searchParams = useSearchParams()
   const expired = searchParams.get('reason') === 'expired'
   const suspended = searchParams.get('reason') === 'suspended'
-  const { login, pending, outletChoices, chooseOutlet } = useAuthFlow()
+  const { login, pending } = useAuthFlow()
   const [showPassword, setShowPassword] = React.useState(false)
 
   const {
@@ -60,8 +60,6 @@ export function LoginForm() {
       toastApiError(error, 'Gagal memulai login Google')
     }
   }
-
-  if (outletChoices) return <OutletChooser outlets={outletChoices} onChoose={chooseOutlet} />
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -200,42 +198,5 @@ export function LoginForm() {
         </Link>
       </p>
     </form>
-  )
-}
-
-/**
- * Pemilih outlet pasca-login untuk bisnis dengan lebih dari satu outlet.
- * `serial_tenant` ditampilkan karena teknisi membutuhkannya saat binding POS.
- */
-function OutletChooser({
-  outlets,
-  onChoose,
-}: {
-  outlets: { id: string; name: string; serial_tenant: string }[]
-  onChoose: (id: string) => void
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-pos-sm text-fg-muted">Pilih outlet yang ingin Anda kelola.</p>
-      <ul className="flex flex-col gap-2">
-        {outlets.map((outlet) => (
-          <li key={outlet.id}>
-            <button
-              type="button"
-              onClick={() => onChoose(outlet.id)}
-              className="flex min-h-touch w-full items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left hover:border-brand-cobalt hover:bg-accent-subtle"
-            >
-              <Store className="size-5 shrink-0 text-fg-muted" aria-hidden="true" />
-              <span className="flex flex-col">
-                <span className="text-pos-base font-medium text-fg">{outlet.name}</span>
-                <span className="font-mono text-pos-xs text-fg-subtle">
-                  {outlet.serial_tenant}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }

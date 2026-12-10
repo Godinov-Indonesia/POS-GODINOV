@@ -59,7 +59,7 @@ export function registerDateHeaderObserver(observer: DateHeaderObserver): void {
 }
 
 async function authHeader(mode: AuthMode): Promise<Record<string, string>> {
-  if (mode === 'none') return {}
+  if (mode === 'none' || mode === 'access') return {}
 
   const resolver = tokenResolvers[mode]
   if (!resolver) {
@@ -70,12 +70,7 @@ async function authHeader(mode: AuthMode): Promise<Record<string, string>> {
 
   const token = await resolver()
   if (!token) {
-    throw new PosApiError(
-      401,
-      mode === 'device'
-        ? 'Perangkat belum diikat ke outlet mana pun'
-        : 'Sesi tidak tersedia — silakan login ulang',
-    )
+    throw new PosApiError(401, 'Perangkat belum diikat ke outlet mana pun')
   }
 
   return { Authorization: `Bearer ${token}` }
@@ -106,10 +101,18 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   // dan sudah menjawab `200`.
   const authHeaders = await authHeader(auth)
 
+  const targetUrl = path.startsWith('/api/')
+    ? path
+    : auth === 'access'
+      ? `/api/be${path}`
+      : `${BASE_URL}${path}`
+  const isSameOrigin = targetUrl.startsWith('/')
+
   let res: Response
   try {
-    res = await fetch(`${BASE_URL}${path}`, {
+    res = await fetch(targetUrl, {
       ...init,
+      ...(isSameOrigin ? { credentials: 'same-origin' as const } : {}),
       body: bareArrayBody ? JSON.stringify(bareArrayBody) : init.body,
       headers: {
         'Content-Type': 'application/json',
@@ -123,14 +126,6 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     // Hanya kegagalan `fetch` yang sampai ke sini sekarang.
     if (cause instanceof PosApiError) throw cause
 
-    // statusCode 0 → `isRetryable` bernilai true.
-    //
-    // `fetch` menolak dengan TypeError yang sama untuk perangkat offline,
-    // server mati, CORS terblokir, DNS gagal, dan mixed content. Pesan tunggal
-    // "tidak dapat terhubung" membuat kelima kondisi itu mustahil dibedakan
-    // saat memperbaiki masalah — padahal tindakan operatornya sangat berbeda.
-    // Karena itu kondisi yang DAPAT dipastikan dibedakan di sini, dan alamat
-    // yang dituju selalu disertakan.
     const offline = typeof navigator !== 'undefined' && !navigator.onLine
     const detail = cause instanceof Error ? cause.message : String(cause)
 
@@ -138,7 +133,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       0,
       offline
         ? 'Perangkat sedang offline. Data tetap tersimpan dan akan dikirim saat koneksi kembali.'
-        : `Server tidak merespons di ${BASE_URL}. Periksa apakah backend berjalan dan alamatnya benar.`,
+        : `Server tidak merespons di ${isSameOrigin ? 'BFF API' : BASE_URL}. Periksa apakah backend berjalan dan alamatnya benar.`,
       { network: detail },
       path,
     )

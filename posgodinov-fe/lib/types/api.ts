@@ -109,6 +109,27 @@ export type RefreshResponse = {
   access_token: string
 }
 
+export type BusinessOnboardingSteps = {
+  outlet: boolean
+  staff: boolean
+  category: boolean
+  raw_material: boolean
+  product: boolean
+}
+
+export type BusinessOnboardingStatus = {
+  completed: boolean
+  steps: BusinessOnboardingSteps
+  default_category_id?: string | null
+}
+
+/** `GET /v1/business/bootstrap` & respons BFF `/api/auth/*`. */
+export type BusinessBootstrapPayload = {
+  business: Business
+  outlets: Outlet[]
+  onboarding: BusinessOnboardingStatus
+}
+
 /* ═══════════════════════ 2. POS Device Auth & Sync ═══════════════════════ */
 
 /** `POST /v1/auth/device/bind` ([03 §2.1]) — `password` adalah password Business Owner. */

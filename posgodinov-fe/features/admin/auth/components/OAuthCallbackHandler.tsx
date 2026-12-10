@@ -3,25 +3,18 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 import * as React from 'react'
 
-import { exchangeGoogleOAuthCode } from '@/lib/api/endpoints/auth'
-import { listOutlets } from '@/lib/api/endpoints/outlets'
-import { scheduleProactiveRefresh } from '@/lib/auth/session-manager'
-import { useSessionStore } from '@/lib/auth/session-store'
 import { clearPopupDeferFlags } from '@/features/admin/tour/tour-gate'
-import { queryKeys } from '@/lib/query/keys'
-import { queryClient } from '@/lib/query/query-client'
-import type { AuthResponse } from '@/lib/types/api'
+import { exchangeGoogleOAuthCode } from '@/lib/api/endpoints/auth'
+import { applyBootstrapSession } from '@/lib/auth/session-manager'
+import type { Business } from '@/lib/types/api'
 
 /**
- * Quarantine handler OAuth Google (`/oauth/callback` — page kosong pemroses sesi).
+ * Quarantine handler OAuth Google (`/oauth/callback`).
  *
- * Alur utama (FE-first):
  * 1. Google redirect ke `/oauth/callback?code=...&state=...`
- * 2. Page ini verifikasi `state` lalu mengirim `{ code, redirect_uri }` ke BE (`POST /oauth/google/exchange`)
- * 3. BE membalas `{ business, access_token, refresh_token }`
- * 4. Page menyimpan sesi lalu mengarahkan ke `/admin` (atau `/admin/outlets/new`).
- *
- * Tetap mendukung fallback `#access_token=...` jika redirect langsung berasal dari BE.
+ * 2. Page ini verifikasi `state` lalu memanggil `POST /api/auth/oauth/google`
+ * 3. BFF menukar kode ke BE, memasang cookie `business_*` (HttpOnly), dan membalas bootstrap
+ * 4. Page menerapkan bootstrap (auto-pilih outlet) lalu mengarahkan ke `/admin`.
  */
 export function OAuthCallbackHandler() {
   const router = useRouter()
@@ -30,33 +23,6 @@ export function OAuthCallbackHandler() {
 
   React.useEffect(() => {
     let active = true
-
-    const completeLogin = async (payload: AuthResponse) => {
-      clearPopupDeferFlags()
-      queryClient.clear()
-      useSessionStore.getState().setSession(payload)
-      const expiry = useSessionStore.getState().accessTokenExpiry
-      if (expiry !== null) scheduleProactiveRefresh(expiry)
-
-      try {
-        const outlets = await queryClient.fetchQuery({
-          queryKey: queryKeys.outlets(),
-          queryFn: listOutlets,
-        })
-        if (!active) return
-        if (outlets.length === 0) {
-          router.replace('/admin')
-        } else if (outlets.length === 1) {
-          useSessionStore.getState().setActiveOutlet(outlets[0].id)
-          router.replace('/admin')
-        } else {
-          router.replace('/admin')
-        }
-      } catch {
-        if (!active) return
-        router.replace('/admin')
-      }
-    }
 
     const processCallback = async () => {
       await Promise.resolve()
@@ -68,7 +34,6 @@ export function OAuthCallbackHandler() {
         return
       }
 
-      // 1. Alur FE exchange: Google mengembalikan `?code=...&state=...` langsung ke page ini
       const code = searchParams.get('code')
       if (code) {
         const returnedState = searchParams.get('state') || ''
@@ -84,9 +49,11 @@ export function OAuthCallbackHandler() {
 
         try {
           const redirectUri = `${window.location.origin}/oauth/callback`
-          const payload = await exchangeGoogleOAuthCode({ code, redirect_uri: redirectUri })
+          const bootstrap = await exchangeGoogleOAuthCode({ code, redirect_uri: redirectUri })
           if (!active) return
-          await completeLogin(payload)
+          clearPopupDeferFlags()
+          applyBootstrapSession(bootstrap, { resetCache: true })
+          router.replace('/admin')
         } catch (err) {
           if (!active) return
           setError(err instanceof Error ? err.message : 'Gagal menukar kode OAuth Google.')
@@ -94,7 +61,7 @@ export function OAuthCallbackHandler() {
         return
       }
 
-      // 2. Fallback: token dikirim BE melalui hash fragment (`#access_token=...`) atau query string
+      // Fallback: token dikirim langsung melalui hash fragment / query string
       const hashRaw = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : ''
       const hashParams = new URLSearchParams(hashRaw)
 
@@ -107,23 +74,31 @@ export function OAuthCallbackHandler() {
         return
       }
 
-      let business: AuthResponse['business']
+      let business: Business
       try {
-        business = JSON.parse(businessRaw)
+        business = JSON.parse(businessRaw) as Business
       } catch {
         try {
-          business = JSON.parse(decodeURIComponent(businessRaw))
+          business = JSON.parse(decodeURIComponent(businessRaw)) as Business
         } catch {
           setError('Data bisnis tidak valid.')
           return
         }
       }
 
-      await completeLogin({
-        business,
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      })
+      try {
+        const bootstrap = await exchangeGoogleOAuthCode({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+          business,
+        })
+        if (!active) return
+        applyBootstrapSession(bootstrap, { resetCache: true })
+        router.replace('/admin')
+      } catch (err) {
+        if (!active) return
+        setError(err instanceof Error ? err.message : 'Gagal memproses sesi OAuth Google.')
+      }
     }
 
     void processCallback()

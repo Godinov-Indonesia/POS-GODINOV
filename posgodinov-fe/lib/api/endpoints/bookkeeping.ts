@@ -1,7 +1,6 @@
 import { adminRequest } from '@/lib/api/admin-client'
 import { PosApiError } from '@/lib/api/errors'
-import { BASE_URL } from '@/lib/api/http'
-import { getValidAccessToken, refreshAccessToken } from '@/lib/auth/session-manager'
+import { hardLogout } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
 import { toMinor } from '@/lib/money'
 import type { DateRange } from '@/lib/time'
@@ -160,14 +159,12 @@ function parseFilenameFromHeader(headerValue: string | null, fallback: string): 
   return plainMatch?.[1]?.trim() || fallback
 }
 
-async function fetchExcelWithAuth(path: string, businessId: string, token: string): Promise<Response> {
+async function fetchExcelViaBff(path: string, businessId?: string): Promise<Response> {
   try {
-    return await fetch(`${BASE_URL}${path}`, {
+    return await fetch(`/api/be${path}`, {
       method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'X-Business-ID': businessId,
-      },
+      credentials: 'same-origin',
+      headers: businessId ? { 'X-Business-ID': businessId } : undefined,
     })
   } catch (cause) {
     const offline = typeof navigator !== 'undefined' && !navigator.onLine
@@ -176,7 +173,7 @@ async function fetchExcelWithAuth(path: string, businessId: string, token: strin
       0,
       offline
         ? 'Perangkat sedang offline. Ekspor membutuhkan koneksi internet.'
-        : `Server tidak merespons di ${BASE_URL}.`,
+        : 'Server tidak merespons saat mengekspor laporan Excel.',
       { network: detail },
       path,
     )
@@ -188,21 +185,19 @@ export async function exportBookkeepingExcel(
   range: DateRange,
 ): Promise<string> {
   const businessId = useSessionStore.getState().business?.id
-  if (!businessId) {
-    throw new PosApiError(401, 'Business ID tidak tersedia — silakan login ulang')
-  }
-
   const path = `/v1/business/outlets/${outletId}/reports/bookkeeping/export${rangeQuery(range)}`
-  let token = await getValidAccessToken()
-  let res = await fetchExcelWithAuth(path, businessId, token)
+  const res = await fetchExcelViaBff(path, businessId)
 
   if (res.status === 401) {
-    token = await refreshAccessToken()
-    res = await fetchExcelWithAuth(path, businessId, token)
+    hardLogout('expired')
+    throw new PosApiError(401, 'Sesi telah berakhir — silakan login ulang', undefined, path)
   }
 
   if (!res.ok) {
     const errBody = (await res.json().catch(() => null)) as ApiErrorBody | null
+    if (res.status === 403 && errBody?.message?.toUpperCase().includes('SUSPENDED')) {
+      hardLogout('suspended')
+    }
     throw new PosApiError(
       res.status,
       errBody?.message ?? 'Gagal mengekspor laporan Excel pembukuan',

@@ -1,15 +1,13 @@
 'use client'
 
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as React from 'react'
 
-import { useCategories } from '@/features/admin/categories/hooks/useCategories'
-import { useRawMaterials } from '@/features/admin/inventory/hooks/useRawMaterials'
-import { useOutlets } from '@/features/admin/outlets/hooks/useOutlets'
-import { useProducts } from '@/features/admin/products/hooks/useProducts'
-import { useStaffList } from '@/features/admin/staff/hooks/useStaff'
+import { getSessionBootstrap } from '@/lib/api/endpoints/auth'
+import { applyBootstrapSession } from '@/lib/auth/session-manager'
 import { useSessionStore } from '@/lib/auth/session-store'
 import { queryKeys } from '@/lib/query/keys'
+import type { BusinessBootstrapPayload } from '@/lib/types/api'
 
 export type OnboardingStepKey = 'outlet' | 'staff' | 'category' | 'rawMaterial' | 'product'
 
@@ -59,25 +57,15 @@ export const ONBOARDING_STEPS: OnboardingStepMeta[] = [
   },
 ]
 
-const ONBOARDING_CACHE_PREFIX = 'godinov.admin.onboarding-done.'
-
-function hasLocalOnboardingDone(businessId?: string | null): boolean {
-  if (typeof window === 'undefined' || !businessId) return false
-  return window.localStorage.getItem(`${ONBOARDING_CACHE_PREFIX}${businessId}`) === '1'
-}
-
-function markLocalOnboardingDone(businessId?: string | null): void {
-  if (typeof window === 'undefined' || !businessId) return
-  window.localStorage.setItem(`${ONBOARDING_CACHE_PREFIX}${businessId}`, '1')
-}
-
 /**
- * Menghitung kesiapan onboarding dari data riil backend sehingga progres
- * bertahan walau pengguna logout lalu login ulang di perangkat lain.
+ * Menghitung kesiapan onboarding dari endpoint tunggal `GET /api/auth/bootstrap`
+ * (yang memanggil `GET /v1/business/bootstrap` di BE).
+ *
+ * Sumber kebenaran tunggal ini menghilangkan 5 query list berat saat boot dan
+ * memastikan tidak ada flash halaman onboarding pada akun yang sudah selesai.
  */
-export function useOnboardingReadiness() {
+export function useOnboardingReadiness(bootstrapOverride?: BusinessBootstrapPayload | null) {
   const queryClient = useQueryClient()
-  const businessId = useSessionStore((s) => s.business?.id ?? null)
   const activeOutletId = useSessionStore((s) => s.activeOutletId)
   const setActiveOutlet = useSessionStore((s) => s.setActiveOutlet)
 
@@ -85,77 +73,53 @@ export function useOnboardingReadiness() {
     Partial<Record<OnboardingStepKey, boolean>>
   >({})
 
-  const outletsQ = useOutlets()
-  const firstOutletId = outletsQ.data?.[0]?.id ?? null
+  const bootstrapQ = useQuery({
+    queryKey: queryKeys.bootstrap(),
+    queryFn: getSessionBootstrap,
+    enabled: !bootstrapOverride,
+    staleTime: 60_000,
+    retry: false,
+  })
 
-  const staffQ = useStaffList(null)
-  const categoriesQ = useCategories(firstOutletId)
-  const rawMaterialsQ = useRawMaterials(firstOutletId)
-  const productsQ = useProducts(firstOutletId)
+  const bootstrap = bootstrapOverride ?? bootstrapQ.data ?? null
+  const outlets = React.useMemo(() => bootstrap?.outlets ?? [], [bootstrap?.outlets])
+  const firstOutletId = outlets[0]?.id ?? null
+  const serverSteps = bootstrap?.onboarding.steps
 
-  // Pastikan `activeOutletId` valid dan milik bisnis saat ini (bukan sisa sesi akun lain).
+  // Pastikan `activeOutletId` valid dan milik bisnis saat ini.
   React.useEffect(() => {
-    if (!outletsQ.data?.length) return
-    const valid = Boolean(activeOutletId && outletsQ.data.some((o) => o.id === activeOutletId))
+    if (!outlets.length) return
+    const valid = Boolean(activeOutletId && outlets.some((o) => o.id === activeOutletId))
     if (!valid) {
-      setActiveOutlet(outletsQ.data[0]!.id)
+      setActiveOutlet(outlets[0]!.id)
     }
-  }, [outletsQ.data, activeOutletId, setActiveOutlet])
+  }, [outlets, activeOutletId, setActiveOutlet])
 
   const completion = React.useMemo<Record<OnboardingStepKey, boolean>>(
     () => ({
-      outlet: Boolean(optimisticDone.outlet || (outletsQ.data?.length ?? 0) > 0),
-      staff: Boolean(optimisticDone.staff || (staffQ.data?.length ?? 0) > 0),
-      category: Boolean(optimisticDone.category || (categoriesQ.data?.length ?? 0) > 0),
-      rawMaterial: Boolean(optimisticDone.rawMaterial || (rawMaterialsQ.data?.length ?? 0) > 0),
-      product: Boolean(optimisticDone.product || (productsQ.data?.length ?? 0) > 0),
+      outlet: Boolean(optimisticDone.outlet || serverSteps?.outlet),
+      staff: Boolean(optimisticDone.staff || serverSteps?.staff),
+      category: Boolean(optimisticDone.category || serverSteps?.category),
+      rawMaterial: Boolean(optimisticDone.rawMaterial || serverSteps?.raw_material),
+      product: Boolean(optimisticDone.product || serverSteps?.product),
     }),
-    [
-      optimisticDone,
-      outletsQ.data,
-      staffQ.data,
-      categoriesQ.data,
-      rawMaterialsQ.data,
-      productsQ.data,
-    ],
+    [optimisticDone, serverSteps],
   )
 
-  const isLoading =
-    outletsQ.isPending ||
-    staffQ.isPending ||
-    (!!firstOutletId &&
-      (categoriesQ.isPending || rawMaterialsQ.isPending || productsQ.isPending))
-
-  const firstError =
-    outletsQ.error ??
-    staffQ.error ??
-    (firstOutletId ? (categoriesQ.error ?? rawMaterialsQ.error ?? productsQ.error) : null)
-  const isError = Boolean(firstError)
-  const errorMessage = firstError instanceof Error ? firstError.message : null
+  const isLoading = !bootstrap && bootstrapQ.isPending
+  const isError = !bootstrap && bootstrapQ.isError
+  const errorMessage = bootstrapQ.error instanceof Error ? bootstrapQ.error.message : null
 
   const firstIncompleteIndex = ONBOARDING_STEPS.findIndex((s) => !completion[s.key])
-  const allServerStepsDone = !isLoading && !isError && firstIncompleteIndex === -1
-
-  // Cache lokal memastikan pengguna yang sudah menuntaskan onboarding tidak
-  // terjebak di gerbang jika ada kegagalan jaringan sesaat pada refetch anak.
-  const isComplete =
-    allServerStepsDone ||
-    (!outletsQ.isPending &&
-      !outletsQ.isError &&
-      (outletsQ.data?.length ?? 0) > 0 &&
-      hasLocalOnboardingDone(businessId))
-
-  React.useEffect(() => {
-    if (allServerStepsDone && businessId) {
-      markLocalOnboardingDone(businessId)
-    }
-  }, [allServerStepsDone, businessId])
+  const isComplete = Boolean(
+    bootstrap && (bootstrap.onboarding.completed || firstIncompleteIndex === -1),
+  )
 
   const markStepCompleted = React.useCallback(
     async (key: OnboardingStepKey) => {
       setOptimisticDone((prev) => ({ ...prev, [key]: true }))
       if (key === 'outlet') {
-        await queryClient.refetchQueries({ queryKey: queryKeys.outlets() })
+        await queryClient.invalidateQueries({ queryKey: queryKeys.outlets() })
       } else if (key === 'staff') {
         await queryClient.invalidateQueries({ queryKey: queryKeys.allStaff() })
       } else if (firstOutletId && key === 'category') {
@@ -163,36 +127,36 @@ export function useOnboardingReadiness() {
       } else if (firstOutletId && key === 'rawMaterial') {
         await queryClient.invalidateQueries({ queryKey: queryKeys.rawMaterials(firstOutletId) })
       } else if (firstOutletId && key === 'product') {
-        if (businessId) markLocalOnboardingDone(businessId)
-        await queryClient.refetchQueries({ queryKey: queryKeys.products(firstOutletId) })
+        await queryClient.invalidateQueries({ queryKey: queryKeys.products(firstOutletId) })
       }
+
+      const fresh = await queryClient.fetchQuery({
+        queryKey: queryKeys.bootstrap(),
+        queryFn: getSessionBootstrap,
+      })
+      applyBootstrapSession(fresh)
     },
-    [businessId, firstOutletId, queryClient],
+    [firstOutletId, queryClient],
   )
 
   const retryAll = React.useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.outlets() })
-    await outletsQ.refetch()
-    await staffQ.refetch()
-    if (firstOutletId) {
-      await Promise.all([
-        categoriesQ.refetch(),
-        rawMaterialsQ.refetch(),
-        productsQ.refetch(),
-      ])
+    const res = await bootstrapQ.refetch()
+    if (res.data) {
+      applyBootstrapSession(res.data)
     }
-  }, [queryClient, outletsQ, staffQ, categoriesQ, rawMaterialsQ, productsQ, firstOutletId])
+  }, [bootstrapQ])
 
   return {
     steps: ONBOARDING_STEPS,
     completion,
-    activeStepIndex: firstIncompleteIndex === -1 ? ONBOARDING_STEPS.length - 1 : firstIncompleteIndex,
+    activeStepIndex:
+      firstIncompleteIndex === -1 ? ONBOARDING_STEPS.length - 1 : firstIncompleteIndex,
     isComplete,
     isLoading,
     isError,
     errorMessage,
     primaryOutletId: firstOutletId,
-    defaultCategoryId: categoriesQ.data?.[0]?.id,
+    defaultCategoryId: bootstrap?.onboarding.default_category_id ?? undefined,
     markStepCompleted,
     retryAll,
   }

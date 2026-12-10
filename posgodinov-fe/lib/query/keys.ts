@@ -12,6 +12,7 @@ import type { DateRange } from '@/lib/time'
  * satu `removeQueries()` membersihkan semuanya saat berpindah outlet.
  */
 export const queryKeys = {
+  bootstrap: () => ['business', 'bootstrap'] as const,
   outlets: () => ['outlets'] as const,
 
   outletScope: (outletId: string) => ['outlet', outletId] as const,
