@@ -256,7 +256,7 @@ func (s *businessService) GetBootstrap(ctx context.Context, businessID string) (
 
 	if tenantDB != nil {
 		if err := tenantDB.WithContext(ctx).
-			Where("business_id = ? AND is_deleted = ?", businessID, false).
+			Where("business_id = ? AND COALESCE(is_deleted, false) = false", businessID).
 			Order("created_at asc").
 			Find(&outlets).Error; err != nil {
 			return nil, fmt.Errorf("gagal mengambil daftar outlet: %w", err)
@@ -275,22 +275,22 @@ SELECT
 	EXISTS(
 		SELECT 1 FROM users u
 		INNER JOIN outlets o ON o.id = u.outlet_id
-		WHERE o.business_id = ? AND o.is_deleted = false AND u.is_deleted = false
+		WHERE o.business_id = ? AND COALESCE(o.is_deleted, false) = false AND COALESCE(u.is_deleted, false) = false
 	) AS has_staff,
 	EXISTS(
-		SELECT 1 FROM categories c
+		SELECT 1 FROM product_categories c
 		INNER JOIN outlets o ON o.id = c.outlet_id
-		WHERE o.business_id = ? AND o.is_deleted = false AND c.is_deleted = false
+		WHERE o.business_id = ? AND COALESCE(o.is_deleted, false) = false AND COALESCE(c.is_deleted, false) = false
 	) AS has_category,
 	EXISTS(
 		SELECT 1 FROM raw_materials r
 		INNER JOIN outlets o ON o.id = r.outlet_id
-		WHERE o.business_id = ? AND o.is_deleted = false AND r.is_deleted = false
+		WHERE o.business_id = ? AND COALESCE(o.is_deleted, false) = false AND COALESCE(r.is_deleted, false) = false
 	) AS has_raw_material,
 	EXISTS(
 		SELECT 1 FROM products p
 		INNER JOIN outlets o ON o.id = p.outlet_id
-		WHERE o.business_id = ? AND o.is_deleted = false AND p.is_deleted = false
+		WHERE o.business_id = ? AND COALESCE(o.is_deleted, false) = false AND COALESCE(p.is_deleted, false) = false
 	) AS has_product
 `
 			if err := tenantDB.WithContext(ctx).Raw(existsSQL, businessID, businessID, businessID, businessID).Scan(&flags).Error; err != nil {
@@ -306,9 +306,9 @@ SELECT
 					ID string `gorm:"column:id"`
 				}
 				if err := tenantDB.WithContext(ctx).
-					Table("categories").
+					Table("product_categories").
 					Select("id").
-					Where("outlet_id = ? AND is_deleted = ?", outlets[0].ID, false).
+					Where("outlet_id = ? AND COALESCE(is_deleted, false) = false", outlets[0].ID).
 					Order("name asc").
 					Limit(1).
 					Scan(&cat).Error; err == nil && cat.ID != "" {
