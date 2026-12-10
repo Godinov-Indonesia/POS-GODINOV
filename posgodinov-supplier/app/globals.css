@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #F7F9FB;
+  --bg-muted: #F1F5F9;
+  --surface: #FFFFFF;
+  --surface-inverse: #0F172A;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  --fg: #0F172A;
+  --fg-muted: #475569;
+  --fg-subtle: #64748B;
+
+  --brand-cobalt: #004AC6;
+  --brand-cobalt-hover: #003EA8;
+  --brand-teal: #007B71;
+
+  --success: #059669;
+  --warning: #D97706;
+  --danger: #DC2626;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-muted: var(--bg-muted);
+  --color-surface: var(--surface);
+  --color-surface-inverse: var(--surface-inverse);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-brand-cobalt: var(--brand-cobalt);
+  --color-brand-cobalt-hover: var(--brand-cobalt-hover);
+  --color-brand-teal: var(--brand-teal);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
