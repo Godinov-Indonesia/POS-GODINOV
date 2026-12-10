@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"gorm.io/gorm"
 
 	"posgodinov-backend/internal/database"
 	"posgodinov-backend/internal/domain"
@@ -227,6 +228,107 @@ func (s *businessService) GoogleOAuthURLWithRedirect(_ context.Context, state, r
 
 func (s *businessService) GetMe(ctx context.Context, businessID string) (*domain.Business, error) {
 	return s.repo.GetByID(ctx, businessID)
+}
+
+func (s *businessService) GetBootstrap(ctx context.Context, businessID string) (*domain.BusinessBootstrapDTO, error) {
+	if err := s.assertNotSuspended(ctx, businessID); err != nil {
+		return nil, err
+	}
+
+	business, err := s.repo.GetByID(ctx, businessID)
+	if err != nil {
+		return nil, err
+	}
+
+	var tenantDB *gorm.DB
+	if s.tenantManager != nil {
+		tenantDB, err = s.tenantManager.GetBusinessDB(ctx, businessID)
+		if err != nil {
+			return nil, fmt.Errorf("gagal mengakses database bisnis: %w", err)
+		}
+	} else {
+		tenantDB = database.GetDB(ctx, nil)
+	}
+
+	outlets := make([]*domain.Outlet, 0)
+	steps := domain.OnboardingStepsStatus{}
+	var defaultCategoryID *string
+
+	if tenantDB != nil {
+		if err := tenantDB.WithContext(ctx).
+			Where("business_id = ? AND is_deleted = ?", businessID, false).
+			Order("created_at asc").
+			Find(&outlets).Error; err != nil {
+			return nil, fmt.Errorf("gagal mengambil daftar outlet: %w", err)
+		}
+		steps.Outlet = len(outlets) > 0
+
+		if steps.Outlet {
+			var flags struct {
+				HasStaff       bool `gorm:"column:has_staff"`
+				HasCategory    bool `gorm:"column:has_category"`
+				HasRawMaterial bool `gorm:"column:has_raw_material"`
+				HasProduct     bool `gorm:"column:has_product"`
+			}
+			const existsSQL = `
+SELECT
+	EXISTS(
+		SELECT 1 FROM users u
+		INNER JOIN outlets o ON o.id = u.outlet_id
+		WHERE o.business_id = ? AND o.is_deleted = false AND u.is_deleted = false
+	) AS has_staff,
+	EXISTS(
+		SELECT 1 FROM categories c
+		INNER JOIN outlets o ON o.id = c.outlet_id
+		WHERE o.business_id = ? AND o.is_deleted = false AND c.is_deleted = false
+	) AS has_category,
+	EXISTS(
+		SELECT 1 FROM raw_materials r
+		INNER JOIN outlets o ON o.id = r.outlet_id
+		WHERE o.business_id = ? AND o.is_deleted = false AND r.is_deleted = false
+	) AS has_raw_material,
+	EXISTS(
+		SELECT 1 FROM products p
+		INNER JOIN outlets o ON o.id = p.outlet_id
+		WHERE o.business_id = ? AND o.is_deleted = false AND p.is_deleted = false
+	) AS has_product
+`
+			if err := tenantDB.WithContext(ctx).Raw(existsSQL, businessID, businessID, businessID, businessID).Scan(&flags).Error; err != nil {
+				return nil, fmt.Errorf("gagal memeriksa status onboarding: %w", err)
+			}
+			steps.Staff = flags.HasStaff
+			steps.Category = flags.HasCategory
+			steps.RawMaterial = flags.HasRawMaterial
+			steps.Product = flags.HasProduct
+
+			if steps.Category && !steps.Product {
+				var cat struct {
+					ID string `gorm:"column:id"`
+				}
+				if err := tenantDB.WithContext(ctx).
+					Table("categories").
+					Select("id").
+					Where("outlet_id = ? AND is_deleted = ?", outlets[0].ID, false).
+					Order("name asc").
+					Limit(1).
+					Scan(&cat).Error; err == nil && cat.ID != "" {
+					idCopy := cat.ID
+					defaultCategoryID = &idCopy
+				}
+			}
+		}
+	}
+
+	completed := steps.Outlet && steps.Staff && steps.Category && steps.RawMaterial && steps.Product
+	return &domain.BusinessBootstrapDTO{
+		Business: business,
+		Outlets:  outlets,
+		Onboarding: domain.BusinessOnboardingStatus{
+			Completed:         completed,
+			Steps:             steps,
+			DefaultCategoryID: defaultCategoryID,
+		},
+	}, nil
 }
 
 func (s *businessService) CompleteTour(ctx context.Context, businessID string) (*domain.Business, error) {

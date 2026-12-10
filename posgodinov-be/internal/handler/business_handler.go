@@ -313,6 +313,31 @@ func (h *BusinessHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, http.StatusOK, "Profil bisnis berhasil diambil", business)
 }
 
+func (h *BusinessHandler) GetBootstrap(w http.ResponseWriter, r *http.Request) {
+	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "Token tidak valid", nil)
+		return
+	}
+
+	bootstrap, err := h.svc.GetBootstrap(r.Context(), payload.ID)
+	if err != nil {
+		if strings.Contains(err.Error(), "SUSPENDED") {
+			response.Error(w, http.StatusForbidden, err.Error(), nil)
+			return
+		}
+		if strings.Contains(strings.ToLower(err.Error()), "not found") {
+			response.Error(w, http.StatusNotFound, "Bisnis tidak ditemukan", nil)
+			return
+		}
+		logger.Error("gagal memuat bootstrap bisnis", "business_id", payload.ID, "error", err)
+		response.Error(w, http.StatusInternalServerError, "Gagal memuat data sesi bisnis", nil)
+		return
+	}
+
+	response.Success(w, http.StatusOK, "Data sesi bisnis berhasil diambil", bootstrap)
+}
+
 func (h *BusinessHandler) CompleteTour(w http.ResponseWriter, r *http.Request) {
 	payload, ok := r.Context().Value(middleware.AuthPayloadKey).(*token.Payload)
 	if !ok {

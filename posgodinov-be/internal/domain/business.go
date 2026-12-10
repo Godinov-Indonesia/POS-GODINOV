@@ -83,6 +83,26 @@ type UpdateMenuSubdomainRequest struct {
 	Subdomain string `json:"subdomain"`
 }
 
+type OnboardingStepsStatus struct {
+	Outlet      bool `json:"outlet"`
+	Staff       bool `json:"staff"`
+	Category    bool `json:"category"`
+	RawMaterial bool `json:"raw_material"`
+	Product     bool `json:"product"`
+}
+
+type BusinessOnboardingStatus struct {
+	Completed         bool                  `json:"completed"`
+	Steps             OnboardingStepsStatus `json:"steps"`
+	DefaultCategoryID *string               `json:"default_category_id,omitempty"`
+}
+
+type BusinessBootstrapDTO struct {
+	Business   *Business                `json:"business"`
+	Outlets    []*Outlet                `json:"outlets"`
+	Onboarding BusinessOnboardingStatus `json:"onboarding"`
+}
+
 type BusinessService interface {
 	Register(ctx context.Context, req *RegisterBusinessRequest) (*RegisterBusinessResponse, error)
 	Login(ctx context.Context, req *LoginBusinessRequest) (*LoginBusinessResponse, error)
@@ -94,6 +114,7 @@ type BusinessService interface {
 	ForgotPassword(ctx context.Context, req *ForgotPasswordRequest) error
 	ResetPassword(ctx context.Context, req *ResetPasswordRequest) error
 	GetMe(ctx context.Context, businessID string) (*Business, error)
+	GetBootstrap(ctx context.Context, businessID string) (*BusinessBootstrapDTO, error)
 	CompleteTour(ctx context.Context, businessID string) (*Business, error)
 	UpdateMenuSubdomain(ctx context.Context, businessID, subdomain string) (*Business, error)
 }

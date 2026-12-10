@@ -137,6 +137,7 @@ func SetupRouter(
 	mux.HandleFunc("POST /v1/auth/business/forgot-password", middleware.RateLimitRegistration(businessHandler.ForgotPassword))
 	mux.HandleFunc("POST /v1/auth/business/reset-password", middleware.RateLimitRegistration(businessHandler.ResetPassword))
 	mux.HandleFunc("GET /v1/auth/business/me", authMiddleware(businessHandler.GetMe))
+	mux.HandleFunc("GET /v1/business/bootstrap", authMiddleware(businessHandler.GetBootstrap))
 	mux.HandleFunc("POST /v1/auth/business/tour-complete", authMiddleware(businessHandler.CompleteTour))
 	mux.HandleFunc("PATCH /v1/business/menu-subdomain", authMiddleware(businessHandler.UpdateMenuSubdomain))
 
