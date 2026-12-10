@@ -10,6 +10,7 @@ type contextKey string
 
 const (
 	txKey         contextKey = "gorm_transaction"
+	supplierTxKey contextKey = "supplier_gorm_transaction"
 	BusinessDBKey contextKey = "tenant_db"
 	OutletIDKey   contextKey = "outlet_id"
 )
@@ -76,6 +77,34 @@ func GetDB(ctx context.Context, defaultDB *gorm.DB) *gorm.DB {
 	}
 	
 	// 3. Fallback to default (Landlord) DB
+	return defaultDB
+}
+
+// supplierTransactionManager mengelola transaksi khusus untuk Supplier DB,
+// terisolasi dari BusinessDBKey agar request Owner tetap menulis ke posgodinov_supplier.
+type supplierTransactionManager struct {
+	db *gorm.DB
+}
+
+func NewSupplierTransactionManager(db *gorm.DB) TransactionManager {
+	return &supplierTransactionManager{db: db}
+}
+
+func (tm *supplierTransactionManager) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := ctx.Value(supplierTxKey).(*gorm.DB); ok {
+		return fn(ctx)
+	}
+	return tm.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txCtx := context.WithValue(ctx, supplierTxKey, tx)
+		return fn(txCtx)
+	})
+}
+
+// GetSupplierDB mengembalikan transaksi Supplier DB aktif jika ada, selain itu koneksi default Supplier DB.
+func GetSupplierDB(ctx context.Context, defaultDB *gorm.DB) *gorm.DB {
+	if tx, ok := ctx.Value(supplierTxKey).(*gorm.DB); ok {
+		return tx
+	}
 	return defaultDB
 }
 

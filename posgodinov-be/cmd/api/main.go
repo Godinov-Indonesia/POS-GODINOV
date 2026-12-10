@@ -12,6 +12,7 @@ import (
 	"posgodinov-backend/internal/config"
 	"posgodinov-backend/internal/crypto"
 	"posgodinov-backend/internal/database"
+	"posgodinov-backend/internal/domain"
 	"posgodinov-backend/internal/handler"
 	"posgodinov-backend/internal/middleware"
 	"posgodinov-backend/internal/repository"
@@ -69,6 +70,18 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("database migrated successfully")
+
+	// Dedicated Supplier Marketplace Database (posgodinov_supplier)
+	supplierDB, err := database.NewSupplierDB(cfg, db, "file://db/migrations/supplier")
+	if err != nil {
+		logger.Error("failed to initialize supplier database", "error", err)
+		os.Exit(1)
+	}
+	if supSQLDB, sErr := supplierDB.DB(); sErr == nil {
+		defer supSQLDB.Close()
+	}
+	supplierTxManager := database.NewSupplierTransactionManager(supplierDB)
+	logger.Info("supplier database migrated successfully", "db", cfg.SupplierDBName)
 
 	// Setup PASETO Token Maker
 	tokenMaker, err := token.NewPasetoMaker(cfg.PasetoSymmetricKey)
@@ -325,6 +338,41 @@ func main() {
 		posPaymentHandler,
 		policyEngine,
 	)
+
+	// Supplier Marketplace & Landlord Moderation Routes
+	supplierRepo := repository.NewSupplierRepository(supplierDB)
+	supplierSvc := service.NewSupplierService(supplierRepo, supplierTxManager, tokenMaker)
+	supplierHandler := handler.NewSupplierHandler(supplierSvc)
+	handler.RegisterSupplierRoutes(mux, supplierHandler, tokenMaker)
+
+	supplierProductRepo := repository.NewSupplierProductRepository(supplierDB)
+	supplierProductSvc := service.NewSupplierProductService(supplierProductRepo)
+	var supplierUploadSigner domain.SupplierUploadSigner
+	if signer, ok := uploadSvc.(domain.SupplierUploadSigner); ok {
+		supplierUploadSigner = signer
+	}
+	supplierProductHandler := handler.NewSupplierProductHandler(supplierProductSvc, supplierUploadSigner)
+	handler.RegisterSupplierProductRoutes(mux, supplierProductHandler, tokenMaker)
+
+	poRepo := repository.NewPurchaseOrderRepository(supplierDB)
+	var poRestockChecker domain.PurchaseOrderRestockChecker
+	if chk, ok := restockLogRepo.(domain.PurchaseOrderRestockChecker); ok {
+		poRestockChecker = chk
+	}
+	poSvc := service.NewPurchaseOrderService(
+		poRepo, supplierRepo, supplierProductRepo, businessRepo, outletRepo, supplierTxManager,
+		service.WithPORestockIntegration(restockLogSvc, poRestockChecker, rawMaterialSvc),
+	)
+	poHandler := handler.NewPurchaseOrderHandler(poSvc)
+	handler.RegisterPurchaseOrderRoutes(mux, poHandler, tokenMaker, businessManager, policyEngine)
+
+	supplierAdRepo := repository.NewSupplierAdRepository(supplierDB)
+	supplierAdSvc := service.NewSupplierAdService(supplierAdRepo, supplierRepo, supplierProductRepo, supplierTxManager)
+	if setter, ok := landlordSvc.(interface{ SetSupplierCampaignProvider(domain.SupplierCampaignProvider) }); ok {
+		setter.SetSupplierCampaignProvider(supplierAdSvc)
+	}
+	supplierAdHandler := handler.NewSupplierAdHandler(supplierAdSvc)
+	handler.RegisterSupplierAdRoutes(mux, supplierAdHandler, tokenMaker, businessManager, policyEngine)
 
 	// Apply Middlewares (Recovery, CORS, Security Headers, and Logger)
 	var handlerToServe http.Handler = mux

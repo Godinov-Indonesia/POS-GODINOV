@@ -28,3 +28,14 @@ func (r *postgresRestockLogRepository) GetAllByOutletID(ctx context.Context, out
 	err := db.WithContext(ctx).Where("outlet_id = ?", outletID).Order("created_at desc").Find(&logs).Error
 	return logs, err
 }
+
+func (r *postgresRestockLogRepository) ExistsByPurchaseOrderID(ctx context.Context, poID string) (bool, error) {
+	db := database.GetDB(ctx, r.db)
+	var count int64
+	if err := db.WithContext(ctx).Model(&domain.RestockLog{}).
+		Where("purchase_order_id = ?", poID).
+		Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}

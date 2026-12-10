@@ -21,6 +21,7 @@ type Config struct {
 	DBUser     string
 	DBPassword string
 	DBName             string
+	SupplierDBName     string
 	DBSSLMode          string
 	LogLevel           string
 	PasetoSymmetricKey string
@@ -72,6 +73,7 @@ func LoadConfig() (*Config, error) {
 		DBUser:     cmp.Or(os.Getenv("DB_USER"), "posgodinov"),
 		DBPassword: cmp.Or(os.Getenv("DB_PASSWORD"), "secret"),
 		DBName:             cmp.Or(os.Getenv("DB_NAME"), "posgodinov"),
+		SupplierDBName:     cmp.Or(os.Getenv("SUPPLIER_DB_NAME"), "posgodinov_supplier"),
 		DBSSLMode:          cmp.Or(os.Getenv("DB_SSLMODE"), "disable"),
 		LogLevel:           cmp.Or(os.Getenv("LOG_LEVEL"), "info"),
 		PasetoSymmetricKey: cmp.Or(os.Getenv("PASETO_SYMMETRIC_KEY"), "12345678901234567890123456789012"),

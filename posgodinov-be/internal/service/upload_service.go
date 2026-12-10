@@ -168,3 +168,54 @@ func (s *uploadService) GenerateUploadSignature(
 		Folder:    folder,
 	}, nil
 }
+
+// GenerateSupplierUploadSignature menghasilkan Cloudinary signature untuk portal supplier:
+// folder: {rootFolder}/suppliers/{supplierID}/{products|ads|profiles}.
+func (s *uploadService) GenerateSupplierUploadSignature(
+	_ context.Context,
+	supplierID string,
+	purpose string,
+) (*domain.UploadSignatureResponse, error) {
+	if s.cfg.CloudinaryCloudName == "" || s.cfg.CloudinaryAPIKey == "" || s.cfg.CloudinaryAPISecret == "" {
+		return nil, ErrCloudinaryNotConfigured
+	}
+
+	sanitizedSupplierID := strings.TrimSpace(supplierID)
+	if sanitizedSupplierID == "" || !validUploadSegmentRegex.MatchString(sanitizedSupplierID) {
+		return nil, errors.New("supplier_id tidak valid")
+	}
+
+	sanitizedPurpose := strings.ToLower(strings.TrimSpace(purpose))
+	if sanitizedPurpose == "" {
+		sanitizedPurpose = "products"
+	}
+	switch sanitizedPurpose {
+	case "products", "ads", "profiles":
+	default:
+		return nil, errors.New("purpose upload supplier harus products, ads, atau profiles")
+	}
+
+	rootFolder := strings.Trim(s.cfg.CloudinaryFolder, "/")
+	if rootFolder == "" {
+		rootFolder = "posgodinov"
+	}
+	folder := fmt.Sprintf("%s/suppliers/%s/%s", rootFolder, sanitizedSupplierID, sanitizedPurpose)
+	ts := s.now().Unix()
+
+	params := url.Values{}
+	params.Set("timestamp", strconv.FormatInt(ts, 10))
+	params.Set("folder", folder)
+
+	sig, err := api.SignParameters(params, s.cfg.CloudinaryAPISecret)
+	if err != nil {
+		return nil, errors.New("gagal membuat signature upload: " + err.Error())
+	}
+
+	return &domain.UploadSignatureResponse{
+		Signature: sig,
+		Timestamp: ts,
+		APIKey:    s.cfg.CloudinaryAPIKey,
+		CloudName: s.cfg.CloudinaryCloudName,
+		Folder:    folder,
+	}, nil
+}

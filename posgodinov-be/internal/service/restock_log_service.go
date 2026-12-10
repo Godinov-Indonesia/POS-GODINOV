@@ -176,13 +176,14 @@ func (s *restockLogService) RecordBulkRestock(ctx context.Context, businessID, o
 			rm.UnitStock = rm.TotalStock()
 
 			log := &domain.RestockLog{
-				OutletID:      outletID,
-				RawMaterialID: rm.ID,
-				Quantity:      req.Quantity,
-				CostPerUnit:   req.CostPerUnit,
-				TotalCost:     req.Quantity * req.CostPerUnit,
-				SupplierName:  req.SupplierName,
-				RecordedBy:    staffID,
+				OutletID:        outletID,
+				RawMaterialID:   rm.ID,
+				Quantity:        req.Quantity,
+				CostPerUnit:     req.CostPerUnit,
+				TotalCost:       req.Quantity * req.CostPerUnit,
+				SupplierName:    req.SupplierName,
+				RecordedBy:      staffID,
+				PurchaseOrderID: req.PurchaseOrderID,
 			}
 
 			if createErr := s.repo.Create(txCtx, log); createErr != nil {

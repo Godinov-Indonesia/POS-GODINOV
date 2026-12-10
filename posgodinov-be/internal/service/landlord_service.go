@@ -106,18 +106,29 @@ func WithLandlordTxManager(tm database.TransactionManager) LandlordOption {
 	}
 }
 
+func WithLandlordSupplierCampaignProvider(provider domain.SupplierCampaignProvider) LandlordOption {
+	return func(s *landlordService) {
+		s.supplierCampaignProvider = provider
+	}
+}
+
 type landlordService struct {
-	landlordRepo     domain.LandlordRepository
-	saasRepo         domain.SaaSRepository
-	businessRepo     domain.BusinessRepository
-	tokenMaker       token.TokenMaker
-	policyEngine     domain.PolicyEngine
-	paymentHub       domain.PaymentHubClient
-	pgRepo           domain.PaymentGatewayRepository
-	txManager        database.TransactionManager
-	revalidateURL    string
-	revalidateSecret string
-	httpClient       *http.Client
+	landlordRepo             domain.LandlordRepository
+	saasRepo                 domain.SaaSRepository
+	businessRepo             domain.BusinessRepository
+	tokenMaker               token.TokenMaker
+	policyEngine             domain.PolicyEngine
+	paymentHub               domain.PaymentHubClient
+	pgRepo                   domain.PaymentGatewayRepository
+	txManager                database.TransactionManager
+	supplierCampaignProvider domain.SupplierCampaignProvider
+	revalidateURL            string
+	revalidateSecret         string
+	httpClient               *http.Client
+}
+
+func (s *landlordService) SetSupplierCampaignProvider(provider domain.SupplierCampaignProvider) {
+	s.supplierCampaignProvider = provider
 }
 
 func (s *landlordService) withTx(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -978,12 +989,24 @@ func (s *landlordService) GetTenantCampaigns(ctx context.Context, businessID, pl
 		return nil, err
 	}
 
-	// Jika plan adalah Pro atau memiliki flag no_ads == true, jangan tampilkan iklan
+	// Jika plan adalah Pro/Enterprise atau memiliki flag no_ads == true, jangan tampilkan iklan dashboard/popup
 	if policy.BooleanFlags["no_ads"] || policy.PlanCode == "PRO" || policy.PlanCode == "ENTERPRISE" {
 		return []domain.SaaSCampaign{}, nil
 	}
 
-	return s.saasRepo.ListActiveCampaigns(ctx, "FREE_ONLY", placement)
+	campaigns, err := s.saasRepo.ListActiveCampaigns(ctx, "FREE_ONLY", placement)
+	if err != nil {
+		return nil, err
+	}
+
+	// Gabungkan iklan supplier (Supplier DB) ke hasil tier FREE secara in-memory
+	if s.supplierCampaignProvider != nil {
+		if supAds, supErr := s.supplierCampaignProvider.ListActiveDashboardCampaignsForFreeTier(ctx); supErr == nil && len(supAds) > 0 {
+			campaigns = append(campaigns, supAds...)
+		}
+	}
+
+	return campaigns, nil
 }
 
 func (s *landlordService) RecordCampaignClick(ctx context.Context, campaignID string) error {
