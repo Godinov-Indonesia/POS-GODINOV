@@ -4,6 +4,7 @@
  * (`forgot-password`, `reset-password`, `oauth/google` URL) tetap langsung ke BE.
  */
 
+import { adminRequest } from '@/lib/api/admin-client'
 import { request } from '@/lib/api/http'
 import type {
   Business,
@@ -106,19 +107,17 @@ export const resetPassword = (body: {
 
 /** `GET /v1/auth/business/me` — profil bisnis terbaru (termasuk `tour_completed_at`). */
 export const getBusinessMe = (): Promise<Business> =>
-  request<Business>('/v1/auth/business/me', { auth: 'access' })
+  adminRequest<Business>('/v1/auth/business/me')
 
 /** `POST /v1/auth/business/tour-complete` — tandai tour onboarding selesai di backend. */
 export const completeBusinessTour = (): Promise<Business> =>
-  request<Business>('/v1/auth/business/tour-complete', {
+  adminRequest<Business>('/v1/auth/business/tour-complete', {
     method: 'POST',
-    auth: 'access',
   })
 
 /** `PATCH /v1/business/menu-subdomain` — atur subdomain custom halaman order QR customer. */
 export const updateMenuSubdomain = (subdomain: string): Promise<Business> =>
-  request<Business>('/v1/business/menu-subdomain', {
+  adminRequest<Business>('/v1/business/menu-subdomain', {
     method: 'PATCH',
     body: JSON.stringify({ subdomain }),
-    auth: 'access',
   })
