@@ -13,6 +13,8 @@ import {
   Database,
   Smartphone,
   CreditCard,
+  Truck,
+  PackageCheck,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -50,6 +52,26 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Plans",
         href: "/plans",
         icon: Layers,
+      },
+    ],
+  },
+  {
+    title: "Marketplace",
+    items: [
+      {
+        label: "Suppliers",
+        href: "/suppliers",
+        icon: Truck,
+      },
+      {
+        label: "Supplier Products",
+        href: "/supplier-products",
+        icon: PackageCheck,
+      },
+      {
+        label: "Supplier Ads",
+        href: "/supplier-ads",
+        icon: Megaphone,
       },
     ],
   },

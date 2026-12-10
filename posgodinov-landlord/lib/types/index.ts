@@ -343,3 +343,122 @@ export type PaymentGatewayConfig = {
   updated_at: string;
 };
 
+
+export type SupplierVerificationStatus =
+  | "PENDING_VERIFICATION"
+  | "VERIFIED"
+  | "REJECTED"
+  | "SUSPENDED";
+
+export interface Supplier {
+  id: string;
+  email: string;
+  company_name: string;
+  pic_name: string;
+  phone: string;
+  address: string;
+  city: string;
+  logo_url: string;
+  description: string;
+  verification_status: SupplierVerificationStatus;
+  rejection_reason: string;
+  verified_by?: string | null;
+  verified_at?: string | null;
+  static_va_bank: string;
+  static_va_number: string;
+  static_va_account_name: string;
+  payment_instructions: string;
+  ad_credit_balance: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SupplierCreditTransaction {
+  id: string;
+  supplier_id: string;
+  tx_type: string;
+  amount: number;
+  balance_after: number;
+  reference_type: string;
+  reference_id?: string | null;
+  note: string;
+  created_by?: string | null;
+  created_at: string;
+}
+
+export interface SupplierDetailResponse {
+  supplier: Supplier;
+  credit_transactions: SupplierCreditTransaction[];
+}
+
+export type SupplierProductApprovalStatus =
+  | "DRAFT"
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "REJECTED"
+  | "TAKEDOWN";
+
+export interface SupplierProduct {
+  id: string;
+  supplier_id: string;
+  sku: string;
+  name: string;
+  category: string;
+  description: string;
+  image_url: string;
+  unit_label: string;
+  suggested_base_unit: string;
+  suggested_base_qty: number;
+  price: number;
+  min_order_qty: number;
+  stock_qty: number;
+  approval_status: SupplierProductApprovalStatus;
+  rejection_reason: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  supplier_company_name?: string;
+  supplier_city?: string;
+}
+
+export type SupplierAdPlacement =
+  | "PO_HERO_CAROUSEL"
+  | "DASHBOARD_CAROUSEL"
+  | "DASHBOARD_POPUP";
+
+export type SupplierAdApprovalStatus =
+  | "DRAFT"
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "REJECTED"
+  | "PAUSED"
+  | "TAKEDOWN";
+
+export interface SupplierAd {
+  id: string;
+  supplier_id: string;
+  supplier_product_id: string;
+  title: string;
+  subtitle: string;
+  image_url: string;
+  cta_label: string;
+  placement: SupplierAdPlacement;
+  approval_status: SupplierAdApprovalStatus;
+  rejection_reason: string;
+  cost_per_impression: number;
+  cost_per_click: number;
+  daily_budget_credits?: number | null;
+  total_budget_credits?: number | null;
+  spent_credits: number;
+  impression_count: number;
+  click_count: number;
+  starts_at: string;
+  ends_at: string;
+  is_active: boolean;
+  created_at: string;
+  supplier_company_name?: string;
+  supplier_credit_balance?: number;
+  product_name?: string;
+}
